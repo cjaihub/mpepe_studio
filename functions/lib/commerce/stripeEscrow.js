@@ -63,6 +63,7 @@ const https_1 = require("firebase-functions/v2/https");
 const logger = __importStar(require("firebase-functions/logger"));
 const firestore_1 = require("firebase-admin/firestore");
 const optionalSecrets_1 = require("../optionalSecrets");
+const variant_logic_1 = require("./variant_logic");
 const db = () => (0, firestore_1.getFirestore)();
 const RETURN_URL = 'https://oneova.web.app/';
 /** Currencies Stripe charges without minor units. */
@@ -227,13 +228,13 @@ exports.quoteDelivery = (0, https_1.onCall)(async (req) => {
 // ───────────────────────────── Checkout ─────────────────────────────
 /** Creates the order and its PaymentIntent. The money is held on the platform until delivery. */
 exports.createOrderCheckout = (0, https_1.onCall)(async (req) => {
-    var _a, _b, _c, _d;
-    var _e, _f, _g, _h;
+    var _a, _b, _c, _d, _e;
+    var _f, _g, _h, _j, _k, _l;
     const me = uid(req);
-    const productId = String((_e = (_a = req.data) === null || _a === void 0 ? void 0 : _a.productId) !== null && _e !== void 0 ? _e : '');
-    const qty = Math.min(Math.max(Math.floor((_f = num((_b = req.data) === null || _b === void 0 ? void 0 : _b.quantity)) !== null && _f !== void 0 ? _f : 1), 1), 20);
-    const quoteId = String((_g = (_c = req.data) === null || _c === void 0 ? void 0 : _c.quoteId) !== null && _g !== void 0 ? _g : '');
-    const address = String((_h = (_d = req.data) === null || _d === void 0 ? void 0 : _d.address) !== null && _h !== void 0 ? _h : '').slice(0, 300);
+    const productId = String((_f = (_a = req.data) === null || _a === void 0 ? void 0 : _a.productId) !== null && _f !== void 0 ? _f : '');
+    const qty = Math.min(Math.max(Math.floor((_g = num((_b = req.data) === null || _b === void 0 ? void 0 : _b.quantity)) !== null && _g !== void 0 ? _g : 1), 1), 20);
+    const quoteId = String((_h = (_c = req.data) === null || _c === void 0 ? void 0 : _c.quoteId) !== null && _h !== void 0 ? _h : '');
+    const address = String((_j = (_d = req.data) === null || _d === void 0 ? void 0 : _d.address) !== null && _j !== void 0 ? _j : '').slice(0, 300);
     const product = (await db().collection('products').doc(productId).get()).data();
     if (!product)
         throw new https_1.HttpsError('not-found', 'This product is no longer available.');
@@ -247,6 +248,15 @@ exports.createOrderCheckout = (0, https_1.onCall)(async (req) => {
         throw new https_1.HttpsError('failed-precondition', 'This product has no price yet.');
     if (product.inStock === false || (typeof product.stock === 'number' && product.stock < qty)) {
         throw new https_1.HttpsError('failed-precondition', 'Not enough in stock.');
+    }
+    let variant = null;
+    try {
+        variant = (0, variant_logic_1.pickVariant)(product, (_e = req.data) === null || _e === void 0 ? void 0 : _e.variantId, qty);
+    }
+    catch (e) {
+        if (e instanceof variant_logic_1.VariantError)
+            throw new https_1.HttpsError(e.code, e.message);
+        throw e;
     }
     const currency = String(product.currency || 'usd').toLowerCase();
     const seller = (await db().collection('payout_accounts').doc(sellerId).get()).data();
@@ -290,6 +300,8 @@ exports.createOrderCheckout = (0, https_1.onCall)(async (req) => {
         productId,
         productName: String(product.name || product.title || 'Item').slice(0, 120),
         imageUrl: typeof product.imageUrl === 'string' ? product.imageUrl : null,
+        variantId: (_k = variant === null || variant === void 0 ? void 0 : variant.id) !== null && _k !== void 0 ? _k : null,
+        variantName: (_l = variant === null || variant === void 0 ? void 0 : variant.name) !== null && _l !== void 0 ? _l : null,
         quantity: qty,
         currency,
         itemsAmount: items,
@@ -340,13 +352,24 @@ exports.stripeWebhook = (0, https_1.onRequest)(async (req, res) => {
                 const ref = db().collection('orders').doc(orderId);
                 await db().runTransaction(async (tx) => {
                     var _a;
-                    var _b;
+                    var _b, _c;
                     const o = (await tx.get(ref)).data();
                     if (!o || o.status !== 'awaiting_payment')
                         return;
+                    // Take the sold units off the shelf (product and chosen variant).
+                    const productRef = db().collection('products').doc(String(o.productId));
+                    const product = (await tx.get(productRef)).data();
+                    let stockShortfall = false;
+                    if (product) {
+                        const s = (0, variant_logic_1.stockAfterSale)(product, (_b = o.variantId) !== null && _b !== void 0 ? _b : null, Number(o.quantity) || 1);
+                        stockShortfall = s.shortfall;
+                        if (Object.keys(s.update).length)
+                            tx.update(productRef, Object.assign(Object.assign({}, s.update), { updatedAt: firestore_1.FieldValue.serverTimestamp() }));
+                    }
                     tx.update(ref, {
+                        stockShortfall,
                         status: 'paid',
-                        chargeId: typeof pi.latest_charge === 'string' ? pi.latest_charge : (_b = (_a = pi.latest_charge) === null || _a === void 0 ? void 0 : _a.id) !== null && _b !== void 0 ? _b : null,
+                        chargeId: typeof pi.latest_charge === 'string' ? pi.latest_charge : (_c = (_a = pi.latest_charge) === null || _a === void 0 ? void 0 : _a.id) !== null && _c !== void 0 ? _c : null,
                         paidAt: firestore_1.FieldValue.serverTimestamp(),
                         updatedAt: firestore_1.FieldValue.serverTimestamp(),
                     });
@@ -367,7 +390,10 @@ exports.stripeWebhook = (0, https_1.onRequest)(async (req, res) => {
                     }
                     tx.set(db().collection('notifications').doc(`order_paid_${orderId}`), {
                         userId: o.sellerId, recipientId: o.sellerId, actorId: o.buyerId, category: 'system', priority: 'high', type: 'commerce',
-                        title: 'New order', body: `${o.quantity} × ${o.productName} is paid. Get it ready for pickup.`,
+                        title: stockShortfall ? 'New order — check stock' : 'New order',
+                        body: stockShortfall
+                            ? `${o.quantity} × ${o.productName} is paid, but your listed stock ran out. Confirm you can fill it or cancel.`
+                            : `${o.quantity} × ${o.productName}${o.variantName ? ` (${o.variantName})` : ''} is paid. Get it ready for pickup.`,
                         deepLink: `/biz/orders/${orderId}`, isRead: false, createdAt: firestore_1.FieldValue.serverTimestamp(),
                     });
                 });

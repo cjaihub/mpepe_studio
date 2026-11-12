@@ -144,6 +144,26 @@ service firebase.storage {
                        request.resource.size < 8 * 1024 * 1024;
     }
 
+    // ─── 3D Shops: shops/{uid}/brand/* and shops/{uid}/products/{id}/* ──────
+    // Public read (storefronts are public); only the seller writes.
+    function is3dModel() {
+      return request.resource.contentType in ['model/gltf-binary', 'model/gltf+json', 'model/vnd.usdz+zip'] ||
+             (request.resource.contentType == 'application/octet-stream' &&
+              request.resource.name.matches('.*[.](glb|gltf|usdz)$'));
+    }
+    match /shops/{uid}/brand/{fileName} {
+      allow read: if true;
+      allow write: if isOwner(uid) && isValidImageType() && request.resource.size < 10 * 1024 * 1024;
+      allow delete: if isOwner(uid);
+    }
+    match /shops/{uid}/products/{productId}/{fileName} {
+      allow read: if true;
+      allow write: if isOwner(uid) && (
+        (isValidImageType() && request.resource.size < 10 * 1024 * 1024) ||
+        (is3dModel() && isUnder50MB()));
+      allow delete: if isOwner(uid);
+    }
+
     // ─── Deny everything else ─────────────────────────────────────────────────
     match /{allPaths=**} {
       allow read, write: if false;

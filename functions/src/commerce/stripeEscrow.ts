@@ -24,6 +24,7 @@ import { onCall, onRequest, HttpsError, CallableRequest } from 'firebase-functio
 import * as logger from 'firebase-functions/logger';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { optionalSecret } from '../optionalSecrets';
+import { pickVariant, stockAfterSale, VariantError } from './variant_logic';
 
 const db = () => getFirestore();
 const RETURN_URL = 'https://oneova.web.app/';
@@ -209,6 +210,13 @@ export const createOrderCheckout = onCall(async (req) => {
   if (product.inStock === false || (typeof product.stock === 'number' && product.stock < qty)) {
     throw new HttpsError('failed-precondition', 'Not enough in stock.');
   }
+  let variant: ReturnType<typeof pickVariant> = null;
+  try {
+    variant = pickVariant(product, req.data?.variantId, qty);
+  } catch (e) {
+    if (e instanceof VariantError) throw new HttpsError(e.code, e.message);
+    throw e;
+  }
   const currency = String(product.currency || 'usd').toLowerCase();
 
   const seller = (await db().collection('payout_accounts').doc(sellerId).get()).data();
@@ -255,6 +263,8 @@ export const createOrderCheckout = onCall(async (req) => {
     productId,
     productName: String(product.name || product.title || 'Item').slice(0, 120),
     imageUrl: typeof product.imageUrl === 'string' ? product.imageUrl : null,
+    variantId: variant?.id ?? null,
+    variantName: variant?.name ?? null,
     quantity: qty,
     currency,
     itemsAmount: items,
@@ -306,7 +316,17 @@ export const stripeWebhook = onRequest(async (req, res) => {
         await db().runTransaction(async (tx) => {
           const o = (await tx.get(ref)).data();
           if (!o || o.status !== 'awaiting_payment') return;
+          // Take the sold units off the shelf (product and chosen variant).
+          const productRef = db().collection('products').doc(String(o.productId));
+          const product = (await tx.get(productRef)).data();
+          let stockShortfall = false;
+          if (product) {
+            const s = stockAfterSale(product, o.variantId ?? null, Number(o.quantity) || 1);
+            stockShortfall = s.shortfall;
+            if (Object.keys(s.update).length) tx.update(productRef, { ...s.update, updatedAt: FieldValue.serverTimestamp() });
+          }
           tx.update(ref, {
+            stockShortfall,
             status: 'paid',
             chargeId: typeof pi.latest_charge === 'string' ? pi.latest_charge : pi.latest_charge?.id ?? null,
             paidAt: FieldValue.serverTimestamp(),
@@ -329,7 +349,10 @@ export const stripeWebhook = onRequest(async (req, res) => {
           }
           tx.set(db().collection('notifications').doc(`order_paid_${orderId}`), {
             userId: o.sellerId, recipientId: o.sellerId, actorId: o.buyerId, category: 'system', priority: 'high', type: 'commerce',
-            title: 'New order', body: `${o.quantity} × ${o.productName} is paid. Get it ready for pickup.`,
+            title: stockShortfall ? 'New order — check stock' : 'New order',
+            body: stockShortfall
+              ? `${o.quantity} × ${o.productName} is paid, but your listed stock ran out. Confirm you can fill it or cancel.`
+              : `${o.quantity} × ${o.productName}${o.variantName ? ` (${o.variantName})` : ''} is paid. Get it ready for pickup.`,
             deepLink: `/biz/orders/${orderId}`, isRead: false, createdAt: FieldValue.serverTimestamp(),
           });
         });

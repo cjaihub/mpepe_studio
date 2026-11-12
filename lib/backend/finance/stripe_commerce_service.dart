@@ -86,13 +86,15 @@ class StripeCommerceService {
     int quantity = 1,
     String? quoteId,
     String? address,
+    String? variantId,
   }) async {
     await ensureReady();
     final r = await _call('createOrderCheckout', {
       'productId': productId,
       'quantity': quantity,
-      if (quoteId != null) 'quoteId': quoteId,
-      if (address != null) 'address': address,
+      'variantId': ?variantId,
+      'quoteId': ?quoteId,
+      'address': ?address,
     });
     final orderId = r['orderId'] as String;
     if (!context.mounted) return (orderId, CheckoutOutcome.cancelled);
@@ -130,7 +132,7 @@ class StripeCommerceService {
 
   /// Opens Stripe's onboarding so a seller or rider can receive payouts.
   Future<void> startPayoutOnboarding({String? countryCode}) async {
-    final r = await _call('stripeConnectOnboard', {if (countryCode != null) 'country': countryCode});
+    final r = await _call('stripeConnectOnboard', {'country': ?countryCode});
     final url = Uri.parse(r['url'] as String);
     await launchUrl(url, mode: LaunchMode.externalApplication);
   }

@@ -20,8 +20,11 @@ String formatMoney(num amount, String currency) {
 /// the route), and pay with Stripe. The money is held until you confirm you
 /// have the goods. `/biz/checkout/:productId`
 class CheckoutScreen extends ConsumerStatefulWidget {
-  const CheckoutScreen({super.key, required this.productId});
+  const CheckoutScreen({super.key, required this.productId, this.variantId});
   final String productId;
+
+  /// The option the buyer picked (colour, size…); the server re-validates it.
+  final String? variantId;
 
   @override
   ConsumerState<CheckoutScreen> createState() => _CheckoutScreenState();
@@ -42,6 +45,15 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
   void initState() {
     super.initState();
     _refreshQuote();
+  }
+
+  String? _variantName(Map<String, dynamic> p) {
+    final id = widget.variantId;
+    if (id == null) return null;
+    for (final v in (p['variants'] as List? ?? const [])) {
+      if (v is Map && v['id'] == id) return (v['name'] ?? id).toString();
+    }
+    return null;
   }
 
   @override
@@ -84,6 +96,7 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
         quantity: _qty,
         quoteId: _deliver ? _quote?.id : null,
         address: _deliver ? _address.text.trim() : null,
+        variantId: widget.variantId,
       );
       if (!mounted) return;
       if (outcome == CheckoutOutcome.paid) {
@@ -157,6 +170,10 @@ class _CheckoutScreenState extends ConsumerState<CheckoutScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: context.textPrimary)),
+                        if (_variantName(p) case final v?) ...[
+                          const SizedBox(height: 2),
+                          Text(v, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: context.textSecondary)),
+                        ],
                         const SizedBox(height: 4),
                         Text(formatMoney(price, currency),
                             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.brandBlue)),

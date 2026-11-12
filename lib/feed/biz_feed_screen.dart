@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 import '../shared/theme/app_theme.dart';
+import '../shops3d/widgets/shops_entry_card.dart';
 
 class BizFeedScreen extends StatefulWidget {
   const BizFeedScreen({super.key});
@@ -95,6 +96,7 @@ class _BizFeedScreenState extends State<BizFeedScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          const ShopsEntryCard(),
           // Search Bar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
