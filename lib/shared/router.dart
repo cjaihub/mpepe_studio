@@ -33,7 +33,6 @@ import 'widgets/oneova_profile_sidebar_drawer.dart';
 import 'widgets/oneova_feature_tour_bubble.dart';
 import 'services/oneova_feature_tour_service.dart';
 import 'search/global_search_screen.dart';
-import '../feed/biz_feed_screen.dart';
 import '../social_hub/biz_commerce/checkout_screen.dart';
 import '../social_hub/biz_commerce/order_screens.dart';
 import '../shops3d/screens/product_editor_screen.dart';
@@ -482,7 +481,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           );
         },
       ),
-      GoRoute(path: '/biz_feed', redirect: _requireAuth, builder: (context, state) => const BizFeedScreen()),
+      // Biz opens straight into the live 3D shop stages (Oneova 3D Shops).
+      GoRoute(path: '/biz_feed', redirect: _requireAuth, builder: (context, state) => const ShopsFeedScreen()),
       // Biz payments (Stripe escrow): checkout, orders, payouts.
       GoRoute(path: '/biz/checkout/:productId', redirect: _requireAuth, builder: (context, state) => CheckoutScreen(productId: state.pathParameters['productId']!, variantId: state.uri.queryParameters['variant'])),
       GoRoute(path: '/biz/orders', redirect: _requireAuth, builder: (context, state) => const OrdersScreen()),

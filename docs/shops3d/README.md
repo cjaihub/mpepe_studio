@@ -6,7 +6,7 @@ Full-screen 3D showrooms on top of the existing Biz commerce (Stripe escrow) and
 
 | Route | Screen | What it does |
 |---|---|---|
-| `/shops` | `ShopsFeedScreen` | Vertical swipe feed of open shops. Sellers who are live come first, then open shops paged by last update. |
+| `/biz_feed`, `/shops` | `ShopsFeedScreen` | Vertical swipe feed of open shops. Sellers who are live come first, then open shops paged by last update. |
 | `/shops/:id` | `ShopStoreScreen` | Storefront page: profile, live status, category filter, full catalog. Works while the seller is offline. |
 | `/shops/:id/stage` | `ShopStageScreen` | One shop's stage (from the store page, links, or the seller's preview). |
 | `/shops/p/:productId?variant=` | `ShopProductScreen` | Interactive 3D view (rotate, pinch, double-tap focus, AR), options, buy. |
@@ -14,7 +14,7 @@ Full-screen 3D showrooms on top of the existing Biz commerce (Stripe escrow) and
 | `/shops/setup` | `ShopSetupWizardScreen` | Seller setup: Identity → Stage → Products → Preview & open. |
 | `/shops/product/edit?id=` | `ProductEditorScreen` | Photos, GLB/GLTF upload with live 3D preview, price, stock, options linked to the model's material variants. |
 
-You get in from the Biz screen (`/biz_feed`) through `ShopsEntryCard`.
+The home Biz tab (`/biz_feed`) opens this feed directly; the old product grid is gone. Sellers get to setup from the **Sell** button on the stage.
 
 ### Why the feed's 3D view is not interactive
 

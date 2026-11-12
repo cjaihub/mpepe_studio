@@ -484,6 +484,7 @@ class _ActionRail extends StatelessWidget {
         item(Icons.storefront_outlined, 'Store', () => context.push('/shops/${shop.id}')),
         item(Icons.ios_share_rounded, 'Share', onShare),
         item(Icons.bookmarks_outlined, 'Saved', () => context.push('/shops/saved')),
+        item(Icons.add_business_outlined, 'Sell', () => context.push('/shops/setup')),
       ],
     );
   }
