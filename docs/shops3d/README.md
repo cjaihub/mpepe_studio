@@ -36,6 +36,13 @@ The home Biz tab (`/biz_feed`) opens this feed directly; the old product grid is
 ## Not built yet (each needs its own decision)
 
 - Live video and chat inside the stage: the stage links to the existing live room (`/live/viewer/:streamId`) instead of embedding a second copy while the live room is being refactored.
-- Gifts, shop follow and ratings, reviews, shop reports and moderation queue, seller analytics, AI listing help.
+- Gifts, shop follow and ratings, reviews, shop reports and moderation queue, seller analytics.
 - A web page for `https://oneova.web.app/shops/:id` (the share link opens the app route only).
 - Cleanup of photos and models uploaded during an editor session that was cancelled.
+
+## AI 3D and listing help
+
+Sellers can make a 3D model from a product's photos in the product editor and refine it in
+`/shops/product/model?id=`; publishing sets `model3dUrl`. Listing help (title, description,
+category, tags, translation, policy check) is available through the `productAi` callable.
+See [ai-3d/README.md](ai-3d/README.md).

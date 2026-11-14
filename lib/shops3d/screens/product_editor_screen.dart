@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../shared/theme/app_theme.dart';
 import '../data/shop3d_repository.dart';
 import '../models/shop_models.dart';
+import '../widgets/ai_model_panel.dart';
 import '../widgets/product_3d_viewer.dart';
 import '../widgets/stage_style.dart';
 
@@ -280,7 +281,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
                 children: [
                   if (_uploading) _progress(),
                   _section('Photos', 'The first photo is the cover and the 3D poster.', _photos()),
-                  _section('3D model', 'A .glb file lets buyers rotate, zoom and place it in their room.', _modelBlock()),
+                  _section('3D model', 'Lets buyers rotate, zoom and place it in their room. Upload a .glb, or let AI build one from your photos.', _modelBlock()),
                   _section('Details', null, _details()),
                   _section('Price & stock', 'Buyers pay the price shown here; Oneova checks it again at checkout.', _pricing()),
                   _section('Options', 'Colours or sizes. Each can have its own stock and 3D look.', _options()),
@@ -421,9 +422,38 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
     );
   }
 
+  /// The AI studio publishes straight to the product; pick up its model3dUrl when back here.
+  Future<void> _refreshModelFromServer() async {
+    try {
+      final p = await _repo.watchProduct(_id).first;
+      if (!mounted || p == null || p.model3dUrl == _model) return;
+      setState(() {
+        _model = p.model3dUrl;
+        _modelVariants = [];
+      });
+    } catch (_) {}
+  }
+
+  Widget _aiPanel({required bool allowGenerate}) => AiModelPanel(
+        productId: _id,
+        saved: !_isNew,
+        photoCount: _images.length,
+        allowGenerate: allowGenerate,
+        onModelChanged: _refreshModelFromServer,
+      );
+
   Widget _modelBlock() {
     if (_model == null) {
-      return OutlinedButton.icon(
+      return Column(children: [
+        _aiPanel(allowGenerate: true),
+        const SizedBox(height: 8),
+        _uploadModelButton(),
+      ]);
+    }
+    return _modelPreview();
+  }
+
+  Widget _uploadModelButton() => OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.brandBlue,
           side: BorderSide(color: context.border),
@@ -434,7 +464,8 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         icon: const Icon(Icons.view_in_ar_rounded, size: 18),
         label: const Text('Upload .glb model'),
       );
-    }
+
+  Widget _modelPreview() {
     final style = StageStyle.of(context, const StageConfig());
     final preview = ShopProduct(id: _id, ownerId: _repo.uid ?? '', name: _name.text, imageUrl: _images.isEmpty ? '' : _images.first, model3dUrl: _model);
     return Column(
@@ -478,6 +509,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
             ),
           ],
         ),
+        _aiPanel(allowGenerate: false),
       ],
     );
   }

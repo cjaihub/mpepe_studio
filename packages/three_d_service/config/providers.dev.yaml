@@ -1,0 +1,19 @@
+# Local development: deterministic fake providers so the full pipeline runs on a laptop.
+# Refused by the container when OVA3D_ENV is staging/production.
+providers:
+  - id: fake-vision
+    adapter: fake
+    capabilities: [image_analysis, content_moderation, quality_verification, product_understanding,
+                   description_generation, translation]
+    quality: 0.8
+    cost: {per_unit_usd: 0.0004, unit: image, typical_units: 8}
+  - id: fake-3d
+    adapter: fake
+    capabilities: [image_to_3d, mesh_repair, texture_enhancement, preview_render]
+    quality: 0.8
+    cost: {per_unit_usd: 0.0007, unit: gpu_second, typical_units: 60}
+  - id: fake-toolchain
+    adapter: fake
+    capabilities: [mesh_optimization, format_conversion]
+    quality: 0.9
+    cost: {per_call_usd: 0.0005}

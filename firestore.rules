@@ -1688,6 +1688,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ─── 3D Shops · AI 3D models (written only by the 3D service, Admin SDK) ──
+    // Sellers watch their own jobs/models live; buyers see the published model through
+    // products/{id}.model3dUrl. three_d_usage/spend/fingerprints/phash/entitlements/
+    // ratelimits/scans/audit stay server-only (deny-all below).
+    match /three_d_jobs/{jobId} {
+      allow read: if isSignedIn() && resource.data.seller_id == request.auth.uid;
+      allow write: if false;
+    }
+    match /three_d_models/{productId} {
+      allow read: if isSignedIn() && resource.data.seller_id == request.auth.uid;
+      allow write: if false;
+      match /versions/{versionId} {
+        allow read: if isSignedIn() &&
+          get(/databases/$(database)/documents/three_d_models/$(productId)).data.seller_id == request.auth.uid;
+        allow write: if false;
+      }
+    }
+
     // ─── Deny everything else ────────────────────────────────────────────────
     match /{document=**} {
       allow read, write: if false;

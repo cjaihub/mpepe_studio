@@ -294,6 +294,7 @@ export { kycStart, kycRefresh, creatorStripeWebhook } from './creator/kyc';
 export { verifySubscriptionPurchase, playBillingNotifications } from './creator/planSubscriptions';
 export { insightsOnView, insightsOnLike, insightsOnUnlike, insightsOnShare, insightsOnComment, insightsOnFollow, insightsOnEarning, recordWatchTime } from './creator/insights';
 export { stripeConfig, stripeConnectOnboard, stripePayoutStatus, quoteDelivery, createOrderCheckout, stripeWebhook, acceptDelivery, startJourney, confirmDelivery, cancelOrder } from './commerce/stripeEscrow';
+export { model3d, productAi, model3dAdmin } from './shops3d/model3d';
 export { aiProxy } from './aiProxy';
 export { studioCaptions, studioTranslate } from './studioAi';
 export { arEffectGenerate, arEffectCreateFromUpload, arEffectUse, arEffectFavoriteAdded, arEffectFavoriteRemoved } from './arEffects';
