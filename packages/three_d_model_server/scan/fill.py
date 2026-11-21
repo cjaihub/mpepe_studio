@@ -26,7 +26,9 @@ _pipeline: Any = None
 def _trellis2():
     global _pipeline
     if _pipeline is None:
-        import oneova_raster  # noqa: F401 — must come before any TRELLIS.2 import
+        import oneova_raster
+
+        oneova_raster.install()  # must run before any TRELLIS.2 / o_voxel import
         from trellis2.pipelines import Trellis2ImageTo3DPipeline
 
         _pipeline = Trellis2ImageTo3DPipeline.from_pretrained(TRELLIS2_MODEL)
@@ -36,8 +38,10 @@ def _trellis2():
 
 def trellis2_glb(image, texture_size: int = 2048) -> bytes:
     """README usage: pipeline.run(image)[0] → o_voxel.postprocess.to_glb(...)."""
+    import oneova_raster
+
+    oneova_raster.install()  # before o_voxel imports nvdiffrast
     import o_voxel
-    import oneova_raster  # noqa: F401
 
     mesh = _trellis2().run(image)[0]
     mesh.simplify(16_777_216)

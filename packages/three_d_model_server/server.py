@@ -95,7 +95,9 @@ def _upload(output_uri: str, name: str, data: bytes, content_type: str) -> str:
 def _require_trellis() -> None:
     if not TRELLIS_ENABLED:
         raise HTTPException(400, "TRELLIS is disabled on this server (OVA3D_TRELLIS_ENABLED)")
-    import oneova_raster  # noqa: F401 — installs the MIT `nvdiffrast.torch` shim before TRELLIS imports
+    import oneova_raster
+
+    oneova_raster.install()  # MIT `nvdiffrast.torch` shim, before any TRELLIS import
 
 
 def _load(model: str = MODEL) -> Any:

@@ -56,7 +56,9 @@ class ShopConsentsCard extends StatelessWidget {
           key: const ValueKey('consent-share'),
           title: 'Share scans of new items',
           body: 'When you scan a new, unused item, other sellers of the same item can reuse the 3D model '
-              'instead of scanning again. Used or second-hand items are never shared. You stay the owner.',
+              'instead of scanning again. Used or second-hand items are never shared. You stay the owner. '
+              'Models already shared stay in the library, even if you later delete the listing or your shop; '
+              'turning this off stops new ones from being shared.',
           on: value.shareScans,
           set: (v) => onChanged(ShopConsents(trainModels: value.trainModels, shareScans: v)),
         ),

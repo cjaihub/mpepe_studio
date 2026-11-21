@@ -552,8 +552,9 @@ def _mesh_texture(io_: Io, output_uri: str, params: dict[str, Any]) -> tuple[dic
     """Projective texturing from the REAL frames: unwrap (xatlas), rasterize the UV atlas with
     oneova_raster's nvdiffrast-compatible API, colour each texel from its face's best frame."""
     import cv2
-    import nvdiffrast.torch as dr
-    import oneova_raster  # noqa: F401 — installs the `nvdiffrast.torch` shim (MIT, no NVIDIA code)
+    import oneova_raster
+
+    dr = oneova_raster.install()  # MIT nvdiffrast-API stand-in; the real nvdiffrast is never installed
     import torch
     import trimesh
     import xatlas
