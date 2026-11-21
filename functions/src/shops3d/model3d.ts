@@ -79,14 +79,14 @@ function route<T>(build: () => T): T {
 
 /** `{op, ...}` → generate | job | retry | cancel | estimate | editor | versions | save | materials |
  *  lighting | camera | texture | preview | publish | revert | deleteVersion | improve | regenerate |
- *  replace | compress | export | delete */
+ *  replace | compress | export | delete | scanStart | scanSubmit | scanStatus */
 export const model3d = onCall({ timeoutSeconds: 60, memory: '256MiB' }, async (request) => {
   const uid = requireAccount(request);
   const data = (request.data ?? {}) as { op?: unknown };
   return forward(request, uid, route(() => model3dRoute(data.op, data)));
 });
 
-/** `{task, ...}` → analyze | description | category | tags | translate | moderate */
+/** `{task, ...}` → analyze | description | category | tags | translate | moderate | condition */
 export const productAi = onCall({ timeoutSeconds: 120, memory: '256MiB' }, async (request) => {
   const uid = requireAccount(request);
   const data = (request.data ?? {}) as { task?: unknown };
