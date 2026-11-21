@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -18,6 +19,7 @@ import 'scan_hints.dart';
 import 'scan_manifest.dart';
 import 'scan_motion.dart';
 import 'scan_plan.dart';
+import 'scan_shape.dart';
 import 'scan_subject.dart';
 
 enum ScanCameraStatus { starting, ready, noCamera, denied, failed }
@@ -171,6 +173,12 @@ class ScanCaptureController {
   final subject = ValueNotifier<SubjectBox?>(null);
   final _tracker = SubjectTracker();
   int _lastDetectMs = -1000;
+
+  /// The item's real outline (Android), a few updates a second, for the shape mesh.
+  final shape = ValueNotifier<SubjectShape?>(null);
+  final _segmenter = ShapeSegmenter();
+  int _lastShapeMs = -1000;
+  int _lastShapeSeenMs = -100000;
 
   // What happened to each camera frame while filming (printed when filming stops).
   final _diag = <String, int>{};
@@ -404,6 +412,20 @@ class ScanCaptureController {
         _followSubject(_tracker.subject, _wall.elapsedMilliseconds);
       }));
     }
+    if (ShapeSegmenter.supported && now - _lastShapeMs >= 280) {
+      _lastShapeMs = now;
+      final box = mode == ScanMode.object ? _tracker.subject?.box : null;
+      unawaited(_segmenter.process(image, _sensorOrientation, crop: box).then((sh) {
+        if (_disposed) return;
+        final t = _wall.elapsedMilliseconds;
+        if (sh != null) {
+          _lastShapeSeenMs = t;
+          shape.value = sh;
+        } else if (t - _lastShapeSeenMs > 1200) {
+          shape.value = null;
+        }
+      }));
+    }
     if (!recording) return;
     _count('frames');
     if (_analyzing) return _count('skipBusyAnalyze');
@@ -445,8 +467,11 @@ class ScanCaptureController {
       sharpness: stats.sharpness,
       typicalSharpness: typical,
       coverage: coverage,
-      subject: _tracker.subject,
-      secondsSinceSubject: _tracker.secondsSinceSeen(_wall.elapsedMilliseconds),
+      subject: _framingSubject(),
+      secondsSinceSubject: math.min(
+        _tracker.secondsSinceSeen(_wall.elapsedMilliseconds),
+        (_wall.elapsedMilliseconds - _lastShapeSeenMs) / 1000,
+      ),
       plan: plan,
       glare: stats.glare,
       azimuthDeg: az,
@@ -509,6 +534,15 @@ class ScanCaptureController {
         coverageRevision: state.value.coverageRevision + 1,
       ));
     }));
+  }
+
+  /// What framing hints look at: the detected item, or else the outline (people are
+  /// outlined but not boxed by the detector).
+  SubjectBox? _framingSubject() {
+    final s = _tracker.subject;
+    if (s != null) return s;
+    final sh = shape.value;
+    return sh == null ? null : SubjectBox(box: sh.bounds, locked: true);
   }
 
   double _typicalSharpness() {
@@ -593,9 +627,11 @@ class ScanCaptureController {
     if (recording) await _stopStreams();
     await closeCamera();
     await _tracker.close();
+    await _segmenter.close();
     await _clearFolder();
     state.dispose();
     subject.dispose();
+    shape.dispose();
   }
 
   // ── Helpers ───────────────────────────────────────────────────────

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../shared/theme/app_theme.dart';
 import '../scan_coverage.dart';
+import '../scan_shape.dart';
 import '../scan_subject.dart';
 
 /// Maps 0–1 upright-picture coordinates to the screen when the camera preview fills the
@@ -42,6 +43,7 @@ class SubjectMeshOverlay extends StatefulWidget {
   const SubjectMeshOverlay({
     super.key,
     required this.subject,
+    this.shape,
     required this.coverage,
     required this.coverageRevision,
     required this.pictureAspect,
@@ -51,6 +53,9 @@ class SubjectMeshOverlay extends StatefulWidget {
   });
 
   final ValueNotifier<SubjectBox?> subject;
+
+  /// The item's real outline, when the device can find it. The mesh then wraps that shape.
+  final ValueNotifier<SubjectShape?>? shape;
   final ScanCoverage coverage;
   final int coverageRevision;
   final double pictureAspect;
@@ -73,6 +78,8 @@ class _SubjectMeshOverlayState extends State<SubjectMeshOverlay> with TickerProv
   Rect? _shown; // smoothed, in picture units
   bool _wasLocked = false;
   double _presence = 0; // fades the mesh in/out
+  SubjectShape? _shape; // smoothed
+  double _shapePresence = 0;
   Offset? _tapAt;
   bool _tapHit = false;
 
@@ -99,7 +106,16 @@ class _SubjectMeshOverlayState extends State<SubjectMeshOverlay> with TickerProv
     } else {
       _presence = math.max(0, _presence - 0.04);
     }
-    final locked = s?.locked ?? false;
+    final targetShape = widget.shape?.value;
+    if (targetShape != null) {
+      _shape = _shape == null ? targetShape : _shape!.blend(targetShape, 0.25);
+      _shapePresence = math.min(1, _shapePresence + 0.08);
+    } else {
+      _shapePresence = math.max(0, _shapePresence - 0.05);
+      if (_shapePresence == 0) _shape = null;
+    }
+    // An outline found with no detection box (e.g. a person) still counts as found.
+    final locked = (s?.locked ?? false) || (s == null && _shapePresence > 0.6);
     if (locked && !_wasLocked) _lockPulse.forward(from: 0);
     _wasLocked = locked;
   }
@@ -122,14 +138,30 @@ class _SubjectMeshOverlayState extends State<SubjectMeshOverlay> with TickerProv
           animation: Listenable.merge([_loop, _ripple, _lockPulse]),
           builder: (context, _) {
             final s = widget.subject.value;
-            final rect = _shown == null ? null : map.rectToScreen(_shown!);
+            final useShape = _shape != null && _shapePresence > 0.05;
+            final rect = useShape
+                ? map.rectToScreen(_shape!.bounds)
+                : (_shown == null ? null : map.rectToScreen(_shown!));
+            final locked = (s?.locked ?? false) || (useShape && _shapePresence > 0.6);
+            final presence = useShape ? _shapePresence : _presence;
             return Stack(fit: StackFit.expand, children: [
+              if (useShape)
+                CustomPaint(
+                  painter: _ShapeMeshPainter(
+                    shape: _shape!,
+                    map: map,
+                    presence: _shapePresence,
+                    phase: _loop.value,
+                    columns: _columns(),
+                  ),
+                ),
               CustomPaint(
                 painter: _MeshPainter(
                   rect: rect,
-                  presence: _presence,
+                  presence: presence,
                   phase: _loop.value,
-                  locked: s?.locked ?? false,
+                  locked: locked,
+                  meshInside: !useShape,
                   lockPulse: _lockPulse.isAnimating ? _lockPulse.value : 1,
                   columns: _columns(),
                   recording: widget.recording,
@@ -138,11 +170,11 @@ class _SubjectMeshOverlayState extends State<SubjectMeshOverlay> with TickerProv
                   tapHit: _tapHit,
                 ),
               ),
-              if (rect != null && _presence > 0.3)
+              if (rect != null && presence > 0.3)
                 Positioned(
                   left: rect.left.clamp(12, c.maxWidth - 180),
                   top: (rect.top - 34).clamp(90, c.maxHeight - 300),
-                  child: Opacity(opacity: _presence, child: _Label(name: widget.name, locked: s?.locked ?? false)),
+                  child: Opacity(opacity: presence, child: _Label(name: widget.name, locked: locked)),
                 ),
             ]);
           },
@@ -197,6 +229,7 @@ class _MeshPainter extends CustomPainter {
     required this.presence,
     required this.phase,
     required this.locked,
+    this.meshInside = true,
     required this.lockPulse,
     required this.columns,
     required this.recording,
@@ -209,6 +242,9 @@ class _MeshPainter extends CustomPainter {
   final double presence;
   final double phase;
   final bool locked;
+
+  /// False when the shape painter draws the mesh: only brackets are drawn here.
+  final bool meshInside;
   final double lockPulse;
   final List<bool> columns;
   final bool recording;
@@ -221,7 +257,13 @@ class _MeshPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final r = rect;
-    if (r != null && presence > 0) _mesh(canvas, r);
+    if (r != null && presence > 0) {
+      if (meshInside) {
+        _mesh(canvas, r);
+      } else {
+        _brackets(canvas, r, presence);
+      }
+    }
     if (tapAt != null) {
       final p = Paint()
         ..style = PaintingStyle.stroke
@@ -321,7 +363,11 @@ class _MeshPainter extends CustomPainter {
         ).createShader(band),
     );
 
-    // Lock-on corner brackets (pulse once when the item locks).
+    _brackets(canvas, r, a);
+  }
+
+  /// Lock-on corner brackets (pulse once when the item locks).
+  void _brackets(Canvas canvas, Rect r, double a) {
     final grow = locked ? (1 - lockPulse) * 10 : 0.0;
     final br = r.inflate(6 + grow);
     final len = math.min(br.width, br.height) * 0.16;
@@ -343,4 +389,97 @@ class _MeshPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MeshPainter old) => true; // driven by the animation loop
+}
+
+/// Mesh in the item's own shape: a lattice drawn only inside the outline, bulged by how
+/// deep each point is inside it so it reads as a 3D shell, with a glowing silhouette edge.
+/// Columns light up as each side is filmed, and a sweep runs top to bottom.
+class _ShapeMeshPainter extends CustomPainter {
+  _ShapeMeshPainter({required this.shape, required this.map, required this.presence, required this.phase, required this.columns});
+
+  final SubjectShape shape;
+  final PreviewMapping map;
+  final double presence;
+  final double phase;
+  final List<bool> columns;
+
+  static const _step = 3; // lattice every 3 cells
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final a = presence;
+    final b = shape.bounds;
+    final cx = b.center.dx, cy = b.center.dy;
+    final sweepV = b.top + Curves.easeInOut.transform(phase) * b.height;
+    double glow(double v) => math.max(0, 1 - (v - sweepV).abs() / (b.height * 0.18 + 1e-6));
+    int col(double u) => (((u - b.left) / (b.width + 1e-6)) * columns.length).floor().clamp(0, columns.length - 1);
+
+    Offset vertex(int c, int r) {
+      final u = (c + 0.5) / shape.cols, v = (r + 0.5) / shape.rows;
+      final d = shape.depthAt(c, r);
+      // Push outward from the middle and lift a little with depth: a rounded shell.
+      final pu = u + (u - cx) * 0.18 * d;
+      final pv = v + (v - cy) * 0.06 * d - 0.012 * d;
+      return map.toScreen(Offset(pu, pv));
+    }
+
+    // Filmed sides: soft fill of the cells in lit columns.
+    final fillPath = Path();
+    final cw = map.rectToScreen(Rect.fromLTWH(0, 0, 1 / shape.cols, 1 / shape.rows)).size;
+    for (var r = 0; r < shape.rows; r++) {
+      for (var c = 0; c < shape.cols; c++) {
+        if (!shape.isIn(c, r)) continue;
+        if (!columns[col((c + 0.5) / shape.cols)]) continue;
+        final p = vertex(c, r);
+        fillPath.addRect(Rect.fromCenter(center: p, width: cw.width + 0.6, height: cw.height + 0.6));
+      }
+    }
+    canvas.drawPath(fillPath, Paint()..color = AppColors.brandBlue.withValues(alpha: 0.28 * a));
+
+    // Lattice.
+    final dim = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final lit = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final dots = Paint();
+    for (var r = 0; r < shape.rows; r += _step) {
+      for (var c = 0; c < shape.cols; c += _step) {
+        if (!shape.isIn(c, r)) continue;
+        final p = vertex(c, r);
+        final v = (r + 0.5) / shape.rows;
+        final g = glow(v);
+        final on = columns[col((c + 0.5) / shape.cols)];
+        final paint = on ? lit : dim;
+        paint.color = (on ? AppColors.brandBlue : AppColors.brandWhite).withValues(alpha: a * (on ? 0.8 : 0.28 + 0.55 * g));
+        if (shape.isIn(c + _step, r)) canvas.drawLine(p, vertex(c + _step, r), paint);
+        if (shape.isIn(c, r + _step)) canvas.drawLine(p, vertex(c, r + _step), paint);
+        if (g > 0.05) {
+          dots.color = AppColors.brandWhite.withValues(alpha: a * g);
+          canvas.drawCircle(p, 1.2 + 1.8 * g, dots);
+        }
+      }
+    }
+
+    // Silhouette edge.
+    final edge = Path();
+    for (var r = 0; r < shape.rows; r++) {
+      for (var c = 0; c < shape.cols; c++) {
+        if (!shape.isIn(c, r)) continue;
+        final border = !shape.isIn(c - 1, r) || !shape.isIn(c + 1, r) || !shape.isIn(c, r - 1) || !shape.isIn(c, r + 1);
+        if (border) edge.addOval(Rect.fromCircle(center: vertex(c, r), radius: 1.6));
+      }
+    }
+    canvas.drawPath(
+      edge,
+      Paint()
+        ..color = AppColors.brandWhite.withValues(alpha: 0.35 * a)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3),
+    );
+    canvas.drawPath(edge, Paint()..color = AppColors.brandWhite.withValues(alpha: 0.85 * a));
+  }
+
+  @override
+  bool shouldRepaint(_ShapeMeshPainter old) => true;
 }

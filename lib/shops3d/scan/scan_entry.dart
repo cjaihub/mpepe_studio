@@ -27,8 +27,12 @@ sealed class LiveScanResult {
 
 /// Frames are uploading / the 3D build has started. Progress: [scanUploadQueueProvider].
 class LiveScanSent extends LiveScanResult {
-  const LiveScanSent(this.scans);
+  const LiveScanSent(this.scans, {this.isNew});
   final List<PendingScan> scans;
+
+  /// What the seller said: true = brand new, false = second-hand, null = not said.
+  /// The product editor can use it to pre-fill the condition card.
+  final bool? isNew;
 }
 
 /// The seller picked a library model instead of filming.

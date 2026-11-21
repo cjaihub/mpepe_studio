@@ -11,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import '../../shared/theme/app_theme.dart';
 import '../data/shop3d_repository.dart';
 import '../models/shop_models.dart';
+import '../scan/scan_entry.dart';
 import '../widgets/ai_model_panel.dart';
 import '../widgets/product_3d_viewer.dart';
 import '../widgets/stage_style.dart';
@@ -442,9 +443,27 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         onModelChanged: _refreshModelFromServer,
       );
 
+  /// Live 3D scan (film the real item; the guide shows each angle). Needs a saved product.
+  Widget _scanButton() => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: ScanIn3DButton(
+          product: ShopProduct(
+            id: _id,
+            ownerId: _repo.uid ?? '',
+            name: _name.text,
+            category: _category.text,
+            imageUrl: _images.isEmpty ? '' : _images.first,
+            imageUrls: _images,
+            model3dUrl: _model,
+          ),
+          onResult: (_) => _refreshModelFromServer(),
+        ),
+      );
+
   Widget _modelBlock() {
     if (_model == null) {
       return Column(children: [
+        if (!_isNew) _scanButton(),
         _aiPanel(allowGenerate: true),
         const SizedBox(height: 8),
         _uploadModelButton(),
@@ -509,6 +528,8 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
             ),
           ],
         ),
+        const SizedBox(height: 8),
+        if (!_isNew) _scanButton(),
         _aiPanel(allowGenerate: false),
       ],
     );

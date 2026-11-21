@@ -55,6 +55,7 @@ class PendingScan {
     this.phase = ScanUploadPhase.starting,
     this.message,
     this.idempotencyKey = '',
+    this.isNew,
   }) : uploaded = uploaded ?? <String>{};
 
   final String localId;
@@ -76,6 +77,9 @@ class PendingScan {
   ScanUploadPhase phase;
   String? message;
   String idempotencyKey;
+
+  /// Brand new (true), second-hand (false) or not said (null).
+  final bool? isNew;
 
   int get total => frames.length;
   int get done => uploaded.length;
@@ -113,6 +117,7 @@ class PendingScan {
         'phase': phase.name,
         'message': message,
         'idempotencyKey': idempotencyKey,
+        'isNew': isNew,
       };
 
   factory PendingScan.fromJson(Map<String, dynamic> m) => PendingScan(
@@ -138,6 +143,7 @@ class PendingScan {
         phase: ScanUploadPhase.values.firstWhere((p) => p.name == m['phase'], orElse: () => ScanUploadPhase.starting),
         message: m['message'] as String?,
         idempotencyKey: (m['idempotencyKey'] as String?) ?? '',
+        isNew: m['isNew'] as bool?,
       );
 }
 
@@ -201,7 +207,7 @@ class ScanUploadQueue {
 
   /// Moves the capture's keyframes into the queue's own folder (renamed f_0000.jpg…)
   /// and starts sending. Returns at once.
-  Future<PendingScan> enqueue({required String productId, required ScanCaptureResult capture}) async {
+  Future<PendingScan> enqueue({required String productId, required ScanCaptureResult capture, bool? isNew}) async {
     await resume();
     final root = await _rootDir();
     final localId = 'l_${DateTime.now().millisecondsSinceEpoch}';
@@ -233,6 +239,7 @@ class ScanUploadQueue {
       createdAt: DateTime.now(),
       ownerUid: _repo.uid,
       idempotencyKey: const Uuid().v4().replaceAll('-', ''),
+      isNew: isNew,
     );
     await _save(s);
     scans.value = [s, ...scans.value];
@@ -291,6 +298,7 @@ class ScanUploadQueue {
             partKind: s.partKind,
             partLabel: s.partLabel,
             idempotencyKey: s.idempotencyKey.isEmpty ? null : s.idempotencyKey,
+            isNew: s.isNew,
           ));
       if (t == null) return;
       final expected = ScanRepository.expectedPrefix(uid, s.productId, t.scanId);

@@ -69,6 +69,7 @@ class ScanRepository {
     required ScanPartKind partKind,
     String? partLabel,
     String? idempotencyKey,
+    bool? isNew,
   }) async =>
       ScanStartTicket.fromMap(await _call({
         'op': 'scanStart',
@@ -76,6 +77,8 @@ class ScanRepository {
         'partKind': partKind.name,
         if (partLabel != null && partLabel.isNotEmpty) 'partLabel': partLabel,
         'idempotencyKey': idempotencyKey ?? const Uuid().v4().replaceAll('-', ''),
+        // What the seller said before filming; the server may use it (library, defects).
+        if (isNew != null) 'itemCondition': isNew ? 'new' : 'used',
       }));
 
   /// Returns the job (`kind: "scan"`). Accepts both `{job}` and the usual ticket shape.
