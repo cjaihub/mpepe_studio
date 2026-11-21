@@ -9,6 +9,9 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../condition/condition_card.dart';
+import '../condition/condition_draft.dart';
+import '../condition/condition_repository.dart';
 import '../data/shop3d_repository.dart';
 import '../models/shop_models.dart';
 import '../widgets/ai_model_panel.dart';
@@ -48,6 +51,8 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
   List<String> _modelVariants = [];
   double? _uploadProgress;
   String? _uploadLabel;
+  String? _modelIos;
+  ConditionDraft _condition = const ConditionDraft();
 
   Shop3DRepository get _repo => ref.read(shop3dRepositoryProvider);
 
@@ -83,6 +88,8 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         _active = p.active;
         _images = p.gallery;
         _model = p.model3dUrl;
+        _modelIos = p.model3dIosUrl;
+        _condition = ConditionDraft.fromProduct(p.condition, p.defects);
         _variants = [...p.variants];
         _loaded = true;
       });
@@ -152,7 +159,12 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
       final url = await _repo.uploadProductFile(_id, f, onProgress: (v) {
         if (mounted) setState(() => _uploadProgress = v);
       });
-      if (mounted) setState(() => _model = url);
+      if (mounted) {
+        setState(() {
+          _model = url;
+          _modelIos = null;
+        });
+      }
     } catch (_) {
       if (mounted) _toast("The model didn't upload. Check your connection.");
     } finally {
@@ -204,6 +216,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         active: _active,
         sortOrder: _isNew ? DateTime.now().millisecondsSinceEpoch ~/ 1000 : null,
       );
+      await ref.read(conditionRepositoryProvider).save(_id, _condition);
       if (!mounted) return;
       _toast(_isNew ? 'Product added' : 'Product updated');
       context.pop();
@@ -283,6 +296,20 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
                   _section('Photos', 'The first photo is the cover and the 3D poster.', _photos()),
                   _section('3D model', 'Lets buyers rotate, zoom and place it in their room. Upload a .glb, or let AI build one from your photos.', _modelBlock()),
                   _section('Details', null, _details()),
+                  _section(
+                    'Condition',
+                    'Optional — skip it for new items. Buyers see the grade and every mark you confirm.',
+                    ConditionCard(
+                      productId: _id,
+                      saved: !_isNew,
+                      photoUrls: _images,
+                      draft: _condition,
+                      onChanged: (d) => setState(() => _condition = d),
+                      repo: ref.read(conditionRepositoryProvider),
+                      glbUrl: _model,
+                      iosUrl: _model == null ? null : _modelIos,
+                    ),
+                  ),
                   _section('Price & stock', 'Buyers pay the price shown here; Oneova checks it again at checkout.', _pricing()),
                   _section('Options', 'Colours or sizes. Each can have its own stock and 3D look.', _options()),
                   _section(
@@ -429,6 +456,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
       if (!mounted || p == null || p.model3dUrl == _model) return;
       setState(() {
         _model = p.model3dUrl;
+        _modelIos = p.model3dIosUrl;
         _modelVariants = [];
       });
     } catch (_) {}
@@ -503,6 +531,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
             TextButton(
               onPressed: () => setState(() {
                 _model = null;
+                _modelIos = null;
                 _modelVariants = [];
               }),
               child: Text('Remove', style: TextStyle(color: context.textSecondary)),
