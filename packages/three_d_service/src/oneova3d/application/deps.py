@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
 from ..ai_router import AIRouter
@@ -19,8 +19,11 @@ from ..ports import (
     MalwareScanner,
     ModelRepository,
     Notifier,
+    NoopScanLibrary,
     ProductCatalog,
+    ScanLibrary,
     ScanRecordRepository,
+    ScanSessionRepository,
     UsageRepository,
     VersionRepository,
 )
@@ -45,6 +48,9 @@ class Deps:
     scanner: MalwareScanner
     frames: FrameExtractor
     router: AIRouter
+    live_scans: ScanSessionRepository
+    # Workstream F (application/library.py) plugs the 3D library in here; no-op until then.
+    library: ScanLibrary = field(default_factory=NoopScanLibrary)
 
     @staticmethod
     def now() -> datetime:

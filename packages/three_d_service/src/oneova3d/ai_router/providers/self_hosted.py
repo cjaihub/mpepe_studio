@@ -8,7 +8,9 @@ separate providers in providers.yaml and the router chooses between them.
 
 Wire contract (both modes):
   request  {"task": str, "inputs": [gs://…], "output_uri": gs://…/prefix, "params": {...}}
-  response {"outputs": {name: relative_path | [relative_paths]}, "gpu_seconds": float, "metrics": {...}}
+  response {"outputs": {name: relative_path | [relative_paths]}, "gpu_seconds": float, "metrics": {...},
+            "result": {...}}   # optional inline JSON (scan_mesh not_filmed_ratio, project_points hits)
+  scan tasks also take params.refs = {name: gs://…} for named inputs (manifest, masks, cameras, splat, mesh).
 """
 
 from __future__ import annotations
@@ -27,6 +29,10 @@ _TASKS = {
     Capability.MESH_REPAIR: "mesh_repair",
     Capability.TEXTURE_ENHANCEMENT: "texture_enhancement",
     Capability.PREVIEW_RENDER: "preview_render",
+    Capability.SCAN_MASKS: "scan_masks",
+    Capability.SCAN_RECONSTRUCT: "scan_reconstruct",
+    Capability.SCAN_MESH: "scan_mesh",
+    Capability.PROJECT_POINTS: "project_points",
 }
 
 
@@ -114,11 +120,17 @@ class SelfHosted3D(Provider):
         output_uri = storage.uri(req.output_prefix)
         if not output_uri.startswith("gs://"):
             raise ProviderError("Self-hosted model server requires GCS storage", retryable=False)
+        payload = dict(req.payload)
+        # Named blob references (scan tasks: manifest, masks prefix, cameras, splat, mesh) → gs:// URIs.
+        refs = payload.pop("refs", None) or {}
+        params = {**self.spec.config.get("params", {}), **payload}
+        if refs:
+            params["refs"] = {name: storage.uri(key) for name, key in refs.items() if key}
         body = {
             "task": task,
             "inputs": [storage.uri(k) for k in req.input_keys],
             "output_uri": output_uri,
-            "params": {**self.spec.config.get("params", {}), **req.payload},
+            "params": params,
         }
         callback_url = self.spec.config.get("callback_url")
         if callback_url and req.callback:
@@ -135,7 +147,8 @@ class SelfHosted3D(Provider):
         if resp.status_code == 202 and data.get("task_id"):
             raise AwaitingCallback(str(data["task_id"]), self.id)
         outputs = data.get("outputs") or {}
-        if not outputs:
+        result = data.get("result") if isinstance(data.get("result"), dict) else {}  # inline JSON answers
+        if not outputs and not result:
             raise ProviderError(f"{self.id} returned no outputs", retryable=True)
 
         def to_key(rel: str) -> str:
@@ -144,5 +157,5 @@ class SelfHosted3D(Provider):
         keys = {k: [to_key(x) for x in v] if isinstance(v, list) else to_key(v) for k, v in outputs.items()}
         gpu_s = float(data.get("gpu_seconds", 0))
         cost = self.spec.cost.per_call_usd + gpu_s * float(self.spec.config.get("gpu_price_per_second", 0))
-        return AIResult(provider_id=self.id, output=data.get("metrics", {}), output_keys=keys, cost_usd=cost,
-                        units=gpu_s)
+        return AIResult(provider_id=self.id, output={**(data.get("metrics") or {}), **result}, output_keys=keys,
+                        cost_usd=cost, units=gpu_s)

@@ -17,6 +17,7 @@ from ..domain.models import (
     GenerationJob,
     JobInput,
     JobKind,
+    MAIN_PART,
     JobStatus,
     Model3D,
     ModelStatus,
@@ -33,6 +34,8 @@ from .deps import Deps
 from .media_rules import IMAGE_TYPES_DECLARED, VIDEO_TYPES_DECLARED
 from .quota import apply_refund, take_refund
 
+# Scan facts copied onto the job (and back on a restart).
+SCAN_META = ("scan_id", "part_kind", "part_label")
 NON_RESUMABLE = {"invalid_input", "unsafe_content", "entitlement_required"}
 WORK_FILES_DAYS = 7  # three_d/work/ lifecycle rule (docs/shops3d/ai-3d/deployment.md)
 
@@ -175,12 +178,17 @@ class GenerationService:
         if job.error and job.error.code in NON_RESUMABLE:
             raise Conflict("This job can't be retried with the same photos; upload new ones",
                            details={"tips": job.artifacts.get("tips", [])})
-        model = await d.models.get(job.product_id)
+        model = await d.models.get(job.product_id, job.part_id)
         if model and model.active_job_id and model.active_job_id != job.job_id:
             active = await d.jobs.get(model.active_job_id)
             if active and not active.status.terminal:
                 raise Conflict("A 3D job is already running for this product", details={"job_id": active.job_id})
         if job.finished_at and d.now() - job.finished_at > timedelta(days=WORK_FILES_DAYS - 1):
+            if job.kind == JobKind.SCAN:  # frames stay in the seller's scan folder: run the scan again
+                return await self.launch_scan(principal, product, part_id=job.part_id,
+                                              manifest_key=job.input.media_keys[0],
+                                              scan_meta={k: job.artifacts[k] for k in SCAN_META if k in job.artifacts},
+                                              frame_count=job.artifacts.get("frame_count", 120))
             if job.kind in (JobKind.GENERATE, JobKind.REGENERATE):
                 return await self.create(principal, job.product_id, job.input.media_keys, job.input.media_type,
                                          kind=job.kind)
@@ -217,7 +225,7 @@ class GenerationService:
                     await d.models.save(model, model.revision)
                     break
                 except Conflict:
-                    model = await d.models.get(job.product_id)
+                    model = await d.models.get(job.product_id, job.part_id)
                     if model is None:
                         break
         try:
@@ -233,7 +241,11 @@ class GenerationService:
     async def delete_model(self, principal: Principal, product_id: str) -> None:
         """Delete the generated model, all versions, generated assets and the 3D uploads."""
         d = self.deps
-        await owned_product(d, principal, product_id)
+        product = await owned_product(d, principal, product_id)
+        for part in product.scan_parts:  # scanned parts other than "main" have their own model docs
+            part_id = part.get("id")
+            if part_id and part_id != MAIN_PART:
+                await self._delete_part(principal, product_id, part_id)
         model = await d.models.get(product_id)
         if model is None:
             raise NotFound("This product has no 3D model")
@@ -253,6 +265,50 @@ class GenerationService:
             removed += 1
         await d.fingerprints.forget(product_id, model.media_fingerprint)
         await d.audit.record(principal.uid, "model.delete", product_id, details={"blobs_removed": removed})
+
+    async def _delete_part(self, principal: Principal, product_id: str, part_id: str) -> None:
+        d = self.deps
+        model = await d.models.get(product_id, part_id)
+        if model is None:
+            return
+        if model.active_job_id:
+            active = await d.jobs.get(model.active_job_id)
+            if active and not active.status.terminal:
+                await self.cancel(principal, active.job_id)
+        await d.models.delete(product_id, part_id)
+        for version in await d.versions.list(product_id, limit=10_000, part_id=part_id):
+            await d.versions.delete(product_id, version.version_id, part_id=part_id)
+
+    # ── Seller: live scan (contract §3) ─────────────────────────────────
+    async def launch_scan(self, principal: Principal, product: ProductRef, *, part_id: str, manifest_key: str,
+                          scan_meta: dict, frame_count: int, idempotency_key: str | None = None) -> JobTicket:
+        """Queue a JobKind.SCAN for one part. Same cost rules as generate: one running job per
+        model (here: per part), per-scan cost ceiling, daily budget kill switch, monthly quota."""
+        d = self.deps
+        if idempotency_key:
+            existing = await d.jobs.find_by_idempotency_key(product.seller_id, idempotency_key)
+            if existing:
+                return JobTicket(decision=CostDecision(action="join_active_job", reason="idempotent replay",
+                                                       job_id=existing.job_id), job=existing)
+        model = await d.models.get(product.product_id, part_id)
+        entitlement = await d.entitlements.for_seller(product.seller_id)
+        decision = await self.cost.evaluate(principal=principal, product=product, model=model, kind=JobKind.SCAN,
+                                            media_fingerprint=None, image_count=frame_count,
+                                            entitlement=entitlement)
+        if decision.action == "join_active_job":
+            raise Conflict("This part is already being built", details={"job_id": decision.job_id})
+        job = GenerationJob(
+            product_id=product.product_id, seller_id=product.seller_id, kind=JobKind.SCAN, part_id=part_id,
+            plan=JOB_PLANS[JobKind.SCAN], input=JobInput(media_keys=[manifest_key], media_type="scan"),
+            cost_estimate_usd=decision.estimate_usd, idempotency_key=idempotency_key,
+            quota_consumed=decision.quota_consumed,
+            quota_period=d.period() if decision.quota_consumed else None,
+        )
+        job.artifacts.update(scan_meta)
+        job.artifacts["frame_count"] = frame_count
+        job.artifacts["product_revision"] = product.revision
+        await self._launch(principal, product, model, job)
+        return JobTicket(decision=decision, job=job)
 
     # ── internals ───────────────────────────────────────────────────────
     async def _validate_media(self, product: ProductRef, keys: list[str], media_type: str):
@@ -288,7 +344,7 @@ class GenerationService:
                       job: GenerationJob) -> None:
         d = self.deps
         if model is None:
-            model = Model3D(product_id=product.product_id, seller_id=product.seller_id)
+            model = Model3D(product_id=product.product_id, seller_id=product.seller_id, part_id=job.part_id)
             expected = None
         else:
             expected = model.revision
@@ -325,7 +381,7 @@ class GenerationService:
     async def _release_model(self, job: GenerationJob) -> None:
         d = self.deps
         for _ in range(3):
-            model = await d.models.get(job.product_id)
+            model = await d.models.get(job.product_id, job.part_id)
             if model is None or model.active_job_id != job.job_id:
                 return
             model.active_job_id = None

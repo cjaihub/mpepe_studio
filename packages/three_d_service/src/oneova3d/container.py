@@ -13,6 +13,7 @@ from .application.editor import EditorService
 from .application.events import EventService
 from .application.generation import GenerationService
 from .application.pipeline import JobRunner
+from .application.scans import ScanService
 from .config import Settings
 from .domain.models import WorkerPool
 from .infrastructure import memory
@@ -35,6 +36,7 @@ class Container:
     runner: JobRunner = field(init=False)
     ai: ProductAIService = field(init=False)
     events: EventService = field(init=False)
+    scans: ScanService = field(init=False)
 
     def __post_init__(self) -> None:
         self.generation = GenerationService(self.deps)
@@ -42,6 +44,7 @@ class Container:
         self.runner = JobRunner(self.deps)
         self.ai = ProductAIService(self.deps)
         self.events = EventService(self.deps)
+        self.scans = ScanService(self.deps, self.generation)
 
     async def aclose(self) -> None:
         await self.deps.router.aclose()
@@ -52,6 +55,19 @@ def _providers_path(settings: Settings) -> Path:
     if p.is_absolute() or p.exists():  # absolute, or relative to the working dir (/app in the image)
         return p
     return Path(__file__).resolve().parents[2] / p  # source checkout
+
+
+def _scan_library(settings: Settings, db: Any):
+    """Workstream F's 3D library (application/library.py). Until that module exists, or if it
+    exposes no `build_scan_library(settings, db)`, scans finalize without a library entry."""
+    from .ports import NoopScanLibrary
+
+    try:
+        from .application import library  # type: ignore[attr-defined]
+    except ImportError:
+        return NoopScanLibrary()
+    factory = getattr(library, "build_scan_library", None)
+    return factory(settings, db) if factory else NoopScanLibrary()
 
 
 def build_container(settings: Settings, router: AIRouter | None = None) -> Container:
@@ -96,6 +112,7 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
             "fingerprints": fsa.FirestoreFingerprintRepository(db, pre),
             "usage": fsa.FirestoreUsageRepository(db, pre),
             "scans": fsa.FirestoreScanRecords(db, pre),
+            "live_scans": fsa.FirestoreScanSessions(db, pre),
             "audit": FirestoreAuditLog(db, f"{pre}audit"),
             "catalog": fsa.FirestoreProductCatalog(db, s.products_collection, s.products_seller_field, s.bucket),
             "entitlements": fsa.FirestoreEntitlementPolicy(db, pre, s.default_monthly_generations,
@@ -109,6 +126,7 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
             "fingerprints": memory.MemoryFingerprintRepository(),
             "usage": memory.MemoryUsageRepository(),
             "scans": memory.MemoryScanRecords(),
+            "live_scans": memory.MemoryScanSessions(),
             "audit": memory.MemoryAuditLog(),
             "catalog": memory.MemoryProductCatalog(),
             "entitlements": memory.StaticEntitlementPolicy(s.default_monthly_generations,
@@ -148,7 +166,7 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
         limiter = memory.MemoryRateLimiter()
 
     deps = Deps(settings=s, storage=storage, cdn=cdn, queue=queue, notifier=notifier, scanner=scanner,
-                frames=FfmpegFrameExtractor(), router=router, **repos)
+                frames=FfmpegFrameExtractor(), router=router, library=_scan_library(s, db), **repos)
     # Reads are high-volume: per-instance limiter + Cloud Armor at the edge keeps Firestore costs flat.
     return Container(settings=s, deps=deps, token_verifier=verifier, push_verifier=push_verifier,
                      rate_limiter=limiter, read_rate_limiter=memory.MemoryRateLimiter(),

@@ -17,6 +17,7 @@ from datetime import datetime, timedelta
 from ..ai_router import AIRequest, AIResult, Capability, RoutingPolicy
 from ..domain.errors import (
     AwaitingCallback,
+    BudgetExhausted,
     Conflict,
     DomainError,
     InvalidInput,
@@ -26,6 +27,7 @@ from ..domain.errors import (
 )
 from ..domain.glb import Glb
 from ..domain.models import (
+    GPU_SCAN_STAGES,
     STAGE_POOL,
     AssetKind,
     AssetRef,
@@ -48,6 +50,18 @@ from .assets import promote
 from .deps import Deps
 from .quality import compose_report, structural_checks
 from .quota import apply_refund, take_refund
+from .scan_stages import (
+    promote_splat,
+    publish_scan_part,
+    scan_defects,
+    scan_fill,
+    scan_ingest,
+    scan_masks,
+    scan_mesh,
+    scan_poses,
+    scan_splat,
+    scan_texture,
+)
 
 log = logging.getLogger(__name__)
 
@@ -369,10 +383,12 @@ async def finalize(ctx: StageContext) -> None:
         tkey = job.artifacts["thumbnail"]
         assets.append(await promote(d, pid, tkey, AssetKind.THUMBNAIL, ext=tkey.rsplit(".", 1)[-1],
                                     content_type="image/png" if tkey.endswith(".png") else "image/webp"))
+    if job.kind == JobKind.SCAN:
+        assets += await promote_splat(ctx)
 
     base = None
     if job.input.base_version_id:
-        base = await d.versions.get(pid, job.input.base_version_id)
+        base = await d.versions.get(pid, job.input.base_version_id, part_id=job.part_id)
     if base:
         # Carry over what this job didn't regenerate (USDZ only when geometry is unchanged in kind).
         produced = {a.kind for a in assets}
@@ -380,18 +396,22 @@ async def finalize(ctx: StageContext) -> None:
         assets += [a for a in (base.rendered_assets or base.base_assets) if a.kind in carry - produced]
     edit_state = EditState(lighting=base.edit_state.lighting, camera=base.edit_state.camera) if base else EditState()
     source = {JobKind.GENERATE: VersionSource.GENERATION, JobKind.REGENERATE: VersionSource.REGENERATE,
-              JobKind.IMPROVE: VersionSource.AI_IMPROVE, JobKind.COMPRESS: VersionSource.COMPRESS}[job.kind]
+              JobKind.IMPROVE: VersionSource.AI_IMPROVE, JobKind.COMPRESS: VersionSource.COMPRESS,
+              JobKind.SCAN: VersionSource.SCAN}[job.kind]
     analysis = dict(job.artifacts.get("analysis") or (base.analysis if base else {}))
     analysis["mesh_stats"] = job.artifacts.get("mesh_stats", {})
     analysis["flags"] = job.artifacts.get("flags", [])
+    if job.kind == JobKind.SCAN:
+        analysis["scan"] = {k: job.artifacts.get(k) for k in (
+            "scan_id", "scan_check", "not_filmed_ratio", "gap_filled", "registered_frames", "pose_source")}
 
     for _ in range(5):  # optimistic concurrency retry
-        model = await d.models.get(pid)
+        model = await d.models.get(pid, job.part_id)
         if model is None:
             raise Conflict("Model record missing")
         rev = model.revision
         version = ModelVersion(
-            product_id=pid, number=model.next_version_number(), source=source,
+            product_id=pid, part_id=job.part_id, number=model.next_version_number(), source=source,
             parent_version_id=job.input.base_version_id, base_assets=assets, edit_state=edit_state,
             quality=QualityReport.model_validate(job.artifacts["quality"]), analysis=analysis,
             created_by=job.seller_id,
@@ -408,7 +428,7 @@ async def finalize(ctx: StageContext) -> None:
             await d.models.save(model, rev)
             break
         except Conflict:
-            await d.versions.delete(pid, version.version_id)
+            await d.versions.delete(pid, version.version_id, part_id=job.part_id)
             continue
     else:
         raise Conflict("Could not save the new version", details={"retryable": True})
@@ -419,6 +439,17 @@ async def finalize(ctx: StageContext) -> None:
                                             [f["dhash"] for f in job.artifacts.get("image_facts", [])])
     job.result_version_id = version.version_id
     passed = version.quality.passed if version.quality else False
+    if job.kind == JobKind.SCAN:
+        published = await publish_scan_part(ctx, version)
+        await d.notifier.notify(
+            job.seller_id,
+            "Your 3D scan is live" if published else "Your 3D scan needs a look",
+            "Buyers can now turn it around and see every detail." if published
+            else "It didn't pass the quality check yet. Open it to see tips.",
+            {"type": "three_d_scan_ready", "productId": pid, "partId": job.part_id, "versionId": version.version_id,
+             "jobId": job.job_id, "deepLink": f"/shops/product/model?id={pid}"},
+        )
+        return
     await d.notifier.notify(
         job.seller_id,
         "Your 3D model is ready" if passed else "Your 3D model needs a look",
@@ -442,7 +473,7 @@ async def _attach_exports(ctx: StageContext) -> None:
         version.base_assets = [a for a in version.base_assets if a.kind != AssetKind.USDZ] + [asset]
     await d.versions.save(version)
     job.result_version_id = version.version_id
-    model = await d.models.get(job.product_id)
+    model = await d.models.get(job.product_id, job.part_id)
     if model and model.active_job_id == job.job_id:
         model.active_job_id = None
         await d.models.save(model, model.revision)
@@ -458,7 +489,23 @@ HANDLERS: dict[Stage, StageHandler] = {
     Stage.VALIDATE: validate,
     Stage.EXPORT: export,
     Stage.FINALIZE: finalize,
+    Stage.SCAN_INGEST: scan_ingest,
+    Stage.SCAN_MASKS: scan_masks,
+    Stage.SCAN_POSES: scan_poses,
+    Stage.SCAN_SPLAT: scan_splat,
+    Stage.SCAN_MESH: scan_mesh,
+    Stage.SCAN_TEXTURE: scan_texture,
+    Stage.SCAN_DEFECTS: scan_defects,
+    Stage.SCAN_FILL: scan_fill,
 }
+
+
+async def _budget_gate(deps: Deps) -> None:
+    """Kill switch for long GPU stages: when today's platform spend hit the budget, stop before
+    starting more GPU minutes. The job fails resumable ("Retry" continues from this stage)."""
+    if await deps.usage.spend(deps.day()) >= deps.settings.daily_budget_usd:
+        raise BudgetExhausted("3D scans are busy right now; tap retry later to continue",
+                              details={"retry_after_s": 3600})
 
 
 # ── Runner ───────────────────────────────────────────────────────────────────
@@ -498,6 +545,8 @@ class JobRunner:
         ctx = StageContext(d, job, stage)
         started = time.perf_counter()
         try:
+            if stage in GPU_SCAN_STAGES:
+                await _budget_gate(d)
             await asyncio.wait_for(self.handlers[stage](ctx), timeout=d.settings.stage_lease_s - 30)
         except AwaitingCallback:
             # Park the stage: the AI webhook (or the sweeper after a timeout) re-queues it.
@@ -579,7 +628,7 @@ class JobRunner:
     async def _release(self, job: GenerationJob) -> None:
         d = self.deps
         for _ in range(3):
-            model = await d.models.get(job.product_id)
+            model = await d.models.get(job.product_id, job.part_id)
             if model is None or model.active_job_id != job.job_id:
                 return
             model.active_job_id = None

@@ -18,6 +18,7 @@ from .domain.models import (
     ModelVersion,
     Principal,
     ProductRef,
+    ScanSession,
     WorkerPool,
 )
 
@@ -25,32 +26,44 @@ from .domain.models import (
 
 
 class ModelRepository(ABC):
+    """Doc id = `{productId}` for part "main", `{productId}--{partId}` for other scanned parts."""
+
     @abstractmethod
-    async def get(self, product_id: str) -> Model3D | None: ...
+    async def get(self, product_id: str, part_id: str = "main") -> Model3D | None: ...
 
     @abstractmethod
     async def save(self, model: Model3D, expected_revision: int | None) -> Model3D:
-        """Persist. Raises Conflict if the stored revision != expected_revision.
+        """Persist (at model.model_key). Raises Conflict if the stored revision != expected_revision.
 
         `expected_revision=None` means "must not exist yet".
         """
 
     @abstractmethod
-    async def delete(self, product_id: str) -> None: ...
+    async def delete(self, product_id: str, part_id: str = "main") -> None: ...
 
 
 class VersionRepository(ABC):
     @abstractmethod
-    async def get(self, product_id: str, version_id: str) -> ModelVersion | None: ...
+    async def get(self, product_id: str, version_id: str, part_id: str = "main") -> ModelVersion | None: ...
 
     @abstractmethod
-    async def list(self, product_id: str, limit: int = 50) -> list[ModelVersion]: ...
+    async def list(self, product_id: str, limit: int = 50, part_id: str = "main") -> list[ModelVersion]: ...
 
     @abstractmethod
     async def save(self, version: ModelVersion) -> None: ...
 
     @abstractmethod
-    async def delete(self, product_id: str, version_id: str) -> None: ...
+    async def delete(self, product_id: str, version_id: str, part_id: str = "main") -> None: ...
+
+
+class ScanSessionRepository(ABC):
+    """three_d_scans/{scanId}: one live-scan capture (server-only collection)."""
+
+    @abstractmethod
+    async def get(self, scan_id: str) -> ScanSession | None: ...
+
+    @abstractmethod
+    async def save(self, scan: ScanSession, expected_revision: int | None) -> ScanSession: ...
 
 
 class JobRepository(ABC):
@@ -221,6 +234,46 @@ class ProductCatalog(ABC):
     @abstractmethod
     async def clear_published_model(self, product_id: str, only_if_url: str) -> None:
         """Remove model3dUrl only if it is still the one this service wrote (never a seller's own GLB)."""
+
+    async def apply_scan_result(self, product_id: str, *, part: dict[str, Any], defects: list[dict[str, Any]],
+                                version_id: str) -> None:
+        """Atomically: upsert `scanParts[part.id]`, replace that part's unconfirmed AI defects,
+        set `modelSource: "scan"`; for part "main" also mirror glbUrl/usdzUrl to model3dUrl /
+        model3dIosUrl so older app builds keep showing a model. Server-only fields (contract §1)."""
+        raise NotImplementedError
+
+
+# ── 3D library (workstream F owns application/library.py) ────────────────────
+
+
+@dataclass(frozen=True)
+class ScanFinalized:
+    """Facts finalize hands to the library after a scan part is published."""
+
+    product_id: str
+    seller_id: str
+    part_id: str
+    part_kind: str
+    version_id: str
+    quality_passed: bool
+    quality_score: float
+    condition_grade: str | None
+    part: dict[str, Any]  # the scanParts entry that was written
+    title: str = ""
+    category: str | None = None
+    keyframe_keys: tuple[str, ...] = ()  # a few sharp frames, for the SigLIP embedding
+
+
+class ScanLibrary(ABC):
+    @abstractmethod
+    async def on_scan_finalized(self, event: ScanFinalized) -> str | None:
+        """Add/update a three_d_library entry when the entry rule allows it (consents.shareScans,
+        condition new/unset, quality passed). Returns the library asset id, if any."""
+
+
+class NoopScanLibrary(ScanLibrary):
+    async def on_scan_finalized(self, event: ScanFinalized) -> str | None:
+        return None
 
 
 class EntitlementPolicy(ABC):
