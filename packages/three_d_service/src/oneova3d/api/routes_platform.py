@@ -6,14 +6,14 @@ import base64
 import binascii
 import json
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, get_args
 
 from fastapi import APIRouter, Header, Query, Request, Response
 from pydantic import ValidationError
 
 from .. import __version__
 from ..application.access import require_admin
-from ..application.ai_service import AiInput
+from ..application.ai_service import AiInput, Task
 from ..application.events import AiCallback, verify_signature
 from ..domain.errors import InvalidInput, NotFound
 from ..domain.models import JobKind, JobStatus, WorkerPool
@@ -55,6 +55,15 @@ async def translate(body: AiInput, p: AiCaller, c: C) -> dict:
 @ai.post("/moderate", summary="Check a listing against marketplace policy")
 async def moderate(body: AiInput, p: AiCaller, c: C) -> dict:
     return await c.ai.run(p, "moderate", body)
+
+
+@ai.post("/condition", summary="Grade the item's condition and list visible defects (contract §4)")
+async def condition(body: AiInput, p: AiCaller, c: C) -> dict:
+    # Workstream C adds the "condition" task to application/ai_service.py; until that lands the
+    # route answers 404 instead of failing.
+    if "condition" not in get_args(Task):
+        raise NotFound("Condition check is not available yet")
+    return await c.ai.run(p, "condition", body)  # type: ignore[arg-type]
 
 
 # ── Admin (used by oneova.web.app/admin) ─────────────────────────────────────

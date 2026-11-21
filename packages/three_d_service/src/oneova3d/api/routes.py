@@ -15,9 +15,21 @@ from ..application.assets import manifest
 from ..application.editor import EditPatch
 from ..application.generation import JobTicket
 from ..domain.errors import InvalidInput, NotFound, RateLimited
-from ..domain.models import JobKind
+from ..domain.models import JobKind, PartKind
 from ..ports import TaskMessage
-from .dependencies import C, Generator, IdemKey, IfMatch, JobId, ProductId, Reader, Service, VersionId, Writer
+from .dependencies import (
+    C,
+    Generator,
+    IdemKey,
+    IfMatch,
+    JobId,
+    ProductId,
+    Reader,
+    ScanId,
+    Service,
+    VersionId,
+    Writer,
+)
 from .schemas import (
     CreateJobRequest,
     EstimateResponse,
@@ -27,6 +39,7 @@ from .schemas import (
     PublishRequest,
     RevertRequest,
     SaveEditsRequest,
+    ScanStartRequest,
     TextureFromStorageRequest,
 )
 
@@ -90,6 +103,24 @@ async def estimate(product_id: ProductId, p: Reader, c: C, kind: JobKind = JobKi
         monthly_generations=ent.monthly_generations,
         used_this_month=await c.deps.usage.used(product.seller_id, c.deps.period()),
     )
+
+
+# ── Live scan (contract §3) ──────────────────────────────────────────────────
+
+
+@api.post("/scans", status_code=201, summary="Start a live scan: get the scan id and the upload folder")
+async def start_scan(body: ScanStartRequest, p: Writer, c: C) -> dict:
+    return await c.scans.start(p, body.product_id, PartKind(body.part_kind), body.part_label)
+
+
+@api.post("/scans/{scan_id}/submit", status_code=202, summary="Build the 3D model from the uploaded scan")
+async def submit_scan(scan_id: ScanId, p: Generator, c: C, idem: IdemKey) -> JSONResponse:
+    return _ticket(await c.scans.submit(p, scan_id, idempotency_key=idem))
+
+
+@api.get("/scans/{scan_id}", summary="Scan status (progress lives on three_d_jobs/{jobId})")
+async def scan_status(scan_id: ScanId, p: Reader, c: C) -> dict:
+    return await c.scans.status(p, scan_id)
 
 
 # ── Buyer: published model ───────────────────────────────────────────────────

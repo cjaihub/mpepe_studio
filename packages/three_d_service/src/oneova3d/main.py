@@ -32,6 +32,15 @@ def _error(status: int, code: str, message: str, details: dict | None = None, he
                         status_code=status, headers=headers)
 
 
+def _library_router():
+    """3D library routes (workstream F: api/routes_library.py), once that module is merged."""
+    try:
+        from .api.routes_library import library_api
+    except ImportError:
+        return None
+    return library_api
+
+
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level, settings.project_id, settings.json_logs)
@@ -55,6 +64,9 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         app.include_router(api)
         app.include_router(ai)
         app.include_router(admin)
+        library_api = _library_router()
+        if library_api is not None:
+            app.include_router(library_api)
     app.include_router(webhooks)  # storage events & AI callbacks are also served by the light worker
     app.include_router(internal)
     app.include_router(scheduler)

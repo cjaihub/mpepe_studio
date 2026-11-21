@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from ..ai_router import Capability, RoutingPolicy
 from ..domain.errors import BudgetExhausted, EntitlementRequired
-from ..domain.models import JOB_PLANS, Entitlement, JobKind, Model3D, Principal, ProductRef, Stage
+from ..domain.models import GPU_SCAN_STAGES, JOB_PLANS, Entitlement, JobKind, Model3D, Principal, ProductRef, Stage
 from ..observability import metrics
 from .deps import Deps
 
@@ -40,8 +40,10 @@ STAGE_CAPABILITIES: dict[Stage, list[Capability]] = {
     Stage.SCAN_FILL: [Capability.SCAN_MESH],
 }
 
-# Vision calls see a sample of frames, not the whole scan (see the scan stages).
-SCAN_SAMPLED_UNITS = {Stage.SCAN_INGEST: 12, Stage.SCAN_DEFECTS: 12}
+# Vision calls see a sample of frames, not the whole scan (see the scan stages); GPU calls are
+# priced by their typical GPU seconds, whatever the frame count.
+SCAN_SAMPLED_UNITS = {(Stage.SCAN_INGEST, Capability.CONTENT_MODERATION): 12,
+                      (Stage.SCAN_DEFECTS, Capability.DEFECT_DETECTION): 12}
 
 # Kinds that use GPU generation and therefore count against the monthly quota.
 QUOTA_KINDS = {JobKind.GENERATE, JobKind.REGENERATE, JobKind.IMPROVE, JobKind.SCAN}
@@ -66,8 +68,10 @@ class SmartCostEngine:
         policy = RoutingPolicy(strategy="balanced")
         for stage in JOB_PLANS[kind]:
             for cap in STAGE_CAPABILITIES.get(stage, []):
-                if stage in SCAN_SAMPLED_UNITS:
-                    units: float | None = min(image_count, SCAN_SAMPLED_UNITS[stage])
+                if (stage, cap) in SCAN_SAMPLED_UNITS:
+                    units: float | None = min(image_count, SCAN_SAMPLED_UNITS[(stage, cap)])
+                elif stage in GPU_SCAN_STAGES or stage == Stage.SCAN_DEFECTS:
+                    units = None
                 else:
                     units = image_count if stage in (Stage.ANALYZE, Stage.GENERATE) else None
                 total += self.deps.router.estimate(cap, policy, units)

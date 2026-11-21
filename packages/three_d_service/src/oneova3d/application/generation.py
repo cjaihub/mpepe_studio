@@ -12,12 +12,12 @@ from pydantic import BaseModel
 from ..domain.errors import BudgetExhausted, Conflict, EntitlementRequired, InvalidInput, NotFound
 from ..domain.models import (
     JOB_PLANS,
+    MAIN_PART,
     STAGE_POOL,
     AssetKind,
     GenerationJob,
     JobInput,
     JobKind,
-    MAIN_PART,
     JobStatus,
     Model3D,
     ModelStatus,

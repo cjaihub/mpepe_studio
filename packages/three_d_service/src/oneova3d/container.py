@@ -19,7 +19,7 @@ from .domain.models import WorkerPool
 from .infrastructure import memory
 from .infrastructure.media import FfmpegFrameExtractor
 from .infrastructure.security import ClamdScanner, CloudCdnSigner, NoopScanner
-from .ports import RateLimiter, TokenVerifier
+from .ports import RateLimiter, ScanFinalized, ScanLibrary, TokenVerifier
 
 
 @dataclass
@@ -31,6 +31,7 @@ class Container:
     rate_limiter: RateLimiter
     read_rate_limiter: RateLimiter
     gateway_verifier: Any = None
+    library: Any = None  # LibraryService (workstream F); api/routes_library.py reuses this instance
     generation: GenerationService = field(init=False)
     editor: EditorService = field(init=False)
     runner: JobRunner = field(init=False)
@@ -57,17 +58,27 @@ def _providers_path(settings: Settings) -> Path:
     return Path(__file__).resolve().parents[2] / p  # source checkout
 
 
-def _scan_library(settings: Settings, db: Any):
-    """Workstream F's 3D library (application/library.py). Until that module exists, or if it
-    exposes no `build_scan_library(settings, db)`, scans finalize without a library entry."""
-    from .ports import NoopScanLibrary
+class _LibraryScanHook(ScanLibrary):
+    """Adapts workstream F's LibraryService.record_scan to the finalize port (ports.ScanLibrary)."""
 
+    def __init__(self, service: Any):
+        self.service = service
+
+    async def on_scan_finalized(self, event: ScanFinalized) -> str | None:
+        decision = await self.service.record_scan(
+            event.product_id, [event.part], event.quality_passed, quality_score=event.quality_score,
+            source_versions={event.part_id: event.version_id}, image_keys=list(event.keyframe_keys) or None)
+        return getattr(decision, "asset_id", None) if getattr(decision, "added", False) else None
+
+
+def _library_service(settings: Settings, deps: Deps) -> Any:
+    """Workstream F's 3D library (application/library.py). Until it is merged, scans finalize
+    without a library entry (ports.NoopScanLibrary)."""
     try:
-        from .application import library  # type: ignore[attr-defined]
+        from .application.library import build_library_service  # type: ignore[import-not-found]
     except ImportError:
-        return NoopScanLibrary()
-    factory = getattr(library, "build_scan_library", None)
-    return factory(settings, db) if factory else NoopScanLibrary()
+        return None
+    return build_library_service(settings, deps)
 
 
 def build_container(settings: Settings, router: AIRouter | None = None) -> Container:
@@ -166,8 +177,11 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
         limiter = memory.MemoryRateLimiter()
 
     deps = Deps(settings=s, storage=storage, cdn=cdn, queue=queue, notifier=notifier, scanner=scanner,
-                frames=FfmpegFrameExtractor(), router=router, library=_scan_library(s, db), **repos)
+                frames=FfmpegFrameExtractor(), router=router, **repos)
+    library = _library_service(s, deps)
+    if library is not None:
+        deps.library = _LibraryScanHook(library)
     # Reads are high-volume: per-instance limiter + Cloud Armor at the edge keeps Firestore costs flat.
     return Container(settings=s, deps=deps, token_verifier=verifier, push_verifier=push_verifier,
                      rate_limiter=limiter, read_rate_limiter=memory.MemoryRateLimiter(),
-                     gateway_verifier=gateway_verifier)
+                     gateway_verifier=gateway_verifier, library=library)
