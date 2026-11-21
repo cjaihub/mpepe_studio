@@ -306,6 +306,16 @@ class MemoryProductCatalog(ProductCatalog):
         if self.models.get(product_id, {}).get("model3dUrl") == only_if_url:
             self.models.pop(product_id)
 
+    async def clear_scan_result(self, product_id) -> None:
+        p = self.products.get(product_id)
+        if p is not None:
+            self.products[product_id] = p.model_copy(update={"scan_parts": []})
+        fields = self.scan_fields.get(product_id)
+        if fields is not None:
+            fields["defects"] = [d for d in fields["defects"] if d.get("source") != "ai" or d.get("confirmed")]
+            if fields.get("modelSource") == "scan":
+                fields.pop("modelSource")
+
     async def apply_scan_result(self, product_id, *, part, defects, version_id) -> None:
         from ..domain.scan import merge_defects, merge_scan_parts
 

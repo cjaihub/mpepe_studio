@@ -300,3 +300,16 @@ async def test_async_gpu_stages_resume_from_callbacks(api):
     assert job.status == JobStatus.SUCCEEDED, job.error
     assert job.artifacts["not_filmed_ratio"] == 0.02 and "scan_fill" in [st.value for st in job.skipped_stages]
     assert c.deps.catalog.products["prod1"].scan_parts[0]["notFilmedRatio"] == 0.02
+
+
+async def test_delete_model_removes_scan_parts_and_ai_pins(api, sc):
+    for kind in ("exterior", "interior"):
+        s = (await start(api, part_kind=kind)).json()
+        await upload_scan(sc, s)
+        await api.post(f"/api/v1/3d/scans/{s['scanId']}/submit", headers=H["seller"])
+        await drain(sc)
+    sc.deps.catalog.scan_fields["prod1"]["defects"].append({"id": "d_mine", "source": "seller", "confirmed": True})
+    assert (await api.delete("/api/v1/3d/models/prod1", headers=H["seller"])).status_code == 204
+    assert sc.deps.catalog.products["prod1"].scan_parts == []
+    assert [d["id"] for d in sc.deps.catalog.scan_fields["prod1"]["defects"]] == ["d_mine"]
+    assert "prod1" not in sc.deps.catalog.models and "prod1--interior" not in sc.deps.models.items

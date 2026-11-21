@@ -242,6 +242,11 @@ class ProductCatalog(ABC):
         model3dIosUrl so older app builds keep showing a model. Server-only fields (contract §1)."""
         raise NotImplementedError
 
+    async def clear_scan_result(self, product_id: str) -> None:
+        """Model deleted: drop scanParts / modelSource (unless "library") and the AI's unconfirmed
+        defects, whose pins pointed at the deleted mesh. Seller and confirmed defects stay."""
+        raise NotImplementedError
+
 
 # ── 3D library (workstream F owns application/library.py) ────────────────────
 

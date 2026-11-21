@@ -255,6 +255,8 @@ class GenerationService:
                 await self.cancel(principal, active.job_id)
         if model.published_url:  # buyers stop seeing it first; a seller's own GLB is left alone
             await d.catalog.clear_published_model(product_id, model.published_url)
+        if product.scan_parts:  # scanned parts point at the assets deleted below
+            await d.catalog.clear_scan_result(product_id)
         await d.models.delete(product_id)
         for version in await d.versions.list(product_id, limit=10_000):
             await d.versions.delete(product_id, version.version_id)

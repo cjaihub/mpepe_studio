@@ -337,6 +337,30 @@ class FirestoreProductCatalog(ProductCatalog):
         await tx_fn(self.db.transaction())
 
 
+    async def clear_scan_result(self, product_id) -> None:
+        fs = _fs()
+        ref = self.db.collection(self.collection).document(product_id)
+
+        @fs.async_transactional
+        async def tx_fn(tx):
+            snap = await ref.get(transaction=tx)
+            if not snap.exists:
+                return
+            d = snap.to_dict() or {}
+            if not d.get("scanParts") and d.get("modelSource") != "scan":
+                return
+            update: dict[str, Any] = {
+                "scanParts": fs.DELETE_FIELD,
+                "defects": [x for x in d.get("defects") or [] if isinstance(x, dict)
+                            and (x.get("source") != "ai" or x.get("confirmed"))],
+                "updatedAt": fs.SERVER_TIMESTAMP,
+            }
+            if d.get("modelSource") == "scan":
+                update["modelSource"] = fs.DELETE_FIELD
+            tx.update(ref, update)
+
+        await tx_fn(self.db.transaction())
+
     async def apply_scan_result(self, product_id, *, part, defects, version_id) -> None:
         from ..domain.scan import merge_defects, merge_scan_parts
 
