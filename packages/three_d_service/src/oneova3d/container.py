@@ -13,12 +13,13 @@ from .application.editor import EditorService
 from .application.events import EventService
 from .application.generation import GenerationService
 from .application.pipeline import JobRunner
+from .application.scans import ScanService
 from .config import Settings
 from .domain.models import WorkerPool
 from .infrastructure import memory
 from .infrastructure.media import FfmpegFrameExtractor
 from .infrastructure.security import ClamdScanner, CloudCdnSigner, NoopScanner
-from .ports import RateLimiter, TokenVerifier
+from .ports import RateLimiter, ScanFinalized, ScanLibrary, TokenVerifier
 
 
 @dataclass
@@ -30,11 +31,13 @@ class Container:
     rate_limiter: RateLimiter
     read_rate_limiter: RateLimiter
     gateway_verifier: Any = None
+    library: Any = None  # LibraryService (workstream F); api/routes_library.py reuses this instance
     generation: GenerationService = field(init=False)
     editor: EditorService = field(init=False)
     runner: JobRunner = field(init=False)
     ai: ProductAIService = field(init=False)
     events: EventService = field(init=False)
+    scans: ScanService = field(init=False)
 
     def __post_init__(self) -> None:
         self.generation = GenerationService(self.deps)
@@ -42,6 +45,7 @@ class Container:
         self.runner = JobRunner(self.deps)
         self.ai = ProductAIService(self.deps)
         self.events = EventService(self.deps)
+        self.scans = ScanService(self.deps, self.generation)
 
     async def aclose(self) -> None:
         await self.deps.router.aclose()
@@ -52,6 +56,29 @@ def _providers_path(settings: Settings) -> Path:
     if p.is_absolute() or p.exists():  # absolute, or relative to the working dir (/app in the image)
         return p
     return Path(__file__).resolve().parents[2] / p  # source checkout
+
+
+class _LibraryScanHook(ScanLibrary):
+    """Adapts workstream F's LibraryService.record_scan to the finalize port (ports.ScanLibrary)."""
+
+    def __init__(self, service: Any):
+        self.service = service
+
+    async def on_scan_finalized(self, event: ScanFinalized) -> str | None:
+        decision = await self.service.record_scan(
+            event.product_id, [event.part], event.quality_passed, quality_score=event.quality_score,
+            source_versions={event.part_id: event.version_id}, image_keys=list(event.keyframe_keys) or None)
+        return getattr(decision, "asset_id", None) if getattr(decision, "added", False) else None
+
+
+def _library_service(settings: Settings, deps: Deps) -> Any:
+    """Workstream F's 3D library (application/library.py). Until it is merged, scans finalize
+    without a library entry (ports.NoopScanLibrary)."""
+    try:
+        from .application.library import build_library_service  # type: ignore[import-not-found]
+    except ImportError:
+        return None
+    return build_library_service(settings, deps)
 
 
 def build_container(settings: Settings, router: AIRouter | None = None) -> Container:
@@ -96,6 +123,7 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
             "fingerprints": fsa.FirestoreFingerprintRepository(db, pre),
             "usage": fsa.FirestoreUsageRepository(db, pre),
             "scans": fsa.FirestoreScanRecords(db, pre),
+            "live_scans": fsa.FirestoreScanSessions(db, pre),
             "audit": FirestoreAuditLog(db, f"{pre}audit"),
             "catalog": fsa.FirestoreProductCatalog(db, s.products_collection, s.products_seller_field, s.bucket),
             "entitlements": fsa.FirestoreEntitlementPolicy(db, pre, s.default_monthly_generations,
@@ -109,6 +137,7 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
             "fingerprints": memory.MemoryFingerprintRepository(),
             "usage": memory.MemoryUsageRepository(),
             "scans": memory.MemoryScanRecords(),
+            "live_scans": memory.MemoryScanSessions(),
             "audit": memory.MemoryAuditLog(),
             "catalog": memory.MemoryProductCatalog(),
             "entitlements": memory.StaticEntitlementPolicy(s.default_monthly_generations,
@@ -149,7 +178,10 @@ def build_container(settings: Settings, router: AIRouter | None = None) -> Conta
 
     deps = Deps(settings=s, storage=storage, cdn=cdn, queue=queue, notifier=notifier, scanner=scanner,
                 frames=FfmpegFrameExtractor(), router=router, **repos)
+    library = _library_service(s, deps)
+    if library is not None:
+        deps.library = _LibraryScanHook(library)
     # Reads are high-volume: per-instance limiter + Cloud Armor at the edge keeps Firestore costs flat.
     return Container(settings=s, deps=deps, token_verifier=verifier, push_verifier=push_verifier,
                      rate_limiter=limiter, read_rate_limiter=memory.MemoryRateLimiter(),
-                     gateway_verifier=gateway_verifier)
+                     gateway_verifier=gateway_verifier, library=library)

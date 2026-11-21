@@ -18,7 +18,9 @@ from ..domain.models import (
     Principal,
     ProductRef,
     Role,
+    ScanSession,
     WorkerPool,
+    model_doc_id,
 )
 from ..ports import (
     AuditLog,
@@ -34,6 +36,7 @@ from ..ports import (
     ProductCatalog,
     RateLimiter,
     ScanRecordRepository,
+    ScanSessionRepository,
     TaskMessage,
     TokenVerifier,
     UsageRepository,
@@ -45,40 +48,60 @@ class MemoryModelRepository(ModelRepository):
     def __init__(self) -> None:
         self.items: dict[str, Model3D] = {}
 
-    async def get(self, product_id: str) -> Model3D | None:
-        m = self.items.get(product_id)
+    async def get(self, product_id: str, part_id: str = "main") -> Model3D | None:
+        m = self.items.get(model_doc_id(product_id, part_id))
         return m.model_copy(deep=True) if m else None
 
     async def save(self, model: Model3D, expected_revision: int | None) -> Model3D:
-        current = self.items.get(model.product_id)
+        current = self.items.get(model.model_key)
         if (current is None) != (expected_revision is None) or (current and current.revision != expected_revision):
             raise Conflict("Model was modified by someone else; reload and try again")
         model.revision = (expected_revision or 0) + 1
         model.updated_at = datetime.now(UTC)
-        self.items[model.product_id] = model.model_copy(deep=True)
+        self.items[model.model_key] = model.model_copy(deep=True)
         return model
 
-    async def delete(self, product_id: str) -> None:
-        self.items.pop(product_id, None)
+    async def delete(self, product_id: str, part_id: str = "main") -> None:
+        self.items.pop(model_doc_id(product_id, part_id), None)
 
 
 class MemoryVersionRepository(VersionRepository):
     def __init__(self) -> None:
-        self.items: dict[tuple[str, str], ModelVersion] = {}
+        self.items: dict[tuple[str, str], ModelVersion] = {}  # (model doc id, version id)
 
-    async def get(self, product_id: str, version_id: str) -> ModelVersion | None:
-        v = self.items.get((product_id, version_id))
+    async def get(self, product_id: str, version_id: str, part_id: str = "main") -> ModelVersion | None:
+        v = self.items.get((model_doc_id(product_id, part_id), version_id))
         return v.model_copy(deep=True) if v else None
 
-    async def list(self, product_id: str, limit: int = 50) -> list[ModelVersion]:
-        vs = [v for (p, _), v in self.items.items() if p == product_id]
+    async def list(self, product_id: str, limit: int = 50, part_id: str = "main") -> list[ModelVersion]:
+        key = model_doc_id(product_id, part_id)
+        vs = [v for (p, _), v in self.items.items() if p == key]
         return [v.model_copy(deep=True) for v in sorted(vs, key=lambda v: v.number, reverse=True)[:limit]]
 
     async def save(self, version: ModelVersion) -> None:
-        self.items[(version.product_id, version.version_id)] = version.model_copy(deep=True)
+        key = model_doc_id(version.product_id, version.part_id)
+        self.items[(key, version.version_id)] = version.model_copy(deep=True)
 
-    async def delete(self, product_id: str, version_id: str) -> None:
-        self.items.pop((product_id, version_id), None)
+    async def delete(self, product_id: str, version_id: str, part_id: str = "main") -> None:
+        self.items.pop((model_doc_id(product_id, part_id), version_id), None)
+
+
+class MemoryScanSessions(ScanSessionRepository):
+    def __init__(self) -> None:
+        self.items: dict[str, ScanSession] = {}
+
+    async def get(self, scan_id: str) -> ScanSession | None:
+        s = self.items.get(scan_id)
+        return s.model_copy(deep=True) if s else None
+
+    async def save(self, scan: ScanSession, expected_revision: int | None) -> ScanSession:
+        current = self.items.get(scan.scan_id)
+        if (current is None) != (expected_revision is None) or (current and current.revision != expected_revision):
+            raise Conflict("Scan was modified concurrently")
+        scan.revision = (expected_revision or 0) + 1
+        scan.updated_at = datetime.now(UTC)
+        self.items[scan.scan_id] = scan.model_copy(deep=True)
+        return scan
 
 
 class MemoryJobRepository(JobRepository):
@@ -267,6 +290,7 @@ class MemoryProductCatalog(ProductCatalog):
     def __init__(self) -> None:
         self.products: dict[str, ProductRef] = {}
         self.models: dict[str, dict[str, Any]] = {}  # product_id -> model3d fields written
+        self.scan_fields: dict[str, dict[str, Any]] = {}  # product_id -> defects / modelSource written
 
     async def get(self, product_id: str) -> ProductRef | None:
         p = self.products.get(product_id)
@@ -281,6 +305,28 @@ class MemoryProductCatalog(ProductCatalog):
     async def clear_published_model(self, product_id, only_if_url) -> None:
         if self.models.get(product_id, {}).get("model3dUrl") == only_if_url:
             self.models.pop(product_id)
+
+    async def clear_scan_result(self, product_id) -> None:
+        p = self.products.get(product_id)
+        if p is not None:
+            self.products[product_id] = p.model_copy(update={"scan_parts": []})
+        fields = self.scan_fields.get(product_id)
+        if fields is not None:
+            fields["defects"] = [d for d in fields["defects"] if d.get("source") != "ai" or d.get("confirmed")]
+            if fields.get("modelSource") == "scan":
+                fields.pop("modelSource")
+
+    async def apply_scan_result(self, product_id, *, part, defects, version_id) -> None:
+        from ..domain.scan import merge_defects, merge_scan_parts
+
+        p = self.products[product_id]
+        fields = self.scan_fields.setdefault(product_id, {"defects": []})
+        parts = merge_scan_parts(p.scan_parts, part)
+        fields["defects"] = merge_defects(fields["defects"], defects, part["id"])
+        fields["modelSource"] = "scan"
+        self.products[product_id] = p.model_copy(update={"scan_parts": parts})
+        if part["id"] == "main":
+            await self.set_published_model(product_id, part["glbUrl"], part.get("usdzUrl"), version_id)
 
 
 class StaticEntitlementPolicy(EntitlementPolicy):

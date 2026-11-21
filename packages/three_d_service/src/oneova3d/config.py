@@ -89,6 +89,19 @@ class Settings(BaseSettings):
     max_glb_bytes_lod0: int = 25 * 1024 * 1024
     max_edit_glb_bytes: int = 60 * 1024 * 1024
 
+    # Live scan (docs/shops3d/live-scan/contract.md)
+    scan_min_frames: int = 60
+    scan_max_frames: int = 300
+    scan_min_sharp_frames: int = 45
+    scan_max_frame_bytes: int = 10 * 1024 * 1024
+    scan_moderation_frames: int = 12
+    scan_defect_frames: int = 12
+    scan_defect_min_confidence: float = 0.5
+    scan_splat_iterations: int = 7000
+    scan_texture_size: int = 4096
+    scan_fill_threshold: float = 0.05  # gap-fill (and the "x % not filmed" badge) from 5 % unseen surface
+    scan_ingest_concurrency: int = 8
+
     # Smart Cost Engine
     default_monthly_generations: int = 5
     default_max_cost_per_job_usd: float = 0.75

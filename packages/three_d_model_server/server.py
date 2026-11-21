@@ -1,7 +1,9 @@
 """Oneova self-hosted 3D model server (GPU).
 
 Runs open-source, permissively licensed models in Oneova's own Google Cloud project:
-  * image_to_3d          — TRELLIS (MIT, microsoft/TRELLIS) or TripoSR (MIT, VAST-AI-Research/TripoSR)
+  * image_to_3d          — TripoSR (MIT); TRELLIS.2 / TRELLIS (MIT) only when OVA3D_TRELLIS_ENABLED=1,
+                           and only through oneova_raster (no nvdiffrast — NVIDIA research-only licence)
+  * scan_masks, scan_reconstruct, scan_mesh, project_points — live scan (scan/tasks.py, `scan` image)
   * mesh_repair          — trimesh + pymeshlab cleanup (hole filling, manifold repair, normals)
   * texture_enhancement  — Real-ESRGAN (BSD-3) upscale of baked base-colour textures
   * preview_render       — pyrender offscreen turntable renders + thumbnail
@@ -12,7 +14,8 @@ from the official open-source releases.
 
 Contract (shared with oneova3d.ai_router.providers.self_hosted):
   POST /v1/tasks  {"task", "inputs": [gs://...], "output_uri": gs://..., "params": {...}}
-  → {"outputs": {name: relative path | [paths]}, "gpu_seconds": float, "metrics": {...}}
+  → {"outputs": {name: relative path | [paths]}, "gpu_seconds": float, "metrics": {...}, "result": {...}}
+Scan tasks take named inputs in params.refs ({name: gs://…}) and put inline JSON in "result".
 """
 
 from __future__ import annotations
@@ -29,7 +32,8 @@ from fastapi import FastAPI, HTTPException
 from google.cloud import storage
 from pydantic import BaseModel, Field
 
-MODEL = os.environ.get("OVA3D_MODEL", "trellis")  # trellis | triposr | meshtools
+MODEL = os.environ.get("OVA3D_MODEL", "triposr")  # triposr | trellis2 | trellis | meshtools | scan
+TRELLIS_ENABLED = os.environ.get("OVA3D_TRELLIS_ENABLED", "0") == "1"  # default off (licence review)
 app = FastAPI(title="oneova-3d-model-server")
 _gcs = storage.Client()
 _lock = threading.Lock()  # one GPU job at a time per replica; scale with replicas
@@ -88,16 +92,25 @@ def _upload(output_uri: str, name: str, data: bytes, content_type: str) -> str:
     return name
 
 
-def _load() -> Any:
+def _require_trellis() -> None:
+    if not TRELLIS_ENABLED:
+        raise HTTPException(400, "TRELLIS is disabled on this server (OVA3D_TRELLIS_ENABLED)")
+    import oneova_raster  # noqa: F401 — installs the MIT `nvdiffrast.torch` shim before TRELLIS imports
+
+
+def _load(model: str = MODEL) -> Any:
     global _pipeline
-    if _pipeline is not None or MODEL == "meshtools":
+    if _pipeline is not None or model in ("meshtools", "scan"):
         return _pipeline
-    if MODEL == "trellis":
+    if model == "trellis":
+        # TRELLIS v1: its to_glb also renders through diff_gaussian_rasterization (Inria licence,
+        # non-commercial) — keep disabled in production; prefer trellis2.
+        _require_trellis()
         from trellis.pipelines import TrellisImageTo3DPipeline  # baked into the image
 
         _pipeline = TrellisImageTo3DPipeline.from_pretrained(os.environ.get("TRELLIS_WEIGHTS", "/models/trellis"))
         _pipeline.cuda()
-    elif MODEL == "triposr":
+    elif model == "triposr":
         from tsr.system import TSR
 
         _pipeline = TSR.from_pretrained(os.environ.get("TRIPOSR_WEIGHTS", "/models/triposr"),
@@ -110,6 +123,15 @@ def image_to_3d(req: TaskRequest) -> dict[str, Any]:
     from PIL import Image
 
     images = [Image.open(io.BytesIO(_download(u))).convert("RGBA") for u in req.inputs[:8]]
+    model = str(req.params.get("model") or MODEL)
+    if model == "trellis2":
+        _require_trellis()
+        from scan.fill import trellis2_glb  # TRELLIS.2 through oneova_raster
+
+        data = trellis2_glb(images[0], int(req.params.get("texture_size", 2048)))
+        return {"glb": _upload(req.output_uri, "model.glb", data, "model/gltf-binary")}
+    if model != MODEL:
+        raise HTTPException(400, f"this server runs {MODEL}, not {model}")
     pipe = _load()
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "model.glb"
@@ -217,6 +239,16 @@ def _look_at(eye, target):
 
 TASKS = {"image_to_3d": image_to_3d, "mesh_repair": mesh_repair, "texture_enhancement": texture_enhancement,
          "preview_render": preview_render}
+SCAN_TASKS = {"scan_masks", "scan_reconstruct", "scan_mesh", "project_points"}
+
+
+def _scan_task(req: TaskRequest) -> tuple[dict[str, Any], dict[str, Any]]:
+    from scan.tasks import TASKS as SCAN, Io
+
+    refs = req.params.get("refs") or {}
+    for uri in refs.values():
+        _split(uri)  # same bucket allow-list as inputs
+    return SCAN[req.task](Io(download=_download, upload=_upload), req.output_uri, req.params)
 
 
 @app.get("/healthz")
@@ -226,9 +258,14 @@ def healthz() -> dict:
 
 def _execute(req: TaskRequest) -> dict:
     started = time.perf_counter()
+    result: dict[str, Any] = {}
     with _lock:
-        outputs = TASKS[req.task](req)
-    return {"outputs": outputs, "gpu_seconds": round(time.perf_counter() - started, 2), "metrics": {"model": MODEL}}
+        if req.task in SCAN_TASKS:
+            outputs, result = _scan_task(req)
+        else:
+            outputs = TASKS[req.task](req)
+    return {"outputs": outputs, "result": result, "gpu_seconds": round(time.perf_counter() - started, 2),
+            "metrics": {"model": MODEL}}
 
 
 def _execute_async(req: TaskRequest, task_id: str) -> None:
@@ -242,7 +279,7 @@ def _execute_async(req: TaskRequest, task_id: str) -> None:
 @app.post(os.environ.get("AIP_PREDICT_ROUTE", "/v1/tasks"))
 @app.post("/v1/tasks")
 def run_task(req: TaskRequest):
-    if req.task not in TASKS:
+    if req.task not in TASKS and req.task not in SCAN_TASKS:
         raise HTTPException(400, f"unsupported task {req.task}")
     if req.callback and os.environ.get("OVA3D_AI_WEBHOOK_SECRET"):
         import uuid

@@ -25,6 +25,12 @@ export class OpError extends Error {}
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const VERSION = /^ver_[a-f0-9]{24}$/;
 const JOB = /^job_[a-f0-9]{24}$/;
+const SCAN = /^s_[a-f0-9]{20}$/;
+const PART_KINDS = new Set(['exterior', 'interior', 'detail']);
+
+function idemKey(v: unknown): string | undefined {
+  return typeof v === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(v) ? v : undefined;
+}
 
 function id(v: unknown, name: string, re: RegExp = ID): string {
   if (typeof v !== 'string' || !re.test(v)) throw new OpError(`Invalid ${name}.`);
@@ -47,7 +53,7 @@ export function model3dRoute(op: unknown, raw: unknown): Route {
   switch (op) {
     case 'generate': {
       const paths = Array.isArray(d.mediaPaths) ? d.mediaPaths.filter((p) => typeof p === 'string').slice(0, 20) : [];
-      const key = typeof d.idempotencyKey === 'string' && /^[A-Za-z0-9_-]{8,80}$/.test(d.idempotencyKey) ? d.idempotencyKey : undefined;
+      const key = idemKey(d.idempotencyKey);
       return {
         method: 'POST', path: '/api/v1/3d/generate', bucket: 'generate', idempotencyKey: key,
         body: { product_id: id(d.productId, 'product'), media_type: d.isVideo === true ? 'video' : 'images', media_paths: paths },
@@ -88,13 +94,30 @@ export function model3dRoute(op: unknown, raw: unknown): Route {
       return { method: 'POST', path: `${m()}/export`, bucket: 'write', body: { formats } };
     }
     case 'delete': return { method: 'DELETE', path: m(), bucket: 'write' };
+    // Live scan (docs/shops3d/live-scan/contract.md §3)
+    case 'scanStart': {
+      const kind = d.partKind ?? 'exterior';
+      if (typeof kind !== 'string' || !PART_KINDS.has(kind)) throw new OpError('Choose outside, inside or a detail.');
+      const label = typeof d.partLabel === 'string' ? d.partLabel.trim().slice(0, 40) : '';
+      return {
+        method: 'POST', path: '/api/v1/3d/scans', bucket: 'write',
+        body: { product_id: id(d.productId, 'product'), part_kind: kind, part_label: label },
+      };
+    }
+    case 'scanSubmit': return {
+      method: 'POST', path: `/api/v1/3d/scans/${id(d.scanId, 'scan', SCAN)}/submit`, bucket: 'generate',
+      idempotencyKey: idemKey(d.idempotencyKey),
+    };
+    case 'scanStatus': return { method: 'GET', path: `/api/v1/3d/scans/${id(d.scanId, 'scan', SCAN)}`, bucket: 'read' };
     default: throw new OpError('Unknown 3D action.');
   }
 }
 
-const AI_TASKS = new Set(['analyze', 'description', 'category', 'tags', 'translate', 'moderate']);
+// 'condition': contract §4 (grade + defects from the seller's photos or scan frames, nothing saved).
+const AI_TASKS = new Set(['analyze', 'description', 'category', 'tags', 'translate', 'moderate', 'condition']);
 
-/** Listing helpers (analyze photos, write title/description, category, tags, translate, policy check). */
+/** Listing helpers (analyze photos, write title/description, category, tags, translate, policy check,
+ *  condition grade + defects). */
 export function productAiRoute(task: unknown, raw: unknown): Route {
   if (typeof task !== 'string' || !AI_TASKS.has(task)) throw new OpError('Unknown AI task.');
   const d = obj(raw);

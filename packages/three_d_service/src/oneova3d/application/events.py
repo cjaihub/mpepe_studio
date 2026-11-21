@@ -33,6 +33,7 @@ class AiCallback(BaseModel):
     outputs: dict[str, str | list[str]] = Field(default_factory=dict)
     gpu_seconds: float = Field(default=0, ge=0, le=86_400)
     metrics: dict[str, Any] = Field(default_factory=dict)
+    result: dict[str, Any] = Field(default_factory=dict)  # inline JSON (scan_mesh ratio, project_points hits)
     error: str | None = Field(default=None, max_length=1000)
 
 
@@ -83,7 +84,7 @@ class EventService:
                 "status": cb.status,
                 "output_keys": {k: [key(x) for x in v] if isinstance(v, list) else key(v)
                                 for k, v in cb.outputs.items()},
-                "output": cb.metrics,
+                "output": {**cb.metrics, **cb.result},
                 "cost_usd": per_call + cb.gpu_seconds * price,
                 "latency_ms": int((d.now() - since).total_seconds() * 1000),
                 "error": cb.error,

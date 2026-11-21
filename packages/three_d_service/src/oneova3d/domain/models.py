@@ -59,6 +59,15 @@ class Stage(enum.StrEnum):
     VALIDATE = "validate"
     EXPORT = "export"
     FINALIZE = "finalize"
+    # Live scan (JobKind.SCAN): reconstruction from the seller's own video frames.
+    SCAN_INGEST = "scan_ingest"
+    SCAN_MASKS = "scan_masks"
+    SCAN_POSES = "scan_poses"
+    SCAN_SPLAT = "scan_splat"
+    SCAN_MESH = "scan_mesh"
+    SCAN_TEXTURE = "scan_texture"
+    SCAN_DEFECTS = "scan_defects"
+    SCAN_FILL = "scan_fill"
 
 
 class WorkerPool(enum.StrEnum):
@@ -78,7 +87,19 @@ STAGE_POOL: dict[Stage, WorkerPool] = {
     Stage.VALIDATE: WorkerPool.LIGHT,
     Stage.EXPORT: WorkerPool.HEAVY,
     Stage.FINALIZE: WorkerPool.LIGHT,
+    Stage.SCAN_INGEST: WorkerPool.LIGHT,
+    Stage.SCAN_MASKS: WorkerPool.HEAVY,
+    Stage.SCAN_POSES: WorkerPool.HEAVY,
+    Stage.SCAN_SPLAT: WorkerPool.HEAVY,
+    Stage.SCAN_MESH: WorkerPool.HEAVY,
+    Stage.SCAN_TEXTURE: WorkerPool.HEAVY,
+    Stage.SCAN_DEFECTS: WorkerPool.LIGHT,
+    Stage.SCAN_FILL: WorkerPool.HEAVY,
 }
+
+# Stages that keep a GPU busy for minutes; the budget kill switch is checked before each one.
+GPU_SCAN_STAGES = frozenset({Stage.SCAN_MASKS, Stage.SCAN_POSES, Stage.SCAN_SPLAT, Stage.SCAN_MESH,
+                             Stage.SCAN_TEXTURE, Stage.SCAN_FILL})
 
 # Stage weights drive the progress bar the seller sees.
 STAGE_WEIGHT: dict[Stage, int] = {
@@ -91,6 +112,14 @@ STAGE_WEIGHT: dict[Stage, int] = {
     Stage.VALIDATE: 5,
     Stage.EXPORT: 5,
     Stage.FINALIZE: 5,
+    Stage.SCAN_INGEST: 3,
+    Stage.SCAN_MASKS: 5,
+    Stage.SCAN_POSES: 15,
+    Stage.SCAN_SPLAT: 30,
+    Stage.SCAN_MESH: 10,
+    Stage.SCAN_TEXTURE: 10,
+    Stage.SCAN_DEFECTS: 4,
+    Stage.SCAN_FILL: 5,
 }
 
 
@@ -100,6 +129,7 @@ class JobKind(enum.StrEnum):
     IMPROVE = "improve"
     COMPRESS = "compress"
     EXPORT = "export"
+    SCAN = "scan"
 
 
 _FULL = [
@@ -120,7 +150,44 @@ JOB_PLANS: dict[JobKind, list[Stage]] = {
     JobKind.IMPROVE: [Stage.REPAIR, Stage.TEXTURE, Stage.OPTIMIZE, Stage.VALIDATE, Stage.EXPORT, Stage.FINALIZE],
     JobKind.COMPRESS: [Stage.OPTIMIZE, Stage.VALIDATE, Stage.FINALIZE],
     JobKind.EXPORT: [Stage.EXPORT, Stage.FINALIZE],
+    JobKind.SCAN: [
+        Stage.SCAN_INGEST,
+        Stage.SCAN_MASKS,
+        Stage.SCAN_POSES,
+        Stage.SCAN_SPLAT,
+        Stage.SCAN_MESH,
+        Stage.SCAN_TEXTURE,
+        Stage.SCAN_DEFECTS,
+        Stage.SCAN_FILL,
+        Stage.OPTIMIZE,
+        Stage.VALIDATE,
+        Stage.EXPORT,
+        Stage.FINALIZE,
+    ],
 }
+
+# ── Multi-part models (live scan) ─────────────────────────────────────────────
+# A product can have up to 6 scanned parts (outside, inside, details). Part "main" is the
+# product's model doc `{productId}`; other parts live at `{productId}--{partId}`.
+
+MAIN_PART = "main"
+PART_SEPARATOR = "--"
+MAX_SCAN_PARTS = 6
+PART_ID_RE = r"^[a-z0-9_]{1,32}$"
+
+
+def model_doc_id(product_id: str, part_id: str = MAIN_PART) -> str:
+    if not part_id or part_id == MAIN_PART:
+        return product_id
+    return f"{product_id}{PART_SEPARATOR}{part_id}"
+
+
+def split_model_doc_id(doc_id: str) -> tuple[str, str]:
+    """`{productId}--{partId}` → (productId, partId); a plain product id → (productId, "main")."""
+    product_id, sep, part_id = doc_id.rpartition(PART_SEPARATOR)
+    if not sep or not product_id or not part_id:
+        return doc_id, MAIN_PART
+    return product_id, part_id
 
 
 class JobStatus(enum.StrEnum):
@@ -164,6 +231,7 @@ class GenerationJob(BaseModel):
     product_id: str
     seller_id: str
     kind: JobKind
+    part_id: str = MAIN_PART  # scanned part this job builds (multi-part products)
     status: JobStatus = JobStatus.QUEUED
     plan: list[Stage]
     stage_index: int = 0
@@ -188,6 +256,10 @@ class GenerationJob(BaseModel):
     finished_at: datetime | None = None
 
     @property
+    def model_key(self) -> str:
+        return model_doc_id(self.product_id, self.part_id)
+
+    @property
     def current_stage(self) -> Stage | None:
         return self.plan[self.stage_index] if self.stage_index < len(self.plan) else None
 
@@ -205,6 +277,7 @@ class AssetKind(enum.StrEnum):
     USDZ = "usdz"
     PREVIEW = "preview"
     THUMBNAIL = "thumbnail"
+    SPLAT = "splat"  # Gaussian splat (.spz) for the photo-real Inspect mode
 
 
 class AssetRef(BaseModel):
@@ -308,11 +381,13 @@ class VersionSource(enum.StrEnum):
     COMPRESS = "compress"
     REVERT = "revert"
     EXPORT = "export"
+    SCAN = "scan"
 
 
 class ModelVersion(BaseModel):
     version_id: str = Field(default_factory=lambda: new_id("ver"))
     product_id: str
+    part_id: str = MAIN_PART
     number: int
     status: VersionStatus = VersionStatus.DRAFT
     source: VersionSource
@@ -348,6 +423,7 @@ class Model3D(BaseModel):
 
     product_id: str
     seller_id: str
+    part_id: str = MAIN_PART
     status: ModelStatus = ModelStatus.GENERATING
     draft_version_id: str | None = None
     published_version_id: str | None = None
@@ -361,6 +437,10 @@ class Model3D(BaseModel):
     revision: int = 0
     created_at: datetime = Field(default_factory=utcnow)
     updated_at: datetime = Field(default_factory=utcnow)
+
+    @property
+    def model_key(self) -> str:
+        return model_doc_id(self.product_id, self.part_id)
 
     def next_version_number(self) -> int:
         self.latest_version_number += 1
@@ -377,6 +457,8 @@ class ProductRef(BaseModel):
     category: str | None = None
     image_keys: list[str] = Field(default_factory=list)  # storage paths of the product photos
     model3d_url: str | None = None
+    scan_parts: list[dict[str, Any]] = Field(default_factory=list)  # products/{id}.scanParts (server-only)
+    condition_grade: str | None = None  # products/{id}.condition.grade (None = not set)
 
 
 class Entitlement(BaseModel):
@@ -384,4 +466,49 @@ class Entitlement(BaseModel):
     plan: str = "free"
     monthly_generations: int
     max_cost_per_job_usd: float
+    max_cost_per_scan_usd: float = 2.0  # live scans run minutes of GPU; own ceiling
     allow_usdz: bool = True
+
+
+# ── Live scan sessions (three_d_scans/{scanId}) ──────────────────────────────
+
+
+class PartKind(enum.StrEnum):
+    EXTERIOR = "exterior"
+    INTERIOR = "interior"
+    DETAIL = "detail"
+
+
+class ScanStatus(enum.StrEnum):
+    UPLOADING = "uploading"   # scanStart done, app is uploading frames + scan.json
+    PROCESSING = "processing"  # scanSubmit queued the SCAN job
+    READY = "ready"            # finalize wrote the part
+    FAILED = "failed"
+
+
+def new_scan_id() -> str:
+    return f"s_{uuid.uuid4().hex[:20]}"
+
+
+class ScanSession(BaseModel):
+    scan_id: str = Field(default_factory=new_scan_id)
+    seller_id: str
+    product_id: str
+    part_id: str = MAIN_PART
+    part_kind: PartKind = PartKind.EXTERIOR
+    part_label: str = ""
+    storage_prefix: str
+    frame_count: int = 0
+    duration_s: float = 0.0
+    device: dict[str, Any] = Field(default_factory=dict)
+    has_poses: bool = False
+    mode: str = "object"
+    status: ScanStatus = ScanStatus.UPLOADING
+    job_id: str | None = None
+    revision: int = 0
+    created_at: datetime = Field(default_factory=utcnow)
+    updated_at: datetime = Field(default_factory=utcnow)
+
+    @property
+    def manifest_key(self) -> str:
+        return f"{self.storage_prefix}scan.json"

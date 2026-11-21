@@ -59,3 +59,33 @@ test('service errors map to callable codes', () => {
   assert.equal(httpsCode(503, 'budget_exhausted'), 'unavailable');
   assert.equal(httpsCode(500), 'internal');
 });
+
+const SCAN = 's_0123456789abcdef0123';
+
+test('live scan ops map to the scan routes with the same guards as generate', () => {
+  const start = model3dRoute('scanStart', { productId: 'p1', partKind: 'interior', partLabel: '  Cabin  ' });
+  assert.equal(start.method, 'POST');
+  assert.equal(start.path, '/api/v1/3d/scans');
+  assert.equal(start.bucket, 'write');
+  assert.deepEqual(start.body, { product_id: 'p1', part_kind: 'interior', part_label: 'Cabin' });
+  assert.equal(model3dRoute('scanStart', { productId: 'p1' }).body?.part_kind, 'exterior');
+  assert.throws(() => model3dRoute('scanStart', { productId: 'p1', partKind: 'garage' }), /outside, inside/);
+  assert.throws(() => model3dRoute('scanStart', { productId: '../x' }), /Invalid product/);
+
+  const submit = model3dRoute('scanSubmit', { scanId: SCAN, idempotencyKey: 'scan-abc-123' });
+  assert.equal(submit.path, `/api/v1/3d/scans/${SCAN}/submit`);
+  assert.equal(submit.bucket, 'generate');
+  assert.equal(submit.idempotencyKey, 'scan-abc-123');
+  assert.equal(model3dRoute('scanSubmit', { scanId: SCAN, idempotencyKey: 'x' }).idempotencyKey, undefined);
+
+  const status = model3dRoute('scanStatus', { scanId: SCAN });
+  assert.equal(status.method, 'GET');
+  assert.equal(status.bucket, 'read');
+  assert.throws(() => model3dRoute('scanStatus', { scanId: 's_../../jobs' }), /Invalid scan/);
+});
+
+test('condition is a product AI task', () => {
+  const r = productAiRoute('condition', { productId: 'p1', imagePaths: ['shops/u/products/p1/a.jpg'] });
+  assert.equal(r.path, '/api/v1/ai/condition');
+  assert.deepEqual(r.body?.image_paths, ['shops/u/products/p1/a.jpg']);
+});

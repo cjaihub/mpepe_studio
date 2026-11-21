@@ -15,6 +15,7 @@ PRODUCT_ID = r"^[A-Za-z0-9_-]{1,128}$"
 ProductId = Annotated[str, Path(pattern=PRODUCT_ID)]
 VersionId = Annotated[str, Path(pattern=r"^ver_[a-f0-9]{24}$")]
 JobId = Annotated[str, Path(pattern=r"^job_[a-f0-9]{24}$")]
+ScanId = Annotated[str, Path(pattern=r"^s_[a-f0-9]{20}$")]
 
 
 def container(request: Request) -> Container:

@@ -1,8 +1,11 @@
 """Cloud Firestore adapters.
 
 Collections (prefix configurable, default `three_d_`):
-  three_d_models/{productId}                      Model3D aggregate
-  three_d_models/{productId}/versions/{versionId} ModelVersion
+  three_d_models/{modelId}                        Model3D aggregate; modelId = productId for part "main",
+                                                  {productId}--{partId} for other scanned parts
+  three_d_models/{modelId}/versions/{versionId}   ModelVersion
+  three_d_scans/{scanId}                          live-scan capture sessions (contract §1)
+  three_d_malware_scans/{sha256(key)}             objects that already passed the malware scan
   three_d_jobs/{jobId}                            GenerationJob (Flutter listens for progress)
   three_d_fingerprints/{sha256}                   exact media-set → product
   three_d_phash/{productId}                       perceptual hashes + LSH bands
@@ -20,7 +23,15 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from ..domain.errors import Conflict
-from ..domain.models import Entitlement, GenerationJob, Model3D, ModelVersion, ProductRef
+from ..domain.models import (
+    Entitlement,
+    GenerationJob,
+    Model3D,
+    ModelVersion,
+    ProductRef,
+    ScanSession,
+    model_doc_id,
+)
 from ..ports import (
     EntitlementPolicy,
     FingerprintRepository,
@@ -29,6 +40,7 @@ from ..ports import (
     ProductCatalog,
     RateLimiter,
     ScanRecordRepository,
+    ScanSessionRepository,
     UsageRepository,
     VersionRepository,
 )
@@ -72,36 +84,46 @@ async def _save_with_revision(db: Any, ref: Any, entity: Any, expected_revision:
 
 
 class FirestoreModelRepository(_Base, ModelRepository):
-    async def get(self, product_id: str) -> Model3D | None:
-        snap = await self.col("models").document(product_id).get()
+    async def get(self, product_id: str, part_id: str = "main") -> Model3D | None:
+        snap = await self.col("models").document(model_doc_id(product_id, part_id)).get()
         return Model3D.model_validate(snap.to_dict()) if snap.exists else None
 
     async def save(self, model: Model3D, expected_revision: int | None) -> Model3D:
-        await _save_with_revision(self.db, self.col("models").document(model.product_id), model, expected_revision)
+        await _save_with_revision(self.db, self.col("models").document(model.model_key), model, expected_revision)
         return model
 
-    async def delete(self, product_id: str) -> None:
-        await self.col("models").document(product_id).delete()
+    async def delete(self, product_id: str, part_id: str = "main") -> None:
+        await self.col("models").document(model_doc_id(product_id, part_id)).delete()
 
 
 class FirestoreVersionRepository(_Base, VersionRepository):
-    def _vcol(self, product_id: str):
-        return self.col("models").document(product_id).collection("versions")
+    def _vcol(self, product_id: str, part_id: str = "main"):
+        return self.col("models").document(model_doc_id(product_id, part_id)).collection("versions")
 
-    async def get(self, product_id: str, version_id: str) -> ModelVersion | None:
-        snap = await self._vcol(product_id).document(version_id).get()
+    async def get(self, product_id: str, version_id: str, part_id: str = "main") -> ModelVersion | None:
+        snap = await self._vcol(product_id, part_id).document(version_id).get()
         return ModelVersion.model_validate(snap.to_dict()) if snap.exists else None
 
-    async def list(self, product_id: str, limit: int = 50) -> list[ModelVersion]:
+    async def list(self, product_id: str, limit: int = 50, part_id: str = "main") -> list[ModelVersion]:
         fs = _fs()
-        q = self._vcol(product_id).order_by("number", direction=fs.Query.DESCENDING).limit(limit)
+        q = self._vcol(product_id, part_id).order_by("number", direction=fs.Query.DESCENDING).limit(limit)
         return [ModelVersion.model_validate(d.to_dict()) async for d in q.stream()]
 
     async def save(self, version: ModelVersion) -> None:
-        await self._vcol(version.product_id).document(version.version_id).set(_dump(version))
+        await self._vcol(version.product_id, version.part_id).document(version.version_id).set(_dump(version))
 
-    async def delete(self, product_id: str, version_id: str) -> None:
-        await self._vcol(product_id).document(version_id).delete()
+    async def delete(self, product_id: str, version_id: str, part_id: str = "main") -> None:
+        await self._vcol(product_id, part_id).document(version_id).delete()
+
+
+class FirestoreScanSessions(_Base, ScanSessionRepository):
+    async def get(self, scan_id: str) -> ScanSession | None:
+        snap = await self.col("scans").document(scan_id).get()
+        return ScanSession.model_validate(snap.to_dict()) if snap.exists else None
+
+    async def save(self, scan: ScanSession, expected_revision: int | None) -> ScanSession:
+        await _save_with_revision(self.db, self.col("scans").document(scan.scan_id), scan, expected_revision)
+        return scan
 
 
 class FirestoreJobRepository(_Base, JobRepository):
@@ -214,10 +236,12 @@ class FirestoreUsageRepository(_Base, UsageRepository):
 
 
 class FirestoreScanRecords(_Base, ScanRecordRepository):
-    """three_d_scans/{sha256(key)} — keyed by object generation, so a re-uploaded file is always rescanned."""
+    """three_d_malware_scans/{sha256(key)} — keyed by object generation, so a re-uploaded file is always
+    rescanned. (Moved from three_d_scans, which the live-scan contract now uses for capture sessions;
+    old records simply expire — worst case a file is scanned once more.)"""
 
     def _ref(self, key: str):
-        return self.col("scans").document(hashlib.sha256(key.encode()).hexdigest())
+        return self.col("malware_scans").document(hashlib.sha256(key.encode()).hexdigest())
 
     async def is_clean(self, key: str, generation: str) -> bool:
         snap = await self._ref(key).get()
@@ -281,9 +305,12 @@ class FirestoreProductCatalog(ProductCatalog):
         urls = [u for u in [d.get("imageUrl"), *(d.get("imageUrls") or [])] if isinstance(u, str) and u]
         keys = list(dict.fromkeys(k for k in (storage_path_from_url(u, self.bucket) for u in urls) if k))
         revision = d.get("mediaRevision") or hashlib.sha256("|".join(urls).encode()).hexdigest()[:32]
+        condition = d.get("condition") if isinstance(d.get("condition"), dict) else {}
+        parts = [p for p in (d.get("scanParts") or []) if isinstance(p, dict)]
         return ProductRef(product_id=product_id, seller_id=str(owner), revision=str(revision),
                           title=str(d.get("name") or d.get("title") or ""), category=d.get("category") or None,
-                          image_keys=keys, model3d_url=d.get("model3dUrl"))
+                          image_keys=keys, model3d_url=d.get("model3dUrl"), scan_parts=parts,
+                          condition_grade=condition.get("grade") or None)
 
     async def set_published_model(self, product_id, glb_url, usdz_url, version_id) -> None:
         fs = _fs()
@@ -310,6 +337,57 @@ class FirestoreProductCatalog(ProductCatalog):
         await tx_fn(self.db.transaction())
 
 
+    async def clear_scan_result(self, product_id) -> None:
+        fs = _fs()
+        ref = self.db.collection(self.collection).document(product_id)
+
+        @fs.async_transactional
+        async def tx_fn(tx):
+            snap = await ref.get(transaction=tx)
+            if not snap.exists:
+                return
+            d = snap.to_dict() or {}
+            if not d.get("scanParts") and d.get("modelSource") != "scan":
+                return
+            update: dict[str, Any] = {
+                "scanParts": fs.DELETE_FIELD,
+                "defects": [x for x in d.get("defects") or [] if isinstance(x, dict)
+                            and (x.get("source") != "ai" or x.get("confirmed"))],
+                "updatedAt": fs.SERVER_TIMESTAMP,
+            }
+            if d.get("modelSource") == "scan":
+                update["modelSource"] = fs.DELETE_FIELD
+            tx.update(ref, update)
+
+        await tx_fn(self.db.transaction())
+
+    async def apply_scan_result(self, product_id, *, part, defects, version_id) -> None:
+        from ..domain.scan import merge_defects, merge_scan_parts
+
+        fs = _fs()
+        ref = self.db.collection(self.collection).document(product_id)
+
+        @fs.async_transactional
+        async def tx_fn(tx):
+            snap = await ref.get(transaction=tx)
+            if not snap.exists:
+                return
+            d = snap.to_dict() or {}
+            update: dict[str, Any] = {
+                "scanParts": merge_scan_parts([p for p in d.get("scanParts") or [] if isinstance(p, dict)], part),
+                "defects": merge_defects([x for x in d.get("defects") or [] if isinstance(x, dict)], defects,
+                                         part["id"]),
+                "modelSource": "scan",
+                "updatedAt": fs.SERVER_TIMESTAMP,
+            }
+            if part["id"] == "main":
+                update.update({"model3dUrl": part["glbUrl"], "model3dIosUrl": part.get("usdzUrl") or fs.DELETE_FIELD,
+                               "model3dVersionId": version_id, "model3dSource": "oneova_ai"})
+            tx.update(ref, update)
+
+        await tx_fn(self.db.transaction())
+
+
 class FirestoreEntitlementPolicy(_Base, EntitlementPolicy):
     def __init__(self, db: Any, prefix: str, default_monthly: int, default_max_cost: float):
         super().__init__(db, prefix)
@@ -323,5 +401,6 @@ class FirestoreEntitlementPolicy(_Base, EntitlementPolicy):
             plan=d.get("plan", "free"),
             monthly_generations=int(d.get("monthlyGenerations", self.default_monthly)),
             max_cost_per_job_usd=float(d.get("maxCostPerJobUsd", self.default_max_cost)),
+            max_cost_per_scan_usd=float(d.get("maxCostPerScanUsd", 2.0)),
             allow_usdz=bool(d.get("allowUsdz", True)),
         )

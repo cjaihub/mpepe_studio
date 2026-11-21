@@ -35,6 +35,12 @@ class Capability(enum.StrEnum):
     CONTENT_MODERATION = "content_moderation"
     FORMAT_CONVERSION = "format_conversion"
     PREVIEW_RENDER = "preview_render"
+    # Live scan (docs/shops3d/live-scan/contract.md §3)
+    DEFECT_DETECTION = "defect_detection"  # vision LLM: keyframes → defect boxes per frame
+    SCAN_MASKS = "scan_masks"  # self-hosted BiRefNet cut-outs
+    SCAN_RECONSTRUCT = "scan_reconstruct"  # self-hosted camera path (COLMAP/GLOMAP) + gsplat splat
+    SCAN_MESH = "scan_mesh"  # self-hosted TSDF mesh, projective texture from real frames, gap fill
+    PROJECT_POINTS = "project_points"  # self-hosted: image points → surface hits on the mesh
 
 
 class CostModel(BaseModel):

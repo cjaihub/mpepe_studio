@@ -21,6 +21,12 @@ class CreateJobRequest(Strict):
     language: str = Field(default="en", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
 
 
+class ScanStartRequest(Strict):
+    product_id: str = Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")
+    part_kind: Literal["exterior", "interior", "detail"] = "exterior"
+    part_label: str = Field(default="", max_length=40)
+
+
 class JobResponse(BaseModel):
     decision: str
     reason: str

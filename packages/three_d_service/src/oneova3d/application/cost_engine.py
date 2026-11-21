@@ -4,8 +4,8 @@ Order of checks (cheapest first, no AI is called here):
   1. a job for this product is already running      → join it
   2. a valid model already exists for the same media → reuse it
   3. the same seller already has a model built from identical media → clone it
-  4. estimated cost within the seller's per-job ceiling
-  5. platform daily budget not exhausted (kill switch)
+  4. estimated cost within the seller's per-job ceiling (live scans: per-scan ceiling)
+  5. platform daily budget not exhausted (kill switch; also re-checked before every GPU scan stage)
   6. seller still has monthly generations left       → consume one
 """
 
@@ -17,7 +17,7 @@ from pydantic import BaseModel
 
 from ..ai_router import Capability, RoutingPolicy
 from ..domain.errors import BudgetExhausted, EntitlementRequired
-from ..domain.models import JOB_PLANS, Entitlement, JobKind, Model3D, Principal, ProductRef, Stage
+from ..domain.models import GPU_SCAN_STAGES, JOB_PLANS, Entitlement, JobKind, Model3D, Principal, ProductRef, Stage
 from ..observability import metrics
 from .deps import Deps
 
@@ -29,10 +29,24 @@ STAGE_CAPABILITIES: dict[Stage, list[Capability]] = {
     Stage.OPTIMIZE: [Capability.MESH_OPTIMIZATION],
     Stage.VALIDATE: [Capability.PREVIEW_RENDER, Capability.QUALITY_VERIFICATION],
     Stage.EXPORT: [Capability.FORMAT_CONVERSION],
+    # Live scan: GPU stages are priced by the self-hosted providers' typical GPU seconds.
+    Stage.SCAN_INGEST: [Capability.CONTENT_MODERATION],
+    Stage.SCAN_MASKS: [Capability.SCAN_MASKS],
+    Stage.SCAN_POSES: [Capability.SCAN_RECONSTRUCT],
+    Stage.SCAN_SPLAT: [Capability.SCAN_RECONSTRUCT],
+    Stage.SCAN_MESH: [Capability.SCAN_MESH],
+    Stage.SCAN_TEXTURE: [Capability.SCAN_MESH],
+    Stage.SCAN_DEFECTS: [Capability.DEFECT_DETECTION, Capability.PROJECT_POINTS],
+    Stage.SCAN_FILL: [Capability.SCAN_MESH],
 }
 
+# Vision calls see a sample of frames, not the whole scan (see the scan stages); GPU calls are
+# priced by their typical GPU seconds, whatever the frame count.
+SCAN_SAMPLED_UNITS = {(Stage.SCAN_INGEST, Capability.CONTENT_MODERATION): 12,
+                      (Stage.SCAN_DEFECTS, Capability.DEFECT_DETECTION): 12}
+
 # Kinds that use GPU generation and therefore count against the monthly quota.
-QUOTA_KINDS = {JobKind.GENERATE, JobKind.REGENERATE, JobKind.IMPROVE}
+QUOTA_KINDS = {JobKind.GENERATE, JobKind.REGENERATE, JobKind.IMPROVE, JobKind.SCAN}
 
 
 class CostDecision(BaseModel):
@@ -54,7 +68,12 @@ class SmartCostEngine:
         policy = RoutingPolicy(strategy="balanced")
         for stage in JOB_PLANS[kind]:
             for cap in STAGE_CAPABILITIES.get(stage, []):
-                units = image_count if stage in (Stage.ANALYZE, Stage.GENERATE) else None
+                if (stage, cap) in SCAN_SAMPLED_UNITS:
+                    units: float | None = min(image_count, SCAN_SAMPLED_UNITS[(stage, cap)])
+                elif stage in GPU_SCAN_STAGES or stage == Stage.SCAN_DEFECTS:
+                    units = None
+                else:
+                    units = image_count if stage in (Stage.ANALYZE, Stage.GENERATE) else None
                 total += self.deps.router.estimate(cap, policy, units)
         return round(total, 4)
 
@@ -99,10 +118,11 @@ class SmartCostEngine:
                                          "flagged", {"other_product": src_pid})
 
         estimate = self.estimate(kind, image_count)
-        if estimate > entitlement.max_cost_per_job_usd and not principal.is_admin:
+        ceiling = entitlement.max_cost_per_scan_usd if kind == JobKind.SCAN else entitlement.max_cost_per_job_usd
+        if estimate > ceiling and not principal.is_admin:
             raise EntitlementRequired(
                 "This job exceeds your plan's per-model limit",
-                details={"estimate_usd": estimate, "limit_usd": entitlement.max_cost_per_job_usd},
+                details={"estimate_usd": estimate, "limit_usd": ceiling},
             )
         spent = await d.usage.spend(d.day())
         if spent + estimate > d.settings.daily_budget_usd:
