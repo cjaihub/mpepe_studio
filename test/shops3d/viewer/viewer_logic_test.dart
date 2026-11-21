@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oneova/shops3d/models/scan_models.dart';
 import 'package:oneova/shops3d/models/shop_models.dart';
 import 'package:oneova/shops3d/viewer/splat_page.dart';
-import 'package:oneova/shops3d/viewer/viewer_fixture.dart';
+import 'viewer_fixture.dart';
 import 'package:oneova/shops3d/viewer/viewer_logic.dart';
 
 void main() {
@@ -17,11 +17,16 @@ void main() {
     });
 
     test('scan parts keep their order and drop parts with no files', () {
-      const p = ShopProduct(id: 'p', ownerId: 'u', name: 'n', scanParts: [
-        ScanPart(id: 'main', kind: ScanPartKind.exterior, label: 'Outside', glbUrl: 'https://x/a.glb'),
-        ScanPart(id: 'empty', kind: ScanPartKind.detail, label: 'Nothing'),
-        ScanPart(id: 'in', kind: ScanPartKind.interior, label: '', splatUrl: 'https://x/a.spz'),
-      ]);
+      const p = ShopProduct(
+        id: 'p',
+        ownerId: 'u',
+        name: 'n',
+        scanParts: [
+          ScanPart(id: 'main', kind: ScanPartKind.exterior, label: 'Outside', glbUrl: 'https://x/a.glb'),
+          ScanPart(id: 'empty', kind: ScanPartKind.detail, label: 'Nothing'),
+          ScanPart(id: 'in', kind: ScanPartKind.interior, label: '', splatUrl: 'https://x/a.spz'),
+        ],
+      );
       final parts = viewerParts(p);
       expect(parts.map((e) => e.id), ['main', 'in']);
       expect(partLabel(parts[1]), 'Inside');

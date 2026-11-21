@@ -5,7 +5,7 @@ import 'package:oneova/shared/theme/app_theme.dart';
 import 'package:oneova/shops3d/models/shop_models.dart';
 import 'package:oneova/shops3d/viewer/condition_card.dart';
 import 'package:oneova/shops3d/viewer/product_parts_viewer.dart';
-import 'package:oneova/shops3d/viewer/viewer_fixture.dart';
+import 'viewer_fixture.dart';
 import 'package:oneova/shops3d/viewer/viewer_logic.dart';
 import 'package:oneova/shops3d/widgets/stage_style.dart';
 
@@ -19,17 +19,22 @@ void main() {
   final linux = TargetPlatformVariant.only(TargetPlatform.linux);
 
   Widget host(Widget Function(StageStyle) child) => MaterialApp(
-        theme: AppTheme.lightTheme,
-        // Still mode: the photo fallback's gentle float would never settle.
-        builder: (c, w) => MediaQuery(data: MediaQuery.of(c).copyWith(disableAnimations: true), child: w!),
-        home: Builder(
-          builder: (context) => Scaffold(body: child(StageStyle.of(context, const StageConfig()))),
-        ),
-      );
+    theme: AppTheme.lightTheme,
+    // Still mode: the photo fallback's gentle float would never settle.
+    builder: (c, w) => MediaQuery(data: MediaQuery.of(c).copyWith(disableAnimations: true), child: w!),
+    home: Builder(builder: (context) => Scaffold(body: child(StageStyle.of(context, const StageConfig())))),
+  );
 
   testWidgets('parts switcher, modes and badges for a multi-part scan', (tester) async {
     final p = ViewerFixtures.multiPart();
-    await tester.pumpWidget(host((s) => SizedBox(height: 600, child: ProductPartsViewer(product: p, style: s))));
+    await tester.pumpWidget(
+      host(
+        (s) => SizedBox(
+          height: 600,
+          child: ProductPartsViewer(product: p, style: s),
+        ),
+      ),
+    );
     await tester.pump();
 
     expect(find.text('Outside'), findsOneWidget);
@@ -57,7 +62,14 @@ void main() {
 
   testWidgets('older listing shows no switcher or mode toggle', (tester) async {
     final p = ViewerFixtures.legacy();
-    await tester.pumpWidget(host((s) => SizedBox(height: 600, child: ProductPartsViewer(product: p, style: s))));
+    await tester.pumpWidget(
+      host(
+        (s) => SizedBox(
+          height: 600,
+          child: ProductPartsViewer(product: p, style: s),
+        ),
+      ),
+    );
     await tester.pump();
     expect(find.text('Outside'), findsNothing);
     expect(find.text('Inspect'), findsNothing);
@@ -68,10 +80,14 @@ void main() {
   testWidgets('Condition card lists confirmed marks and flies to pinned ones', (tester) async {
     final p = ViewerFixtures.multiPart();
     final flown = <DefectPin>[];
-    await tester.pumpWidget(host((s) => Padding(
+    await tester.pumpWidget(
+      host(
+        (s) => Padding(
           padding: const EdgeInsets.all(12),
           child: ConditionCard(product: p, style: s, onShowPin: flown.add),
-        )));
+        ),
+      ),
+    );
     await tester.pump();
 
     expect(find.text('Good'), findsOneWidget);
@@ -101,7 +117,14 @@ void main() {
     final p = ViewerFixtures.multiPart();
     final control = PartsViewerController();
     addTearDown(control.dispose);
-    await tester.pumpWidget(host((s) => SizedBox(height: 600, child: ProductPartsViewer(product: p, style: s, controller: control))));
+    await tester.pumpWidget(
+      host(
+        (s) => SizedBox(
+          height: 600,
+          child: ProductPartsViewer(product: p, style: s, controller: control),
+        ),
+      ),
+    );
     await tester.tap(find.text('Inside'));
     await tester.pumpAndSettle();
     expect(find.text('3D / AR'), findsNothing);
