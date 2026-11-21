@@ -77,9 +77,9 @@ class FrameEncoderPool {
 EncodedFrame encodeFrame(FrameEncodeRequest r) {
   var image = switch (r.format) {
     RawFrameFormat.bgra8888 => _fromBgra(r),
-    RawFrameFormat.nv21 => _fromNv21(r),
+    RawFrameFormat.nv21 => _fromNv21(r), // already turned upright
   };
-  if (r.rotationDeg % 360 != 0) image = img.copyRotate(image, angle: r.rotationDeg);
+  if (r.format != RawFrameFormat.nv21 && r.rotationDeg % 360 != 0) image = img.copyRotate(image, angle: r.rotationDeg);
   final long = image.width > image.height ? image.width : image.height;
   if (long > r.maxLongEdge) {
     image = image.width >= image.height
@@ -111,28 +111,49 @@ img.Image _fromBgra(FrameEncodeRequest r) {
   return out;
 }
 
+/// NV21 → RGB straight into one byte buffer, turning the picture upright in the same pass
+/// (setting pixels one by one through `image` is several times slower).
 img.Image _fromNv21(FrameEncodeRequest r) {
   final w = r.width, h = r.height, stride = r.rowStride;
   final b = r.bytes;
   final uvStart = stride * h;
-  final out = img.Image(width: w, height: h);
+  final uvEnd = b.length - 1;
+  final rot = ((r.rotationDeg % 360) + 360) % 360;
+  final ow = (rot == 90 || rot == 270) ? h : w;
+  final oh = (rot == 90 || rot == 270) ? w : h;
+  final out = Uint8List(ow * oh * 3);
+  int clamp(int v) => v < 0 ? 0 : (v > 255 ? 255 : v);
   for (var y = 0; y < h; y++) {
     final yRow = y * stride;
     final uvRow = uvStart + (y >> 1) * stride;
     for (var x = 0; x < w; x++) {
-      final yy = b[yRow + x] - 16;
+      var yy = b[yRow + x] - 16;
+      if (yy < 0) yy = 0;
       final uvi = uvRow + (x & ~1);
-      final v = (uvi < b.length ? b[uvi] : 128) - 128;
-      final u = (uvi + 1 < b.length ? b[uvi + 1] : 128) - 128;
-      final c = 298 * (yy < 0 ? 0 : yy);
-      out.setPixelRgb(
-        x,
-        y,
-        ((c + 409 * v + 128) >> 8).clamp(0, 255),
-        ((c - 100 * u - 208 * v + 128) >> 8).clamp(0, 255),
-        ((c + 516 * u + 128) >> 8).clamp(0, 255),
-      );
+      final v = (uvi < uvEnd ? b[uvi] : 128) - 128;
+      final u = (uvi < uvEnd ? b[uvi + 1] : 128) - 128;
+      final c = 298 * yy + 128;
+      // Where (x, y) lands after a clockwise turn.
+      final int ox, oy;
+      switch (rot) {
+        case 90:
+          ox = h - 1 - y;
+          oy = x;
+        case 180:
+          ox = w - 1 - x;
+          oy = h - 1 - y;
+        case 270:
+          ox = y;
+          oy = w - 1 - x;
+        default:
+          ox = x;
+          oy = y;
+      }
+      final o = (oy * ow + ox) * 3;
+      out[o] = clamp((c + 409 * v) >> 8);
+      out[o + 1] = clamp((c - 100 * u - 208 * v) >> 8);
+      out[o + 2] = clamp((c + 516 * u) >> 8);
     }
   }
-  return out;
+  return img.Image.fromBytes(width: ow, height: oh, bytes: out.buffer, numChannels: 3);
 }

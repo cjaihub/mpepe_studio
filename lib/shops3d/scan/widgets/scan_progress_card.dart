@@ -97,7 +97,11 @@ class ScanProgressCard extends ConsumerWidget {
               Text(status, style: AppTypography.body(context.textPrimary)),
             ]),
           ),
-          ?action,
+          if (action != null)
+            TextButtonTheme(
+              data: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: AppColors.brandBlue)),
+              child: action,
+            ),
         ]),
         if (!done) ...[
           const SizedBox(height: 8),

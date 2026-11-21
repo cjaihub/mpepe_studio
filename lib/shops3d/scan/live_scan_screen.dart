@@ -186,7 +186,10 @@ class _LiveScanScreenState extends ConsumerState<LiveScanScreen> with WidgetsBin
                 leading: IconButton(icon: const Icon(Icons.close), tooltip: 'Close', onPressed: _close),
                 title: Text('Scan in 3D', style: AppTypography.sectionTitle(context.textPrimary)),
               ),
-        body: SafeArea(top: !dark, bottom: !dark, child: _body()),
+        body: TextButtonTheme(
+          data: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: AppColors.brandBlue)),
+          child: SafeArea(top: !dark, bottom: !dark, child: _body()),
+        ),
       ),
     );
   }

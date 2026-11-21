@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:oneova/shops3d/models/scan_models.dart';
 import 'package:oneova/shops3d/scan/frame_analysis.dart';
 import 'package:oneova/shops3d/scan/frame_encoder.dart';
@@ -326,6 +327,27 @@ void main() {
     expect(out.width, 24);
     expect(out.height, 32);
     expect(File(out.path).lengthSync(), greaterThan(100));
+    dir.deleteSync(recursive: true);
+  });
+
+  test('NV21 rotation puts the top-left corner top-right after a quarter turn', () {
+    const w = 8, h = 4;
+    final nv21 = Uint8List(w * h * 3 ~/ 2)..fillRange(w * h, w * h * 3 ~/ 2, 128);
+    nv21[0] = 235; // bright top-left pixel, rest black
+    final dir = Directory.systemTemp.createTempSync('scan_rot');
+    final out = encodeFrame(FrameEncodeRequest(
+      bytes: nv21,
+      format: RawFrameFormat.nv21,
+      width: w,
+      height: h,
+      rowStride: w,
+      rotationDeg: 90,
+      outPath: '${dir.path}/f.jpg',
+      quality: 100,
+    ));
+    expect([out.width, out.height], [4, 8]);
+    final decoded = img.decodeJpg(File(out.path).readAsBytesSync())!;
+    expect(decoded.getPixel(3, 0).r, greaterThan(decoded.getPixel(0, 0).r + 40));
     dir.deleteSync(recursive: true);
   });
 }

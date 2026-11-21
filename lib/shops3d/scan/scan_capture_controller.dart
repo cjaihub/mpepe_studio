@@ -118,7 +118,7 @@ class ScanCaptureController {
   final state = ValueNotifier(const ScanLiveState());
   final _motion = ScanMotion();
   final _hints = ScanHintEngine();
-  final _encoder = FrameEncoderPool();
+  final _encoder = FrameEncoderPool(maxBusy: 3);
   final _candidates = <ScanFrameCandidate>[];
   final _recentSharpness = <double>[];
   final _clock = Stopwatch();
