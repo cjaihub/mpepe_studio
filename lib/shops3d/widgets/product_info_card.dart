@@ -80,6 +80,15 @@ class ProductInfoCard extends ConsumerWidget {
                 ),
                 StagePill(label: '-$pct%', color: AppColors.brandPink),
               ],
+              if (p.condition?.isUsed == true)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    border: Border.all(color: style.hairline),
+                  ),
+                  child: Text('Used · ${p.condition!.grade.label}', style: AppTypography.caption(style.fgSecondary)),
+                ),
             ],
           ),
           const SizedBox(height: 4),
