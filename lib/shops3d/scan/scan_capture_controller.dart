@@ -17,6 +17,7 @@ import 'scan_coverage.dart';
 import 'scan_hints.dart';
 import 'scan_manifest.dart';
 import 'scan_motion.dart';
+import 'scan_plan.dart';
 import 'scan_subject.dart';
 
 enum ScanCameraStatus { starting, ready, noCamera, denied, failed }
@@ -33,6 +34,13 @@ class ScanLiveState {
     this.hint,
     this.coverageRevision = 0,
     this.errorText,
+    this.progress = 0,
+    this.quality = 0,
+    this.torch = false,
+    this.hasTorch = false,
+    this.brightness = 0,
+    this.minBrightness = 0,
+    this.maxBrightness = 0,
   });
 
   final ScanCameraStatus camera;
@@ -46,6 +54,19 @@ class ScanLiveState {
   final int coverageRevision;
   final String? errorText;
 
+  /// 0–1 of the angles the scan plan needs.
+  final double progress;
+
+  /// Live sharpness of the current frame against this scan's typical one, 0–1.
+  final double quality;
+  final bool torch;
+  final bool hasTorch;
+
+  /// Exposure offset (EV) and the camera's range.
+  final double brightness;
+  final double minBrightness;
+  final double maxBrightness;
+
   ScanLiveState copyWith({
     ScanCameraStatus? camera,
     bool? recording,
@@ -56,6 +77,13 @@ class ScanLiveState {
     bool clearHint = false,
     int? coverageRevision,
     String? errorText,
+    double? progress,
+    double? quality,
+    bool? torch,
+    bool? hasTorch,
+    double? brightness,
+    double? minBrightness,
+    double? maxBrightness,
   }) =>
       ScanLiveState(
         camera: camera ?? this.camera,
@@ -66,6 +94,13 @@ class ScanLiveState {
         hint: clearHint ? null : (hint ?? this.hint),
         coverageRevision: coverageRevision ?? this.coverageRevision,
         errorText: errorText ?? this.errorText,
+        progress: progress ?? this.progress,
+        quality: quality ?? this.quality,
+        torch: torch ?? this.torch,
+        hasTorch: hasTorch ?? this.hasTorch,
+        brightness: brightness ?? this.brightness,
+        minBrightness: minBrightness ?? this.minBrightness,
+        maxBrightness: maxBrightness ?? this.maxBrightness,
       );
 }
 
@@ -99,14 +134,20 @@ class ScanCaptureController {
   ScanCaptureController({
     required this.partKind,
     required this.partLabel,
-    this.maxDuration = const Duration(seconds: 60),
+    this.maxDuration = const Duration(seconds: 120),
     this.selector = const KeyframeSelector(),
   })  : mode = ScanMode.forPart(partKind),
+        plan = ScanPlan.forPart(partKind),
         coverage = ScanCoverage(ScanMode.forPart(partKind));
 
   final ScanPartKind partKind;
   final String partLabel;
   final ScanMode mode;
+
+  /// The angles this part needs; filming ends by itself when they are in.
+  final ScanPlan plan;
+
+  /// Safety cap only. Filming normally ends when [plan] is complete.
   final Duration maxDuration;
   final KeyframeSelector selector;
   final ScanCoverage coverage;
@@ -152,6 +193,14 @@ class ScanCaptureController {
   /// Fires when filming reaches [maxDuration]; the screen then calls [finish].
   VoidCallback? onTimeUp;
 
+  /// Fires once when every angle in [plan] is filmed.
+  VoidCallback? onComplete;
+  bool _completeFired = false;
+  /// Keep exposure fixed while filming so every frame has the same colors (better 3D texture).
+  bool steadyColors = true;
+  int _lastFocusMs = -10000;
+  int? _focusedId;
+
   bool get recording => state.value.recording;
   double get elapsedS => _clock.elapsedMicroseconds / 1e6;
 
@@ -179,7 +228,19 @@ class ScanCaptureController {
         await c.setExposureMode(ExposureMode.auto);
       } catch (_) {}
       _camera = c;
-      _set(state.value.copyWith(camera: ScanCameraStatus.ready));
+      var minEv = 0.0, maxEv = 0.0;
+      try {
+        minEv = await c.getMinExposureOffset();
+        maxEv = await c.getMaxExposureOffset();
+      } catch (_) {}
+      _set(state.value.copyWith(
+        camera: ScanCameraStatus.ready,
+        hasTorch: true, // the camera plugin cannot ask; setTorch() turns this off if it fails
+        torch: false,
+        brightness: 0,
+        minBrightness: minEv,
+        maxBrightness: maxEv,
+      ));
       await _ensureStream();
     } on CameraException catch (e) {
       final denied = e.code.contains('Denied') || e.code.contains('denied') || e.code.contains('Restricted');
@@ -216,8 +277,64 @@ class ScanCaptureController {
     }
   }
 
-  /// The seller tapped the preview at [point] (0–1, upright picture): follow that item.
-  bool pinSubjectAt(Offset point) => _tracker.pinAt(point);
+  /// The seller tapped the preview at [point] (0–1, upright picture): follow that item and
+  /// focus there.
+  bool pinSubjectAt(Offset point) {
+    final hit = _tracker.pinAt(point);
+    unawaited(_focusAt(point, exposureToo: !recording));
+    return hit;
+  }
+
+  // ── Light and picture quality ─────────────────────────────────────
+  Future<void> setTorch(bool on) async {
+    final c = _camera;
+    if (c == null) return;
+    try {
+      await c.setFlashMode(on ? FlashMode.torch : FlashMode.off);
+      _set(state.value.copyWith(torch: on));
+    } catch (_) {
+      _set(state.value.copyWith(torch: false, hasTorch: false));
+    }
+  }
+
+  /// Brighter / darker picture (EV offset within the camera's range).
+  Future<void> setBrightness(double ev) async {
+    final c = _camera;
+    if (c == null) return;
+    final v = ev.clamp(state.value.minBrightness, state.value.maxBrightness).toDouble();
+    try {
+      final applied = await c.setExposureOffset(v);
+      _set(state.value.copyWith(brightness: applied));
+    } catch (_) {}
+  }
+
+
+  Future<void> _focusAt(Offset p, {required bool exposureToo}) async {
+    final c = _camera;
+    if (c == null) return;
+    final pt = Offset(p.dx.clamp(0.02, 0.98), p.dy.clamp(0.02, 0.98));
+    try {
+      await c.setFocusPoint(pt);
+      if (exposureToo) await c.setExposurePoint(pt);
+    } catch (_) {}
+  }
+
+  /// Focus (and before filming, exposure) follows the item once it is locked on.
+  void _followSubject(SubjectBox? s, int nowMs) {
+    if (s == null || !s.locked) return;
+    if (s.trackingId == _focusedId && nowMs - _lastFocusMs < 4000) return;
+    _focusedId = s.trackingId;
+    _lastFocusMs = nowMs;
+    unawaited(_focusAt(s.center, exposureToo: !recording));
+  }
+
+  Future<void> _lockExposure(bool lock) async {
+    final c = _camera;
+    if (c == null) return;
+    try {
+      await c.setExposureMode(lock ? ExposureMode.locked : ExposureMode.auto);
+    } catch (_) {}
+  }
 
   // ── Filming ───────────────────────────────────────────────────────
   Future<void> start() async {
@@ -237,6 +354,7 @@ class ScanCaptureController {
     _lastGyroUs = 0;
     _diag.clear();
     _encodeMsTotal = 0;
+    _completeFired = false;
     _accelSub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
         .listen((e) => _motion.onAccelerometer(e.x, e.y, e.z), onError: (_) {});
     _gyroSub = gyroscopeEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
@@ -252,14 +370,26 @@ class ScanCaptureController {
       savedFrames: 0,
       clearHint: true,
       coverageRevision: state.value.coverageRevision + 1,
+      progress: 0,
     ));
     await _ensureStream();
+    if (steadyColors) {
+      // Let auto-exposure settle on the item first, then hold it.
+      Future<void>.delayed(const Duration(milliseconds: 500), () {
+        if (recording) unawaited(_lockExposure(true));
+      });
+    }
   }
 
   void _tick() {
     if (!recording) return;
     final t = elapsedS;
-    _set(state.value.copyWith(elapsedS: t, azimuthDeg: _motion.azimuthDeg));
+    final progress = plan.progress(coverage);
+    _set(state.value.copyWith(elapsedS: t, azimuthDeg: _motion.azimuthDeg, progress: progress));
+    if (progress >= 1 && !_completeFired) {
+      _completeFired = true;
+      onComplete?.call();
+    }
     if (t >= maxDuration.inMicroseconds / 1e6) onTimeUp?.call();
   }
 
@@ -269,7 +399,9 @@ class ScanCaptureController {
     if (now - _lastDetectMs >= 90) {
       _lastDetectMs = now;
       unawaited(_tracker.process(image, _sensorOrientation, now).then((s) {
-        if (!_disposed && (s != null || _tracker.subject == null)) subject.value = _tracker.subject;
+        if (_disposed) return;
+        if (s != null || _tracker.subject == null) subject.value = _tracker.subject;
+        _followSubject(_tracker.subject, _wall.elapsedMilliseconds);
       }));
     }
     if (!recording) return;
@@ -315,8 +447,15 @@ class ScanCaptureController {
       coverage: coverage,
       subject: _tracker.subject,
       secondsSinceSubject: _tracker.secondsSinceSeen(_wall.elapsedMilliseconds),
+      plan: plan,
+      glare: stats.glare,
+      azimuthDeg: az,
+      elevationDeg: el,
     ));
-    if (hint != state.value.hint) _set(state.value.copyWith(hint: hint, clearHint: hint == null));
+    final quality = typical <= 0 ? 0.5 : (stats.sharpness / typical).clamp(0.0, 1.0).toDouble();
+    if (hint != state.value.hint || (quality - state.value.quality).abs() > 0.08) {
+      _set(state.value.copyWith(hint: hint, clearHint: hint == null, quality: quality));
+    }
 
     // Save this frame? Sharp enough, not too soon after the last one, room on disk and
     // a free encoder. A frame from an empty cell is always welcome even if a bit soft.
@@ -386,6 +525,7 @@ class ScanCaptureController {
     _accelSub = null;
     _gyroSub = null;
     _clock.stop();
+    unawaited(_lockExposure(false));
     final c = _camera;
     try {
       if (c != null && c.value.isStreamingImages) await c.stopImageStream();

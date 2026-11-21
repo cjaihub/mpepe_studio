@@ -25,7 +25,7 @@ class LumaView {
 
 /// Quick per-frame numbers used for live hints and keyframe choice.
 class FrameStats {
-  const FrameStats({required this.sharpness, required this.exposure, required this.signature});
+  const FrameStats({required this.sharpness, required this.exposure, required this.signature, this.glare = 0});
 
   /// Variance of the Laplacian on a small copy of the frame. Higher = sharper.
   final double sharpness;
@@ -35,6 +35,9 @@ class FrameStats {
 
   /// 8×8 brightness thumbnail (64 bytes) for spotting near-duplicate frames.
   final Uint8List signature;
+
+  /// Share of blown-out pixels (reflections, shiny spots), 0–1.
+  final double glare;
 }
 
 class FrameAnalysis {
@@ -59,6 +62,7 @@ class FrameAnalysis {
       sharpness: laplacianVariance(small, w, h),
       exposure: meanBrightness(small),
       signature: signature(small, w, h),
+      glare: glareRatio(small),
     );
   }
 
@@ -89,6 +93,16 @@ class FrameAnalysis {
       s += b;
     }
     return s / g.length / 255;
+  }
+
+  /// Share of pixels at or above 250 (lost detail from reflections or sun).
+  static double glareRatio(Uint8List g) {
+    if (g.isEmpty) return 0;
+    var n = 0;
+    for (final b in g) {
+      if (b >= 250) n++;
+    }
+    return n / g.length;
   }
 
   static Uint8List signature(Uint8List g, int w, int h) {
