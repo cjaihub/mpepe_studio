@@ -5,6 +5,9 @@ Spec: `docs/shops3d/live-scan/contract.md` section 5.
 * **Entry** (`record_scan`, called by the scan pipeline's `finalize` stage): a scan joins the
   shared library only when the seller turned on `consents.shareScans`, the product is new (or
   its condition is unset) and the model passed quality. The original seller stays the owner.
+  Its files (GLB, USDZ, splat, poster) are **copied into library-owned storage**
+  (`library/{asset_id}/…`), so the entry keeps working after the seller deletes the model,
+  the product or their account. Products that reuse it point at those copies too.
 * **Match** (`match`): GTIN exact match first, then Firestore vector search on a 768-d SigLIP
   image embedding (cosine ≥ 0.82), optionally re-ranked with a text embedding; top 5.
 * **Use** (`use`): copies the asset's published parts into the product's `scanParts`, sets
@@ -12,8 +15,8 @@ Spec: `docs/shops3d/live-scan/contract.md` section 5.
   items: wear is unique, so used items must be scanned.
 
 Ports defined here: `LibraryStore` (three_d_library docs), `LibraryProducts` (products/{id} and
-biz_shops/{uid}.consents) and `Embedder` (SigLIP). Google Cloud adapters live in
-`infrastructure/library_gcp.py`; in-memory fakes for tests and local dev are at the bottom.
+biz_shops/{uid}.consents), `LibraryFiles` (library-owned file copies) and `Embedder` (SigLIP).
+Google Cloud adapters live in `infrastructure/library_gcp.py`; in-memory fakes for tests and local dev are at the bottom.
 """
 
 from __future__ import annotations
@@ -39,6 +42,9 @@ MATCH_LIMIT = 5
 TEXT_WEIGHT = 0.15  # re-rank: final = (1 - w) * image cosine + w * text cosine
 MAX_EMBED_IMAGES = 4
 NEW = "new"
+LIBRARY_PREFIX = "library/"  # library-owned files; model/product/account deletes must never touch it
+FILE_FIELDS = ("glbUrl", "usdzUrl", "splatUrl", "posterUrl")
+MAX_FILE_BYTES = 400 * 1024 * 1024
 
 _GTIN = re.compile(r"^\d{8,14}$")
 
@@ -98,7 +104,8 @@ class LibraryEntry:
     embedding_model: str | None = None         # vectors from different models are not comparable
     source_versions: dict[str, str] = field(default_factory=dict)
     # Published ScanPart maps (contract §1) without libraryAssetId; `use` copies them.
-    parts: list[dict[str, Any]] = field(default_factory=list)
+    parts: list[dict[str, Any]] = field(default_factory=list)  # URLs point at library-owned copies
+    file_sources: dict[str, str] = field(default_factory=dict)  # sha256(source URL)[:24] → library copy URL
     created_at: datetime | None = None
     updated_at: datetime | None = None
 
@@ -199,6 +206,13 @@ class LibraryProducts(abc.ABC):
     async def read_image(self, key: str) -> bytes: ...
 
 
+class LibraryFiles(abc.ABC):
+    """Copies a published file into library-owned storage and returns its stable URL."""
+
+    @abc.abstractmethod
+    async def copy(self, url: str, dest_key: str) -> str: ...
+
+
 class Embedder(abc.ABC):
     """SigLIP image + text embeddings (768-d, one shared space).
 
@@ -234,9 +248,10 @@ class LibraryService:
     It never fails the job: embedding or store errors are logged and reported in `reason`.
     """
 
-    def __init__(self, store: LibraryStore, products: LibraryProducts, embedder: Embedder | None,
-                 audit: Any = None, clock: Any = None):
+    def __init__(self, store: LibraryStore, products: LibraryProducts, embedder: Embedder | None, *,
+                 files: LibraryFiles, audit: Any = None, clock: Any = None):
         self.store, self.products, self.embedder, self.audit = store, products, embedder, audit
+        self.files = files
         self._clock = clock or (lambda: datetime.now(UTC))
 
     # ── entry ────────────────────────────────────────────────────────────────
@@ -274,10 +289,16 @@ class LibraryService:
             return LibraryDecision(added=False, asset_id=existing.asset_id if existing else None, reason=reason)
 
         now = self._clock()
+        sources = dict(existing.file_sources) if existing else {}
+        try:
+            copied = [await self._copy_part(asset_id, p, sources) for p in parts if p.get("id")]
+        except Exception as e:  # never list an entry whose files could vanish with the seller's
+            log.warning("library file copy failed", extra={"product_id": product_id, "error": str(e)})
+            return LibraryDecision(added=False, asset_id=existing.asset_id if existing else None,
+                                   reason="copy_failed")
         merged: dict[str, dict[str, Any]] = {p["id"]: p for p in (existing.parts if existing else [])}
-        for p in parts:
-            if p.get("id"):
-                merged[p["id"]] = {k: v for k, v in p.items() if k != "libraryAssetId"}
+        for p in copied:
+            merged[p["id"]] = p
         ordered = sorted(merged.values(), key=lambda p: (p["id"] != "main", p["id"]))
         entry = existing or LibraryEntry(asset_id=asset_id, owner_shop_id=product.seller_id,
                                          source_product_id=product_id, created_at=now)
@@ -286,13 +307,27 @@ class LibraryService:
             gtin=product.gtin if product.gtin and _GTIN.match(product.gtin) else None,
             part_kinds=list(dict.fromkeys(str(p.get("kind") or "exterior") for p in ordered)),
             condition_class=NEW, share_ok=True, quality_score=max(0.0, min(1.0, float(quality_score))),
-            source_versions={**entry.source_versions, **source_versions}, parts=ordered, updated_at=now,
+            source_versions={**entry.source_versions, **source_versions}, parts=ordered,
+            file_sources=sources, updated_at=now,
         )
         if self.embedder is not None and (entry.embedding is None or any(p.get("id") == "main" for p in parts)):
             entry = await self._embed_entry(entry, image_keys or product.image_keys)
         await self.store.save(entry)
         await self._audit(product.seller_id, "library.add", asset_id, {"product_id": product_id})
         return LibraryDecision(added=True, asset_id=asset_id, created=existing is None)
+
+    async def _copy_part(self, asset_id: str, part: dict[str, Any], sources: dict[str, str]) -> dict[str, Any]:
+        """Part map with every file URL replaced by a library-owned copy (each source copied once)."""
+        out = {k: v for k, v in part.items() if k != "libraryAssetId"}
+        for f in FILE_FIELDS:
+            url = out.get(f)
+            if not isinstance(url, str) or not url:
+                continue
+            src = hashlib.sha256(url.encode()).hexdigest()[:24]
+            if src not in sources:
+                sources[src] = await self.files.copy(url, library_file_key(asset_id, str(part["id"]), url))
+            out[f] = sources[src]
+        return out
 
     async def _embed_entry(self, entry: LibraryEntry, keys: list[str]) -> LibraryEntry:
         assert self.embedder is not None
@@ -417,6 +452,18 @@ class LibraryService:
                 pass
 
 
+def library_file_key(asset_id: str, part_id: str, url: str) -> str:
+    """`library/{asset}/{part}/{hash of source}/{file name}` — immutable; a re-scan gets new keys, so
+    products already using the old files keep them."""
+    from urllib.parse import unquote, urlparse
+
+    name = unquote(urlparse(url).path.rsplit("/", 1)[-1]).rsplit("/", 1)[-1]
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", name)[-80:] or "file"
+    digest = hashlib.sha256(url.encode()).hexdigest()[:16]
+    part = re.sub(r"[^A-Za-z0-9_-]", "_", part_id)[:64]
+    return f"{LIBRARY_PREFIX}{asset_id}/{part}/{digest}/{name}"
+
+
 def _text(*parts: str | None) -> str:
     return " ".join(p.strip() for p in parts if p and p.strip())[:300]
 
@@ -431,7 +478,8 @@ def _check_dim(v: list[float] | None) -> None:
 
 def build_library_service(settings: Any, deps: Any, *, store: LibraryStore | None = None,
                           products: LibraryProducts | None = None,
-                          embedder: Embedder | None | str = "auto") -> LibraryService:
+                          embedder: Embedder | None | str = "auto",
+                          files: LibraryFiles | None = None) -> LibraryService:
     """Build from Settings + Deps. Embedder from env:
 
     OVA3D_LIBRARY_EMBEDDER = vertex | self_hosted | fake | none (default none → GTIN-only matching)
@@ -453,7 +501,8 @@ def build_library_service(settings: Any, deps: Any, *, store: LibraryStore | Non
             products = products or MemoryLibraryProducts(deps.storage)
     if embedder == "auto":
         embedder = _embedder_from_env(settings)
-    return LibraryService(store, products, embedder, audit=getattr(deps, "audit", None))
+    files = files or StorageLibraryFiles(deps.storage, settings.bucket)
+    return LibraryService(store, products, embedder, files=files, audit=getattr(deps, "audit", None))
 
 
 def _embedder_from_env(settings: Any) -> Embedder | None:
@@ -473,6 +522,50 @@ def _embedder_from_env(settings: Any) -> Embedder | None:
             raise ValueError("The fake embedder is not allowed outside development/test")
         return FakeEmbedder()
     return None
+
+
+# ── File copies ───────────────────────────────────────────────────────────────
+
+
+class StorageLibraryFiles(LibraryFiles):
+    """Copies into the service bucket (`deps.storage`) under `library/`, returns the stable download URL.
+
+    Files already in that bucket (Firebase download URLs) are read directly; anything else
+    (signed CDN URLs) is downloaded over HTTPS."""
+
+    def __init__(self, storage: Any, bucket: str | None, fetch: Any = None):
+        self.storage, self.bucket = storage, bucket
+        self._fetch = fetch or _https_get
+
+    async def copy(self, url: str, dest_key: str) -> str:
+        from ..infrastructure.firestore import storage_path_from_url
+
+        if await self.storage.stat(dest_key) is None:
+            key = storage_path_from_url(url, self.bucket)
+            if key and key.startswith(LIBRARY_PREFIX):
+                return url  # already a library copy
+            if key:
+                info = await self.storage.stat(key)
+                if info is None:
+                    raise NotFound(f"Source file {key} not found")
+                data, ctype = await self.storage.get(key), info.content_type
+            else:
+                data, ctype = await self._fetch(url)
+            if len(data) > MAX_FILE_BYTES:
+                raise InvalidInput("3D file too large for the library")
+            await self.storage.put(dest_key, data, ctype or "application/octet-stream", immutable=True)
+        return await self.storage.public_url(dest_key)
+
+
+async def _https_get(url: str) -> tuple[bytes, str]:
+    import httpx
+
+    if not url.startswith("https://"):
+        raise InvalidInput("Only https files can be copied into the library")
+    async with httpx.AsyncClient(timeout=120, follow_redirects=True) as client:
+        resp = await client.get(url)
+        resp.raise_for_status()
+        return resp.content, resp.headers.get("content-type", "application/octet-stream").split(";")[0]
 
 
 # ── In-memory adapters (tests, local dev) ─────────────────────────────────────

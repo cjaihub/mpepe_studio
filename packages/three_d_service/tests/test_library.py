@@ -1,4 +1,4 @@
-"""3D library (contract §5): entry gates, matching order, use refusals, uses_count."""
+"""3D library (contract §5): entry gates, file copies, matching order, use refusals, uses_count."""
 
 from __future__ import annotations
 
@@ -15,11 +15,13 @@ from oneova3d.application.library import (
     MemoryLibraryProducts,
     MemoryLibraryStore,
     ProductInfo,
+    StorageLibraryFiles,
     library_asset_id,
     normalize,
 )
 from oneova3d.domain.errors import Conflict, NotFound, PermissionDenied
 from oneova3d.domain.models import Principal, Role
+from oneova3d.infrastructure.memory import MemoryBlobStorage
 from oneova3d.main import create_app
 
 SELLER_A = Principal(uid="seller1", roles=frozenset({Role.SELLER}))
@@ -37,6 +39,21 @@ def unit(*head: float) -> list[float]:
     return normalize(list(head) + [0.0] * (EMBEDDING_DIM - len(head)))
 
 
+class SellerCdn:
+    """The seller's published files, reachable over HTTPS until the seller deletes them."""
+
+    def __init__(self) -> None:
+        self.files = {PARTS[0][f]: f.encode() for f in ("glbUrl", "usdzUrl", "splatUrl", "posterUrl")}
+        self.fetches = 0
+        self.down = False
+
+    async def fetch(self, url: str) -> tuple[bytes, str]:
+        self.fetches += 1
+        if self.down or url not in self.files:
+            raise httpx.HTTPError(f"404 {url}")
+        return self.files[url], "application/octet-stream"
+
+
 def build() -> tuple[LibraryService, MemoryLibraryStore, MemoryLibraryProducts, FakeEmbedder]:
     store, products = MemoryLibraryStore(), MemoryLibraryProducts()
     emb = FakeEmbedder({
@@ -52,7 +69,10 @@ def build() -> tuple[LibraryService, MemoryLibraryStore, MemoryLibraryProducts, 
     products.products["dst"] = ProductInfo(product_id="dst", seller_id="seller2", title="Pixel 9",
                                            image_keys=["shops/seller2/products/dst/b.jpg"])
     products.images["shops/seller2/products/dst/b.jpg"] = b"phone-b"
-    return LibraryService(store, products, emb), store, products, emb
+    cdn = SellerCdn()
+    files = StorageLibraryFiles(MemoryBlobStorage(), None, fetch=cdn.fetch)
+    files.cdn = cdn  # type: ignore[attr-defined]
+    return LibraryService(store, products, emb, files=files), store, products, emb
 
 
 # ── entry gates ───────────────────────────────────────────────────────────────
@@ -89,6 +109,7 @@ async def test_condition_new_counts_as_new_and_rescan_updates_same_entry():
     await svc.record_scan("src", PARTS, quality_passed=True)
     store.entries[library_asset_id("src")].uses_count = 4
     inside = {"id": "inside", "kind": "interior", "label": "Inside", "glbUrl": "https://cdn/x/in.glb"}
+    svc.files.cdn.files["https://cdn/x/in.glb"] = b"in"
     d = await svc.record_scan("src", [inside], quality_passed=True, source_versions={"inside": "v2"})
     assert d.added and not d.created
     e = store.entries[d.asset_id]
@@ -136,7 +157,7 @@ async def test_match_by_image_threshold_and_exclusions():
     assert ids == [library_asset_id("src")]
     m = res["matches"][0]
     assert m["matchedBy"] == "image" and m["score"] >= 0.82 and m["brand"] == "Google"
-    assert m["posterUrl"] == "https://cdn/x/poster.webp" and m["parts"] == ["exterior"] and not m["ownedByYou"]
+    assert m["posterUrl"].endswith("/poster.webp?alt=media") and m["parts"] == ["exterior"] and not m["ownedByYou"]
 
 
 async def test_gtin_match_wins_and_comes_first():
@@ -188,7 +209,7 @@ async def test_match_used_item_and_access_rules():
 
 async def test_match_without_embedder_is_gtin_only():
     _, store, products, _ = build()
-    svc = LibraryService(store, products, None)
+    svc = LibraryService(store, products, None, files=StorageLibraryFiles(MemoryBlobStorage(), None))
     await _seed_other(store, "lib_gtin", unit(1, 0), gtin="5000000000017")
     assert (await svc.match(SELLER_B, product_id="dst"))["matches"] == []
     assert len((await svc.match(SELLER_B, gtin="5000000000017"))["matches"]) == 1
@@ -203,7 +224,8 @@ async def test_use_copies_parts_and_counts_once():
     r = await svc.use(SELLER_B, "dst", d.asset_id)
     assert r["changed"] and r["usesCount"] == 1 and r["modelSource"] == "library"
     w = products.written["dst"]
-    assert w["libraryAssetId"] == d.asset_id and w["model3dUrl"] == "https://cdn/x/main.glb"
+    assert w["libraryAssetId"] == d.asset_id
+    assert w["model3dUrl"].startswith(f"https://storage.local/public/library/{d.asset_id}/main/")
     assert all(p["libraryAssetId"] == d.asset_id for p in w["scanParts"])
     again = await svc.use(SELLER_B, "dst", d.asset_id)  # idempotent: no double count
     assert not again["changed"] and store.entries[d.asset_id].uses_count == 1
@@ -268,3 +290,46 @@ async def test_default_build_uses_memory_and_no_embedder():
     svc = library_service(c)
     assert isinstance(svc.store, MemoryLibraryStore) and svc.embedder is None
     assert library_service(c) is svc
+
+
+# ── library-owned files ───────────────────────────────────────────────────────
+
+
+async def test_entry_keeps_its_own_copies_after_the_seller_deletes():
+    svc, store, products, _ = build()
+    cdn, storage = svc.files.cdn, svc.files.storage
+    d = await svc.record_scan("src", PARTS, quality_passed=True)
+    e = store.entries[d.asset_id]
+    for f in ("glbUrl", "usdzUrl", "splatUrl", "posterUrl"):
+        assert e.parts[0][f].startswith(f"https://storage.local/public/library/{d.asset_id}/main/")
+    assert cdn.fetches == 4 and len(e.file_sources) == 4
+    # The seller deletes the model, the product and their account: their files are gone.
+    cdn.files.clear()
+    cdn.down = True
+    del products.products["src"]
+    r = await svc.use(SELLER_B, "dst", d.asset_id)
+    assert r["scanParts"][0]["glbUrl"] == e.parts[0]["glbUrl"]
+    keys = [k for k in storage.blobs if k.startswith(f"library/{d.asset_id}/")]
+    assert len(keys) == 4 and storage.blobs[next(k for k in keys if k.endswith("main.glb"))][0] == b"glbUrl"
+    assert (await svc.match(SELLER_B, product_id="dst"))["matches"][0]["assetId"] == d.asset_id
+
+
+async def test_rescan_copies_only_new_files_and_keeps_old_copies():
+    svc, store, _, _ = build()
+    cdn, storage = svc.files.cdn, svc.files.storage
+    d = await svc.record_scan("src", PARTS, quality_passed=True)
+    old_glb = store.entries[d.asset_id].parts[0]["glbUrl"]
+    await svc.record_scan("src", PARTS, quality_passed=True)
+    assert cdn.fetches == 4  # same files: not copied again
+    cdn.files["https://cdn/x/v2/main.glb"] = b"v2"
+    await svc.record_scan("src", [{**PARTS[0], "glbUrl": "https://cdn/x/v2/main.glb"}], quality_passed=True)
+    new_glb = store.entries[d.asset_id].parts[0]["glbUrl"]
+    assert new_glb != old_glb and cdn.fetches == 5
+    assert len([k for k in storage.blobs if k.endswith("main.glb")]) == 2  # products on v1 keep working
+
+
+async def test_copy_failure_keeps_scan_out_of_library():
+    svc, store, _, _ = build()
+    svc.files.cdn.down = True
+    d = await svc.record_scan("src", PARTS, quality_passed=True)
+    assert not d.added and d.reason == "copy_failed" and store.entries == {}
