@@ -737,9 +737,63 @@
           "order": "DESCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "three_d_library",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "condition_class",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "share_ok",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "embedding",
+          "vectorConfig": {
+            "dimension": 768,
+            "flat": {}
+          }
+        }
+      ]
+    },
+    {
+      "collectionGroup": "three_d_library",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "condition_class",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "gtin",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "share_ok",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": [
+    {
+      "collectionGroup": "three_d_library",
+      "fieldPath": "embedding",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "three_d_library",
+      "fieldPath": "text_embedding",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "three_d_library",
+      "fieldPath": "parts",
+      "indexes": []
+    },
     {
       "collectionGroup": "three_d_ratelimits",
       "fieldPath": "expireAt",
