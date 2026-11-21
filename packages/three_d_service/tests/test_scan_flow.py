@@ -268,3 +268,35 @@ async def test_sixth_detail_limit(api, sc):
     r = await start(api, part_kind="detail", label="Engine")
     assert r.status_code == 422
     assert (await start(api, part_kind="interior")).status_code == 201  # re-scan of an existing part
+
+
+async def test_async_gpu_stages_resume_from_callbacks(api):
+    """Production runs long scan stages asynchronously: the model server answers 202, the stage
+    parks, and the signed webhook brings back files plus inline results (not_filmed_ratio)."""
+    from oneova3d.application.events import AiCallback
+    from oneova3d.domain.glb import make_box_glb
+
+    c = make_container(specs=scan_specs(gpu={"async_capabilities": ["scan_mesh"]}))
+    import httpx
+
+    app = create_app(c.settings, c)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cl:
+        s = (await start(cl)).json()
+        await upload_scan(c, s)
+        job_id = (await cl.post(f"/api/v1/3d/scans/{s['scanId']}/submit", headers=H["seller"])).json()["job"]["job_id"]
+    gpu = c.deps.router.get("fake-scan-gpu")
+    for expected_stage, ratio in (("scan_mesh", None), ("scan_texture", 0.02)):
+        await drain(c)
+        task = gpu.pending_tasks.pop()
+        assert task["stage"] == expected_stage
+        name = "mesh.glb" if expected_stage == "scan_mesh" else "textured.glb"
+        await c.deps.storage.put(f"{task['output_prefix']}/{name}", make_box_glb((0.3, 0.2, 0.1)), "model/gltf-binary")
+        outcome = await c.events.ai_completed(AiCallback(
+            job_id=job_id, stage=expected_stage, capability="scan_mesh", task_id=task["task_id"], status="succeeded",
+            outputs={"glb": name}, gpu_seconds=120, result={"not_filmed_ratio": ratio} if ratio is not None else {}))
+        assert outcome != "ignored"
+    await drain(c)
+    job = await c.deps.jobs.get(job_id)
+    assert job.status == JobStatus.SUCCEEDED, job.error
+    assert job.artifacts["not_filmed_ratio"] == 0.02 and "scan_fill" in [st.value for st in job.skipped_stages]
+    assert c.deps.catalog.products["prod1"].scan_parts[0]["notFilmedRatio"] == 0.02

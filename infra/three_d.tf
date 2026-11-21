@@ -28,6 +28,30 @@ variable "three_d_trellis_endpoint_id" {
   default     = ""
 }
 
+variable "three_d_scan_region" {
+  description = "Live scan GPU region (Cloud Run L4). europe-west4 first, europe-west1 as backup."
+  type        = string
+  default     = "europe-west4"
+}
+
+variable "three_d_scan_backup_region" {
+  description = "Second live scan GPU region (router falls back to it). Empty = none."
+  type        = string
+  default     = "europe-west1"
+}
+
+variable "three_d_scan_max_instances" {
+  description = "Max concurrent live-scan GPU instances per region (each runs one scan stage at a time)"
+  type        = number
+  default     = 3
+}
+
+variable "three_d_scan_flex_a100" {
+  description = "Also run the scan image on Flex-start A100s (GKE Autopilot, DWS) for long scans"
+  type        = bool
+  default     = false
+}
+
 variable "three_d_daily_budget_usd" {
   description = "Kill switch: AI spend per day for 3D + listing help"
   type        = number
@@ -55,6 +79,9 @@ locals {
     OVA3D_TRELLIS_ENDPOINT_ID = var.three_d_trellis_endpoint_id
     OVA3D_TRIPOSR_URL        = google_cloud_run_v2_service.ova3d_triposr.uri
     OVA3D_MESHTOOLS_URL      = google_cloud_run_v2_service.ova3d_meshtools.uri
+    OVA3D_SCAN_URL           = google_cloud_run_v2_service.ova3d_scan["primary"].uri
+    OVA3D_SCAN_BACKUP_URL    = try(google_cloud_run_v2_service.ova3d_scan["backup"].uri, "")
+    OVA3D_SCAN_A100_URL      = "" # set after the optional Flex-start A100 deployment has an internal address
   }
 }
 
@@ -554,6 +581,156 @@ resource "google_cloud_run_v2_service_iam_member" "ova3d_gpu_invoker" {
   name     = each.value
   role     = "roles/run.invoker"
   member   = "serviceAccount:${google_service_account.ova3d_worker.email}"
+}
+
+# ─── Live scan GPU server (packages/three_d_model_server, Dockerfile target `scan`) ──
+# Cloud Run L4, scale to zero, one scan stage per instance. Long stages (COLMAP, splat training)
+# run in async mode: the server answers 202 at once and POSTs the result to the worker-light
+# webhook (OVA3D_AI_CALLBACK_URL), so CPU must stay allocated after the response (cpu_idle=false).
+# Raw seller frames stay private: only the worker service account (the scan server's identity)
+# can read shops/ in the bucket, and OVA3D_ALLOWED_BUCKET pins every gs:// input to it.
+
+locals {
+  ova3d_scan_regions = { for k, r in {
+    primary = var.three_d_scan_region
+    backup  = var.three_d_scan_backup_region
+  } : k => r if r != "" }
+}
+
+resource "google_cloud_run_v2_service" "ova3d_scan" {
+  for_each = local.ova3d_scan_regions
+  provider = google-beta
+  project  = var.project_id
+  name     = "ova3d-scan-${var.environment}"
+  location = each.value
+  ingress  = "INGRESS_TRAFFIC_INTERNAL_ONLY"
+
+  template {
+    service_account                  = google_service_account.ova3d_worker.email
+    max_instance_request_concurrency = 1
+    timeout                          = "3600s"
+    gpu_zonal_redundancy_disabled    = true # cheaper L4 capacity; the backup region covers outages
+    scaling {
+      min_instance_count = 0
+      max_instance_count = var.three_d_scan_max_instances
+    }
+    node_selector {
+      accelerator = "nvidia-l4"
+    }
+    containers {
+      image = "${local.ova3d_registry}/three-d-scan:${var.three_d_image_tag}"
+      resources {
+        limits            = { cpu = "8", memory = "32Gi", "nvidia.com/gpu" = "1" }
+        cpu_idle          = false
+        startup_cpu_boost = true
+      }
+      env {
+        name  = "OVA3D_ALLOWED_BUCKET"
+        value = var.three_d_bucket
+      }
+      env {
+        name  = "OVA3D_TRELLIS_ENABLED"
+        value = "0" # TRELLIS.2 gap fill stays off until its CuMesh/FlexGEMM licences are confirmed
+      }
+      env {
+        name = "OVA3D_AI_WEBHOOK_SECRET"
+        value_source {
+          secret_key_ref {
+            secret  = "ova3d-ai-webhook-secret"
+            version = "latest"
+          }
+        }
+      }
+      startup_probe {
+        http_get {
+          path = "/healthz"
+        }
+        initial_delay_seconds = 10
+        period_seconds        = 10
+        failure_threshold     = 30
+      }
+    }
+  }
+
+  depends_on = [google_project_service.required_services, google_artifact_registry_repository.looks_containers]
+}
+
+resource "google_cloud_run_v2_service_iam_member" "ova3d_scan_invoker" {
+  for_each = local.ova3d_scan_regions
+  project  = var.project_id
+  location = each.value
+  name     = google_cloud_run_v2_service.ova3d_scan[each.key].name
+  role     = "roles/run.invoker"
+  member   = "serviceAccount:${google_service_account.ova3d_worker.email}"
+}
+
+# Contract §2: published scan assets (splats, GLB LODs, USDZ, posters, defect crops). Reserved:
+# the service still writes content-addressed assets under three_d/assets/ in var.three_d_bucket
+# until OVA3D_ASSETS_BUCKET is wired (follow-up). Private; buyers get signed CDN URLs.
+resource "google_storage_bucket" "ova3d_assets" {
+  project                     = var.project_id
+  name                        = "ova3d-assets-${var.project_id}-${var.environment}"
+  location                    = upper(var.three_d_scan_region)
+  uniform_bucket_level_access = true
+  public_access_prevention    = "enforced"
+  cors {
+    origin          = ["https://oneova.web.app"]
+    method          = ["GET", "HEAD"]
+    response_header = ["Content-Type", "Content-Length", "Range"]
+    max_age_seconds = 3600
+  }
+}
+
+resource "google_storage_bucket_iam_member" "ova3d_assets" {
+  for_each = toset([google_service_account.ova3d_api.email, google_service_account.ova3d_worker.email])
+  bucket   = google_storage_bucket.ova3d_assets.name
+  role     = "roles/storage.objectAdmin"
+  member   = "serviceAccount:${each.value}"
+}
+
+# Optional: Flex-start A100s (Dynamic Workload Scheduler) for long or room-size scans. Autopilot
+# provisions the node when a pod asks for it and releases it after; no idle GPU cost. Applied
+# with kubectl like the spot batch worker. The pod has no Cloud Run IAM in front of it, so it must
+# only be reachable through the internal load balancer + the auth proxy noted in deployment.md.
+locals {
+  ova3d_scan_a100_manifest = <<-EOT
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: ova3d-scan-a100
+      labels: { app: ova3d-scan-a100 }
+    spec:
+      replicas: 1
+      selector: { matchLabels: { app: ova3d-scan-a100 } }
+      template:
+        metadata:
+          labels: { app: ova3d-scan-a100 }
+        spec:
+          serviceAccountName: ova3d-scan
+          nodeSelector:
+            cloud.google.com/gke-flex-start: "true"
+            cloud.google.com/gke-accelerator: nvidia-tesla-a100
+          terminationGracePeriodSeconds: 30
+          containers:
+          - name: scan
+            image: ${local.ova3d_registry}/three-d-scan:${var.three_d_image_tag}
+            ports: [{ containerPort: 8080 }]
+            env:
+            - { name: OVA3D_ALLOWED_BUCKET, value: "${var.three_d_bucket}" }
+            - { name: OVA3D_TRELLIS_ENABLED, value: "0" }
+            resources:
+              limits: { nvidia.com/gpu: "1", cpu: "12", memory: 85Gi }
+  EOT
+}
+
+output "ova3d_scan_a100_manifest" {
+  description = "kubectl apply -f - on oneova-batch-cluster when three_d_scan_flex_a100 = true"
+  value       = var.three_d_scan_flex_a100 ? local.ova3d_scan_a100_manifest : null
+}
+
+output "ova3d_scan_urls" {
+  description = "Live scan GPU services (also passed to the workers as OVA3D_SCAN_URL / _BACKUP_URL)"
+  value       = { for k, s in google_cloud_run_v2_service.ova3d_scan : k => s.uri }
 }
 
 output "ova3d_api_url" {
