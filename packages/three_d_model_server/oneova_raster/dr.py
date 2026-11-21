@@ -83,6 +83,5 @@ class DepthPeeler:
 
 def __getattr__(name: str) -> NoReturn:
     raise AttributeError(
-        f"oneova_raster: nvdiffrast.torch.{name} does not exist in Oneova's MIT "
-        "replacement for nvdiffrast"
+        f"oneova_raster: nvdiffrast.torch.{name} does not exist in Oneova's MIT replacement for nvdiffrast"
     )

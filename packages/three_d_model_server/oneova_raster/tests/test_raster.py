@@ -5,10 +5,9 @@ from __future__ import annotations
 
 import sys
 
+import oneova_raster
 import pytest
 import torch
-
-import oneova_raster
 from oneova_raster import interpolate, rasterize, texture
 
 CTX = oneova_raster.dr.RasterizeCudaContext()
@@ -143,7 +142,12 @@ def test_random_grid_mesh_is_watertight() -> None:
     faces = []
     for i in range(n):
         for j in range(n):
-            a, b, c, d = i * (n + 1) + j, i * (n + 1) + j + 1, (i + 1) * (n + 1) + j, (i + 1) * (n + 1) + j + 1
+            a, b, c, d = (
+                i * (n + 1) + j,
+                i * (n + 1) + j + 1,
+                (i + 1) * (n + 1) + j,
+                (i + 1) * (n + 1) + j + 1,
+            )
             if torch.rand(1, generator=g) < 0.5:
                 faces += [[a, b, d], [a, d, c]]
             else:
@@ -261,7 +265,7 @@ def test_interpolate_derivatives_match_finite_differences() -> None:
     rast, db = rasterize(CTX, v[None], tri, [64, 64])
     out, da = interpolate(attr, rast, tri, db, diff_attrs=[1])
     assert da.shape == (1, 64, 64, 2)
-    m = (rast[0, ..., 3] > 0)
+    m = rast[0, ..., 3] > 0
     inner = m[1:-1, 1:-1] & m[2:, 1:-1] & m[:-2, 1:-1] & m[1:-1, 2:] & m[1:-1, :-2]
     fx = (out[0, 1:-1, 2:, 1] - out[0, 1:-1, :-2, 1]) / 2
     fy = (out[0, 2:, 1:-1, 1] - out[0, :-2, 1:-1, 1]) / 2
