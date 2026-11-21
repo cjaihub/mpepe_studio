@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import 'scan_models.dart';
+
 /// Oneova 3D Shops data model.
 ///
 /// * `biz_shops/{uid}`  — one storefront per seller (doc id = seller uid).
@@ -126,6 +128,7 @@ class Shop3D {
   final int followersCount;
   final double? rating;
   final DateTime? updatedAt;
+  final ShopConsents consents;
 
   const Shop3D({
     required this.id,
@@ -145,6 +148,7 @@ class Shop3D {
     this.followersCount = 0,
     this.rating,
     this.updatedAt,
+    this.consents = const ShopConsents(),
   });
 
   bool get hasPickup => lat != null && lng != null;
@@ -170,6 +174,7 @@ class Shop3D {
       followersCount: (d['followersCount'] as num?)?.toInt() ?? 0,
       rating: (d['rating'] as num?)?.toDouble(),
       updatedAt: _date(d['updatedAt']),
+      consents: ShopConsents.fromMap(d['consents']),
     );
   }
 }
@@ -236,6 +241,16 @@ class ShopProduct {
   final bool active;
   final int sortOrder;
 
+  /// Optional for every product (new goods may leave it unset).
+  final ProductCondition? condition;
+
+  /// Defects and details pinned on the 3D parts. Buyers see confirmed ones only.
+  final List<ProductDefect> defects;
+
+  /// Published 3D parts (server-written). `main` mirrors [model3dUrl] for older readers.
+  final List<ScanPart> scanParts;
+  final ModelSource? modelSource;
+
   const ShopProduct({
     required this.id,
     required this.ownerId,
@@ -254,9 +269,16 @@ class ShopProduct {
     this.category = '',
     this.active = true,
     this.sortOrder = 0,
+    this.condition,
+    this.defects = const [],
+    this.scanParts = const [],
+    this.modelSource,
   });
 
-  bool get has3d => (model3dUrl ?? '').startsWith('https://');
+  bool get has3d => (model3dUrl ?? '').startsWith('https://') || scanParts.any((p) => p.hasMesh || p.hasSplat);
+
+  /// Defects a buyer may see.
+  List<ProductDefect> get publicDefects => [for (final d in defects) if (d.confirmed && d.photoUrl.startsWith('https://')) d];
 
   bool get soldOut => !inStock || (stock != null && stock! <= 0);
 
@@ -298,6 +320,10 @@ class ShopProduct {
       category: (d['category'] as String?) ?? '',
       active: d['active'] != false,
       sortOrder: (d['sortOrder'] as num?)?.toInt() ?? 0,
+      condition: ProductCondition.fromMap(d['condition']),
+      defects: [for (final x in (d['defects'] as List? ?? const [])) ?ProductDefect.fromMap(x)],
+      scanParts: [for (final x in (d['scanParts'] as List? ?? const [])) ?ScanPart.fromMap(x)],
+      modelSource: ModelSource.parse(d['modelSource']),
     );
   }
 }

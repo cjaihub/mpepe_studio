@@ -1319,15 +1319,25 @@ service cloud.firestore {
              (!('stock' in d) || d.stock == null || (d.stock is int && d.stock >= 0)) &&
              (!('imageUrls' in d) || (d.imageUrls is list && d.imageUrls.size() <= 12)) &&
              (!('model3dUrl' in d) || d.model3dUrl == null || (d.model3dUrl is string && d.model3dUrl.size() <= 2048)) &&
-             (!('variants' in d) || (d.variants is list && d.variants.size() <= 24));
+             (!('variants' in d) || (d.variants is list && d.variants.size() <= 24)) &&
+             (!('condition' in d) || d.condition == null || (d.condition is map &&
+               d.condition.grade in ['new', 'like_new', 'good', 'fair', 'for_parts'] &&
+               (!('notes' in d.condition) || (d.condition.notes is string && d.condition.notes.size() <= 1000)))) &&
+             (!('defects' in d) || (d.defects is list && d.defects.size() <= 30));
+    }
+    // Written only by the 3D service (live scan / 3D library), never by the seller app.
+    function serverProductKeys() {
+      return ['scanParts', 'modelSource', 'libraryAssetId'];
     }
 
     match /products/{productId} {
       allow read: if true;
-      allow create: if isSignedIn() && ownsData(request.resource.data) && validShopProduct(request.resource.data);
+      allow create: if isSignedIn() && ownsData(request.resource.data) && validShopProduct(request.resource.data) &&
+                       !request.resource.data.keys().hasAny(serverProductKeys());
       allow update: if (isSignedIn() && ownsData(resource.data) &&
                         request.resource.data.get('ownerId', '') == resource.data.get('ownerId', '') &&
-                        validShopProduct(request.resource.data)) || isAdmin();
+                        validShopProduct(request.resource.data) &&
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(serverProductKeys())) || isAdmin();
       allow delete: if (isSignedIn() && ownsData(resource.data)) || isAdmin();
     }
 
@@ -1341,7 +1351,9 @@ service cloud.firestore {
              (!('bio' in d) || (d.bio is string && d.bio.size() <= 600)) &&
              (!('categories' in d) || (d.categories is list && d.categories.size() <= 6)) &&
              (!('stage' in d) || d.stage is map) &&
-             (!('location' in d) || d.location == null || d.location is map);
+             (!('location' in d) || d.location == null || d.location is map) &&
+             (!('consents' in d) || (d.consents is map &&
+               d.consents.get('trainModels', false) is bool && d.consents.get('shareScans', false) is bool));
     }
     match /biz_shops/{shopId} {
       // The owner may read their own path even before the doc exists.
@@ -1696,6 +1708,8 @@ service cloud.firestore {
       allow read: if isSignedIn() && resource.data.seller_id == request.auth.uid;
       allow write: if false;
     }
+    // three_d_library/{assetId} (shared 3D library + vector embeddings) and
+    // three_d_scans/{scanId} are server-only: reached through callables, deny-all below.
     match /three_d_models/{productId} {
       allow read: if isSignedIn() && resource.data.seller_id == request.auth.uid;
       allow write: if false;
