@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart' show Offset;
 import 'package:path_provider/path_provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -16,6 +17,7 @@ import 'scan_coverage.dart';
 import 'scan_hints.dart';
 import 'scan_manifest.dart';
 import 'scan_motion.dart';
+import 'scan_subject.dart';
 
 enum ScanCameraStatus { starting, ready, noCamera, denied, failed }
 
@@ -122,6 +124,17 @@ class ScanCaptureController {
   final _candidates = <ScanFrameCandidate>[];
   final _recentSharpness = <double>[];
   final _clock = Stopwatch();
+  final _wall = Stopwatch()..start();
+
+  /// The item the on-device detector is following (also before filming starts).
+  final subject = ValueNotifier<SubjectBox?>(null);
+  final _tracker = SubjectTracker();
+  int _lastDetectMs = -1000;
+
+  // What happened to each camera frame while filming (printed when filming stops).
+  final _diag = <String, int>{};
+  int _encodeMsTotal = 0;
+  void _count(String k) => _diag[k] = (_diag[k] ?? 0) + 1;
 
   CameraController? _camera;
   CameraController? get camera => _camera;
@@ -167,6 +180,7 @@ class ScanCaptureController {
       } catch (_) {}
       _camera = c;
       _set(state.value.copyWith(camera: ScanCameraStatus.ready));
+      await _ensureStream();
     } on CameraException catch (e) {
       final denied = e.code.contains('Denied') || e.code.contains('denied') || e.code.contains('Restricted');
       _set(state.value.copyWith(
@@ -190,6 +204,21 @@ class ScanCaptureController {
     await c.dispose();
   }
 
+  /// Frames flow from the moment the camera opens, so the item is found and locked on
+  /// before the seller presses start.
+  Future<void> _ensureStream() async {
+    final c = _camera;
+    if (c == null || c.value.isStreamingImages || _disposed) return;
+    try {
+      await c.startImageStream(_onFrame);
+    } catch (e) {
+      debugPrint('scan stream: $e');
+    }
+  }
+
+  /// The seller tapped the preview at [point] (0–1, upright picture): follow that item.
+  bool pinSubjectAt(Offset point) => _tracker.pinAt(point);
+
   // ── Filming ───────────────────────────────────────────────────────
   Future<void> start() async {
     final c = _camera;
@@ -206,6 +235,8 @@ class ScanCaptureController {
       ..reset()
       ..start();
     _lastGyroUs = 0;
+    _diag.clear();
+    _encodeMsTotal = 0;
     _accelSub = accelerometerEventStream(samplingPeriod: SensorInterval.gameInterval)
         .listen((e) => _motion.onAccelerometer(e.x, e.y, e.z), onError: (_) {});
     _gyroSub = gyroscopeEventStream(samplingPeriod: SensorInterval.gameInterval).listen((e) {
@@ -222,7 +253,7 @@ class ScanCaptureController {
       clearHint: true,
       coverageRevision: state.value.coverageRevision + 1,
     ));
-    await c.startImageStream(_onFrame);
+    await _ensureStream();
   }
 
   void _tick() {
@@ -233,7 +264,17 @@ class ScanCaptureController {
   }
 
   void _onFrame(CameraImage image) {
-    if (!recording || _analyzing || image.planes.isEmpty) return;
+    if (image.planes.isEmpty || _disposed) return;
+    final now = _wall.elapsedMilliseconds;
+    if (now - _lastDetectMs >= 90) {
+      _lastDetectMs = now;
+      unawaited(_tracker.process(image, _sensorOrientation, now).then((s) {
+        if (!_disposed && (s != null || _tracker.subject == null)) subject.value = _tracker.subject;
+      }));
+    }
+    if (!recording) return;
+    _count('frames');
+    if (_analyzing) return _count('skipBusyAnalyze');
     _analyzing = true;
     try {
       _analyze(image);
@@ -272,18 +313,25 @@ class ScanCaptureController {
       sharpness: stats.sharpness,
       typicalSharpness: typical,
       coverage: coverage,
+      subject: _tracker.subject,
+      secondsSinceSubject: _tracker.secondsSinceSeen(_wall.elapsedMilliseconds),
     ));
     if (hint != state.value.hint) _set(state.value.copyWith(hint: hint, clearHint: hint == null));
 
     // Save this frame? Sharp enough, not too soon after the last one, room on disk and
     // a free encoder. A frame from an empty cell is always welcome even if a bit soft.
-    if (_candidates.length >= maxCandidates || !_encoder.hasRoom) return;
-    if (t - _lastSavedT < minGapS) return;
+    if (_candidates.length >= maxCandidates) return _count('skipFull');
+    if (t - _lastSavedT < minGapS) return _count('skipGap');
+    if (!_encoder.hasRoom) return _count('skipEncoderBusy');
     final band = ScanCoverage.band(mode, el);
     final bin = ScanCoverage.azimuthBin(az);
     final newCell = coverage.count(band, bin) == 0;
-    final sharpEnough = typical <= 0 || stats.sharpness >= typical * (newCell ? 0.5 : 0.85);
-    if (!sharpEnough || stats.exposure < 0.06) return;
+    // When few frames are getting through (dim light, slow phone), relax the bar.
+    final starving = t > 3 && _nextId / t < 3;
+    final bar = newCell ? 0.4 : (starving ? 0.6 : 0.8);
+    final sharpEnough = typical <= 0 || stats.sharpness >= typical * bar;
+    if (!sharpEnough) return _count('skipSoft');
+    if (stats.exposure < 0.04) return _count('skipDark');
 
     final folder = _folder;
     if (folder == null) return;
@@ -299,7 +347,10 @@ class ScanCaptureController {
       rotationDeg: Platform.isAndroid ? _sensorOrientation : 0,
       outPath: '${folder.path}/c_$id.jpg',
     );
+    final started = _wall.elapsedMilliseconds;
+    _count('encodeStarted');
     unawaited(_encoder.encode(req).then((out) {
+      _encodeMsTotal += _wall.elapsedMilliseconds - started;
       if (out == null || _disposed) return;
       _candidates.add(ScanFrameCandidate(
         id: id,
@@ -351,6 +402,9 @@ class ScanCaptureController {
     await _stopStreams();
     await _encoder.drain();
     final folder = _folder;
+    final enc = _diag['encodeStarted'] ?? 0;
+    debugPrint('scan capture: ${duration.toStringAsFixed(1)}s, saved ${_candidates.length}, '
+        'avg save ${enc == 0 ? 0 : _encodeMsTotal ~/ enc} ms, $_diag');
     if (folder == null || _candidates.isEmpty) return null;
 
     final chosen = selector.select(_candidates, mode);
@@ -390,14 +444,18 @@ class ScanCaptureController {
     _candidates.clear();
     coverage.clear();
     _set(state.value.copyWith(elapsedS: 0, savedFrames: 0, clearHint: true, coverageRevision: state.value.coverageRevision + 1));
+    await _ensureStream();
   }
+
 
   Future<void> dispose() async {
     _disposed = true;
     if (recording) await _stopStreams();
     await closeCamera();
+    await _tracker.close();
     await _clearFolder();
     state.dispose();
+    subject.dispose();
   }
 
   // ── Helpers ───────────────────────────────────────────────────────
