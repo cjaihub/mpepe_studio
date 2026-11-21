@@ -50,6 +50,7 @@ class _LiveScanScreenState extends ConsumerState<LiveScanScreen> with WidgetsBin
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _kind = widget.initialPart ?? ScanPartKind.exterior;
     ref.read(scanUploadQueueProvider).resume();
   }
 
@@ -193,7 +194,7 @@ class _LiveScanScreenState extends ConsumerState<LiveScanScreen> with WidgetsBin
   Widget _body() => switch (_step) {
         _Step.pick => ScanPartPicker(
             productName: widget.product.name,
-            initial: widget.initialPart ?? _kind,
+            initial: _kind,
             onNext: _onPicked,
           ),
         _Step.library => _match == null ? _waiting('Checking the Oneova 3D library…') : _libraryOffer(_match!),
