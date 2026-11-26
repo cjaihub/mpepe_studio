@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../../backend/pay/oneova_pay_service.dart' show currencyExponent;
+import 'scan_models.dart';
 
 /// Oneova 3D Shops data model.
 ///
@@ -154,9 +155,13 @@ class Shop3D {
     this.reviewCount = 0,
     this.stageTexture,
     this.verifiedLevel = 1,
+    this.consents = const ShopConsents(),
   });
 
   final StoreSettings settings;
+
+  /// The seller's sharing choices (train models, share scans of new items). Off unless set.
+  final ShopConsents consents;
   final int reviewCount;
 
   /// Business verification level, mirrored by the identity service (server-only).
@@ -195,6 +200,7 @@ class Shop3D {
       settings: StoreSettings.parse(d),
       reviewCount: (d['reviewCount'] as num?)?.toInt() ?? 0,
       verifiedLevel: (d['verifiedLevel'] as num?)?.toInt() ?? 1,
+      consents: ShopConsents.fromMap(d['consents']),
       stageTexture: d['stageTexture'] is Map && (d['stageTexture']['productId'] ?? '') != ''
           ? (productId: '${d['stageTexture']['productId']}', texture: ProductTexture.fromMap(d['stageTexture'] as Map))
           : null,
@@ -324,6 +330,16 @@ class ShopProduct {
   /// Default material textures shown on the 3D model.
   final List<ProductTexture> textures;
 
+  /// Optional for every product (new goods may leave it unset).
+  final ProductCondition? condition;
+
+  /// Defects and details pinned on the 3D parts. Buyers see confirmed ones only.
+  final List<ProductDefect> defects;
+
+  /// Published 3D parts (server-written). `main` mirrors [model3dUrl] for older readers.
+  final List<ScanPart> scanParts;
+  final ModelSource? modelSource;
+
   const ShopProduct({
     required this.id,
     required this.ownerId,
@@ -349,9 +365,16 @@ class ShopProduct {
     this.rating,
     this.reviewCount = 0,
     this.textures = const [],
+    this.condition,
+    this.defects = const [],
+    this.scanParts = const [],
+    this.modelSource,
   });
 
-  bool get has3d => (model3dUrl ?? '').startsWith('https://');
+  bool get has3d => (model3dUrl ?? '').startsWith('https://') || scanParts.any((p) => p.hasMesh || p.hasSplat);
+
+  /// Defects a buyer may see.
+  List<ProductDefect> get publicDefects => [for (final d in defects) if (d.confirmed && d.photoUrl.startsWith('https://')) d];
 
   /// The file to show: the sharper one on tablets when the product has it.
   String? viewUrl({required bool large}) =>
@@ -410,6 +433,10 @@ class ShopProduct {
         for (final t in (d['textures'] as List? ?? const []))
           if (t is Map && (t['url'] ?? '').toString().startsWith('https://')) ProductTexture.fromMap(t),
       ],
+      condition: ProductCondition.fromMap(d['condition']),
+      defects: [for (final x in (d['defects'] as List? ?? const [])) ?ProductDefect.fromMap(x)],
+      scanParts: [for (final x in (d['scanParts'] as List? ?? const [])) ?ScanPart.fromMap(x)],
+      modelSource: ModelSource.parse(d['modelSource']),
     );
   }
 }

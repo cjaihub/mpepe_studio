@@ -130,3 +130,11 @@ Page by page: Photos → Details → Price → 3D model → Review. `AgentActivi
 - Product questions (`shopChatSend`, `biz_shops/{shopId}/chats/{buyerId}`): Ova answers from the catalog; the seller reads every chat (`showSellerChatsSheet`), can take over, and answers privately or on air (`spotlight`, shown to everyone for 20 s). Voice: mic input and read-aloud are opt-in.
 - `showShopMapSheet` (`widgets/shop_map_card.dart`): straight-line distance, tilted map facing the shop, "Take me there" follows the buyer live; turn-by-turn opens Maps.
 - Not built: several 3D models on screen at once (one live 3D view at a time keeps phones smooth), a continuous voice call with Ova, in-app route lines along roads.
+
+## Live scan, condition and 3D library (2026-11-26)
+
+Sellers can film the real item (`/shops/product/scan`, "Scan in 3D" in the product editor), mark its condition and defects, and buyers switch between scanned parts, the photo-real Inspect view and pinned marks. Scans of new items can be shared through the 3D library. The self-hosted 3D service (`packages/three_d_service`) and GPU model server (`packages/three_d_model_server`) do the work behind the `model3d`, `productAi` and `library3d` callables.
+
+- Contract: [`live-scan/contract.md`](live-scan/contract.md)
+- How it fits with the model library above (which path wins where both do the same thing): [`live-scan/merge-notes.md`](live-scan/merge-notes.md)
+- Service design: [`ai-3d/architecture.md`](ai-3d/architecture.md)

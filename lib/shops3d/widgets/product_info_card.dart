@@ -114,6 +114,15 @@ class ProductInfoCard extends ConsumerWidget {
               // Today's rate into the buyer's own currency (checkout stays in the seller's).
               if (approxLocal(price, p.currency, ref.watch(fxRatesProvider).value ?? FxRates.empty) case final local?)
                 Text(local, style: AppTypography.caption(style.fgMuted)),
+              if (p.condition?.isUsed == true)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(AppRadius.full),
+                    border: Border.all(color: style.hairline),
+                  ),
+                  child: Text('Used · ${p.condition!.grade.label}', style: AppTypography.caption(style.fgSecondary)),
+                ),
             ],
           ),
           const SizedBox(height: 4),

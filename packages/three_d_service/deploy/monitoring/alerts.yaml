@@ -1,0 +1,96 @@
+# Cloud Monitoring alert policies (PromQL). Apply each with:
+#   gcloud alpha monitoring policies create --policy-from-file=<(yq '.policies[i]' alerts.yaml)
+# Notification channels: on-call (PagerDuty/SMS) for P1, email/Slack for P2.
+policies:
+  - displayName: "[P1] 3D job success rate < 85% (30m)"
+    severity: CRITICAL
+    combiner: OR
+    conditions:
+      - displayName: success rate
+        conditionPrometheusQueryLanguage:
+          query: >
+            sum(rate(ova3d_jobs_total{status="succeeded"}[30m]))
+            / sum(rate(ova3d_jobs_total{status=~"succeeded|failed"}[30m])) < 0.85
+          duration: 600s
+    documentation: {content: "Runbook: docs/3d-intelligence/operations.md#job-failures", mimeType: text/markdown}
+
+  - displayName: "[P1] Heavy queue backlog > 500 for 15m"
+    severity: CRITICAL
+    combiner: OR
+    conditions:
+      - displayName: backlog
+        conditionThreshold:
+          filter: >
+            metric.type="pubsub.googleapis.com/subscription/num_undelivered_messages"
+            resource.type="pubsub_subscription" resource.label.subscription_id=starts_with("sub-ova3d-heavy-")
+          comparison: COMPARISON_GT
+          thresholdValue: 500
+          duration: 900s
+          aggregations: [{alignmentPeriod: 60s, perSeriesAligner: ALIGN_MEAN}]
+    documentation: {content: "Runbook: docs/3d-intelligence/operations.md#queue-backlog", mimeType: text/markdown}
+
+  - displayName: "[P1] Dead-lettered 3D tasks"
+    severity: CRITICAL
+    combiner: OR
+    conditions:
+      - displayName: dead letters
+        conditionThreshold:
+          filter: >
+            metric.type="pubsub.googleapis.com/subscription/dead_letter_message_count"
+            resource.type="pubsub_subscription" resource.label.subscription_id=starts_with("sub-ova3d-")
+          comparison: COMPARISON_GT
+          thresholdValue: 0
+          duration: 300s
+          aggregations: [{alignmentPeriod: 60s, perSeriesAligner: ALIGN_MAX}]
+
+  - displayName: "[P2] AI spend above 80% of daily budget"
+    severity: WARNING
+    combiner: OR
+    conditions:
+      - displayName: spend
+        conditionPrometheusQueryLanguage:
+          query: sum(increase(ova3d_provider_cost_usd_total[24h])) > 40  # 80% of three_d_daily_budget_usd (50)
+          duration: 300s
+
+  - displayName: "[P2] Provider error rate > 20% (10m)"
+    severity: WARNING
+    combiner: OR
+    conditions:
+      - displayName: provider errors
+        conditionPrometheusQueryLanguage:
+          query: >
+            sum by (provider) (rate(ova3d_provider_calls_total{outcome="error"}[10m]))
+            / sum by (provider) (rate(ova3d_provider_calls_total[10m])) > 0.2
+          duration: 600s
+
+  - displayName: "[P2] API p95 latency > 1s"
+    severity: WARNING
+    combiner: OR
+    conditions:
+      - displayName: latency
+        conditionPrometheusQueryLanguage:
+          query: histogram_quantile(0.95, sum by (le) (rate(ova3d_http_request_seconds_bucket[5m]))) > 1
+          duration: 600s
+
+  - displayName: "[P2] Median model quality score < 0.7 (24h)"
+    severity: WARNING
+    combiner: OR
+    conditions:
+      - displayName: quality
+        conditionPrometheusQueryLanguage:
+          query: histogram_quantile(0.5, sum by (le) (rate(ova3d_quality_score_bucket[24h]))) < 0.7
+          duration: 3600s
+
+  - displayName: "[P3] GPU duty cycle > 85% (scale up endpoint)"
+    severity: WARNING
+    combiner: OR
+    conditions:
+      - displayName: gpu
+        conditionThreshold:
+          filter: >
+            metric.type="aiplatform.googleapis.com/prediction/online/accelerator/duty_cycle"
+            resource.type="aiplatform.googleapis.com/Endpoint"
+          comparison: COMPARISON_GT
+          thresholdValue: 0.85
+          duration: 1800s
+          aggregations: [{alignmentPeriod: 300s, perSeriesAligner: ALIGN_MEAN}]

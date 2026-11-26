@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -8,10 +9,15 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../shared/theme/app_theme.dart';
+import '../condition/condition_card.dart';
+import '../condition/condition_draft.dart';
+import '../condition/condition_repository.dart';
 import '../data/currencies.dart';
 import '../data/model3d_repository.dart' show PublishedModel;
 import '../data/shop3d_repository.dart';
+import '../library/library_repository.dart';
 import '../models/shop_models.dart';
+import '../scan/scan_entry.dart';
 import '../widgets/customization_editor.dart';
 import '../widgets/product_3d_viewer.dart';
 import '../widgets/texture_picker.dart';
@@ -56,6 +62,13 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
   List<String> _materials = [];
   double? _uploadProgress;
   String? _uploadLabel;
+  String? _modelIos;
+  ConditionDraft _condition = const ConditionDraft();
+
+  /// The model the server last had: a live scan or 3D library model can land
+  /// while the editor is open, and saving must not put the old one back.
+  String? _serverModel;
+  StreamSubscription<ShopProduct?>? _serverSub;
 
   Shop3DRepository get _repo => ref.read(shop3dRepositoryProvider);
 
@@ -94,11 +107,15 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         _active = p.active;
         _images = p.gallery;
         _model = p.model3dUrl;
+        _serverModel = p.model3dUrl;
+        _modelIos = p.model3dIosUrl;
+        _condition = ConditionDraft.fromProduct(p.condition, p.defects);
         _variants = [...p.variants];
         _custom = [...p.customization];
         _textures = [...p.textures];
         _loaded = true;
       });
+      _serverSub = _repo.watchProduct(_id).listen(_onServerProduct, onError: (_) {});
     } catch (_) {
       if (mounted) {
         _toast("Couldn't load this product.");
@@ -107,10 +124,28 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
     }
   }
 
+  /// Adopts a model the server put on the product (scan finished, library
+  /// model used) unless the seller already changed the model in this editor.
+  void _onServerProduct(ShopProduct? p) {
+    if (!mounted || p == null || p.model3dUrl == _serverModel) return;
+    final untouched = _model == _serverModel;
+    _serverModel = p.model3dUrl;
+    if (!untouched) return;
+    setState(() {
+      _model = p.model3dUrl;
+      _modelIos = p.model3dIosUrl;
+      _modelHd = p.model3dHdUrl;
+      _modelAr = p.model3dArUrl;
+      _modelAnimations = p.modelAnimations;
+      _modelVariants = [];
+    });
+  }
+
   static String _num(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString();
 
   @override
   void dispose() {
+    _serverSub?.cancel();
     for (final c in [_name, _desc, _price, _compare, _stock, _category]) {
       c.dispose();
     }
@@ -154,6 +189,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
     if (published == null || !mounted) return;
     setState(() {
       _model = published.url;
+      _modelIos = null;
       _modelHd = published.hdUrl;
       _modelAr = published.arUrl;
       _modelAnimations = published.animations;
@@ -209,6 +245,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         active: _active,
         sortOrder: _isNew ? DateTime.now().millisecondsSinceEpoch ~/ 1000 : null,
       );
+      await ref.read(conditionRepositoryProvider).save(_id, _condition);
       if (!mounted) return;
       _toast(_isNew ? 'Product added' : 'Product updated');
       context.pop();
@@ -286,8 +323,22 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
                 children: [
                   if (_uploading) _progress(),
                   _section('Photos', 'The first photo is the cover and the 3D poster.', _photos()),
-                  _section('3D model', 'Buyers rotate, zoom and place it in their room. Build one from photos or upload a file in your private library.', _modelBlock()),
+                  _section('3D model', 'Buyers rotate, zoom and place it in their room. Film the real item, build one from photos, or upload a file in your private library.', _modelBlock()),
                   _section('Details', null, _details()),
+                  _section(
+                    'Condition',
+                    'Optional — skip it for new items. Buyers see the grade and every mark you confirm.',
+                    ConditionCard(
+                      productId: _id,
+                      saved: !_isNew,
+                      photoUrls: _images,
+                      draft: _condition,
+                      onChanged: (d) => setState(() => _condition = d),
+                      repo: ref.read(conditionRepositoryProvider),
+                      glbUrl: _model,
+                      iosUrl: _model == null ? null : _modelIos,
+                    ),
+                  ),
                   _section('Price & stock', 'Buyers pay the price shown here; Oneova checks it again at checkout.', _pricing()),
                   _section('Options', 'Colours or sizes. Each can have its own stock and 3D look.', _options()),
                   if (_model != null)
@@ -486,9 +537,42 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
     );
   }
 
+  /// Live 3D scan (film the real item; the guide shows each angle). Needs a saved product.
+  Widget _scanButton() => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: ScanIn3DButton(
+          product: ShopProduct(
+            id: _id,
+            ownerId: _repo.uid ?? '',
+            name: _name.text,
+            category: _category.text,
+            imageUrl: _images.isEmpty ? '' : _images.first,
+            imageUrls: _images,
+            model3dUrl: _model,
+          ),
+          onResult: _onScanResult,
+        ),
+      );
+
+  /// The seller chose a ready-made model from the 3D library instead of filming.
+  Future<void> _onScanResult(LiveScanResult r) async {
+    if (r is! LiveScanUseLibrary) return;
+    try {
+      await ref.read(libraryRepositoryProvider).use(_id, r.match.assetId);
+      if (mounted) _toast('Model added from the 3D library');
+    } catch (_) {
+      if (mounted) _toast("Couldn't use that model. Try again or film your own.");
+    }
+  }
+
   Widget _modelBlock() {
     if (_model == null) {
-      return OutlinedButton.icon(
+      return Column(children: [_addModelButton(), if (!_isNew) _scanButton()]);
+    }
+    return _modelPreview();
+  }
+
+  Widget _addModelButton() => OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.brandBlue,
           side: BorderSide(color: context.border),
@@ -499,9 +583,10 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
         icon: const Icon(Icons.view_in_ar_rounded, size: 18),
         label: const Text('Add a 3D model'),
       );
-    }
+
+  Widget _modelPreview() {
     final style = StageStyle.of(context, const StageConfig());
-    final preview = ShopProduct(id: _id, ownerId: _repo.uid ?? '', name: _name.text, imageUrl: _images.isEmpty ? '' : _images.first, model3dUrl: _model, model3dHdUrl: _modelHd);
+    final preview = ShopProduct(id: _id, ownerId: _repo.uid ?? '', name: _name.text, imageUrl: _images.isEmpty ? '' : _images.first, model3dUrl: _model, model3dIosUrl: _modelIos, model3dHdUrl: _modelHd);
     return Column(
       children: [
         ClipRRect(
@@ -541,6 +626,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
             TextButton(
               onPressed: () => setState(() {
                 _model = null;
+                _modelIos = null;
                 _modelHd = null;
                 _modelAr = null;
                 _modelAnimations = [];
@@ -550,6 +636,7 @@ class _ProductEditorScreenState extends ConsumerState<ProductEditorScreen> {
             ),
           ],
         ),
+        if (!_isNew) _scanButton(),
       ],
     );
   }

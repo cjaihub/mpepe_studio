@@ -13,7 +13,10 @@ import '../../backend/pay/oneova_pay_service.dart';
 import '../../shared/location/geo_services.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../social_hub/biz_commerce/checkout_screen.dart' show formatMoney;
+import '../condition/condition_repository.dart';
+import '../condition/shop_consents_card.dart';
 import '../data/shop3d_repository.dart';
+import '../models/scan_models.dart';
 import '../models/shop_models.dart';
 import '../widgets/shop_stage_view.dart';
 
@@ -22,7 +25,7 @@ const _suggestedCategories = [
 ];
 
 /// `/shops/setup` — guided setup for a seller's 3D shop:
-/// 1 Identity · 2 Stage · 3 Products · 4 Preview & open.
+/// 1 Identity · 2 Stage · 3 Products · 4 Sharing choices · 5 Preview & open.
 /// Each step saves as you continue, so a seller can leave and come back.
 class ShopSetupWizardScreen extends ConsumerStatefulWidget {
   const ShopSetupWizardScreen({super.key});
@@ -39,7 +42,9 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
     ref.read(oneovaPayServiceProvider).options().ignore();
   }
 
-  static const _steps = ['Identity', 'Stage', 'Products', 'Open'];
+  static const _steps = ['Identity', 'Stage', 'Products', 'Sharing', 'Open'];
+  static const _sharingStep = 3;
+  static const _openStepIndex = 4;
 
   final _name = TextEditingController();
   final _tagline = TextEditingController();
@@ -57,6 +62,7 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
   String? _pickupLabel;
   String? _featured;
   ShopStatus _status = ShopStatus.draft;
+  ShopConsents _consents = const ShopConsents();
 
   PayoutStatus? _payouts;
 
@@ -86,6 +92,7 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
     _pickupLabel = s.hasPickup ? 'Pickup location saved' : null;
     _featured = s.featuredProductId;
     _status = s.status;
+    _consents = s.consents;
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
@@ -124,7 +131,7 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
     if (!await _persist()) return;
     if (_step < _steps.length - 1) {
       setState(() => _step++);
-      if (_step == 3) _checkPayouts();
+      if (_step == _openStepIndex) _checkPayouts();
     }
   }
 
@@ -261,11 +268,12 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
               0 => _identity(),
               1 => _stageStep(catalog.value ?? const []),
               2 => _productsStep(catalog),
+              _sharingStep => _sharingChoices(),
               _ => _openStep(catalog.value ?? const []),
             },
           ),
         ),
-        bottomNavigationBar: _step == 3
+        bottomNavigationBar: _step == _openStepIndex
             ? null
             : SafeArea(
                 child: Padding(
@@ -712,7 +720,36 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
     );
   }
 
-  // ── Step 4: preview & open ─────────────────────────────────────────────
+  // ── Step 4: sharing choices ────────────────────────────────────────────
+
+  /// Each switch saves on its own (the shop doc exists by this step), so a seller who comes
+  /// back later only has to flip it.
+  Future<void> _setConsents(ShopConsents next) async {
+    final before = _consents;
+    setState(() => _consents = next);
+    try {
+      await ref.read(conditionRepositoryProvider).saveConsents(next);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _consents = before);
+      _toast("Couldn't save that choice. Check your connection.");
+    }
+  }
+
+  Widget _sharingChoices() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        _card(
+          'Two choices, both optional',
+          'Nothing is shared unless you turn it on.',
+          ShopConsentsCard(value: _consents, onChanged: _setConsents, enabled: !_busy),
+        ),
+      ],
+    );
+  }
+
+  // ── Step 5: preview & open ─────────────────────────────────────────────
 
   Widget _openStep(List<ShopProduct> catalog) {
     final sellable = catalog.where((p) => p.sellable).length;
@@ -844,6 +881,14 @@ class _ShopSetupWizardScreenState extends ConsumerState<ShopSetupWizardScreen> {
             style: AppTypography.caption(context.textSecondary),
           ),
         ],
+        const SizedBox(height: 8),
+        Center(
+          child: TextButton.icon(
+            onPressed: () => setState(() => _step = _sharingStep),
+            icon: Icon(Icons.tune_rounded, size: 16, color: context.textSecondary),
+            label: Text('Sharing choices', style: AppTypography.small(context.textSecondary)),
+          ),
+        ),
       ],
     );
   }

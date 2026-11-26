@@ -47,6 +47,7 @@ import '../shops3d/screens/shop_setup_wizard_screen.dart';
 import '../shops3d/screens/shop_store_screen.dart';
 import '../shops3d/screens/shops_feed_screen.dart';
 import '../shops3d/widgets/customization_picker.dart' show decodeCustomization;
+import '../shops3d/scan/scan_routes.dart';
 import '../social_hub/profile/public_profile_screen.dart';
 import 'dart:io' show Platform;
 
@@ -507,6 +508,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/shops/product/new', redirect: _requireAuth, builder: (context, state) => const ProductCreatorScreen()),
       GoRoute(path: '/shops/models', redirect: _requireAuth, pageBuilder: (context, state) => MaterialPage<PublishedModel>(key: state.pageKey, child: ModelLibraryScreen(pickForProductId: state.uri.queryParameters['pick']))),
       GoRoute(path: '/shops/product/edit', redirect: _requireAuth, builder: (context, state) => ProductEditorScreen(productId: state.uri.queryParameters['id'])),
+      // Live 3D scan: film the real item (lib/shops3d/scan).
+      liveScanRoute(redirect: _requireAuth),
       GoRoute(path: '/shops/p/:productId', redirect: _requireAuth, builder: (context, state) => ShopProductScreen(productId: state.pathParameters['productId']!, variantId: state.uri.queryParameters['variant'], shareCode: state.uri.queryParameters['ref'])),
       GoRoute(path: '/shops/:id', redirect: _requireAuth, builder: (context, state) => ShopStoreScreen(shopId: state.pathParameters['id']!)),
       GoRoute(path: '/shops/:id/stage', redirect: _requireAuth, builder: (context, state) {

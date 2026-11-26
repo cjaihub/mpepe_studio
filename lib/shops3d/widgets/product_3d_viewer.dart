@@ -8,7 +8,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart' show WebViewController;
 
 import '../../shared/theme/app_theme.dart';
+import '../models/scan_models.dart';
 import '../models/shop_models.dart';
+import '../viewer/viewer_logic.dart';
 import 'stage_style.dart';
 
 /// Where the camera looks from. A presenter's pose is sent to every viewer of
@@ -77,6 +79,10 @@ class Product3DController {
 ///   opens the full product screen for that.
 /// * [live] — when false only the poster image is drawn, so a feed keeps a
 ///   single web view alive (the visible page) on slower phones.
+/// * [part] — which scanned part to show (defaults to the first part with a
+///   mesh, i.e. `model3dUrl` on most listings). The `main` part keeps the
+///   sharper tablet file and the AR file; other parts use their own files.
+/// * [pins] — numbered defect hotspots; [onPin] fires when one is tapped.
 /// * Falls back to the product photos when there is no model or it fails.
 class Product3DViewer extends StatefulWidget {
   const Product3DViewer({
@@ -95,7 +101,20 @@ class Product3DViewer extends StatefulWidget {
     this.followPose,
     this.animation,
     this.spin,
+    this.part,
+    this.pins = const [],
+    this.onPin,
+    this.onWebViewCreated,
+    this.onLoaded,
+    this.onFailed,
   });
+
+  final ScanPart? part;
+  final List<DefectPin> pins;
+  final ValueChanged<String>? onPin;
+  final ValueChanged<WebViewController>? onWebViewCreated;
+  final VoidCallback? onLoaded;
+  final VoidCallback? onFailed;
 
   /// Turntable on / off, changeable while the model is shown (null = leave
   /// it as [autoRotate] set it).
@@ -165,6 +184,13 @@ class _Product3DViewerState extends State<Product3DViewer> {
 
   bool get _supported => !kIsWeb && (defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS);
 
+  static ScanPart? _partOf(Product3DViewer w) => w.part ?? feedPart(w.product);
+
+  /// The product's own model (`model3dUrl` and its HD / AR / iOS files), as
+  /// opposed to another scanned part with its own files.
+  static bool _isProductModel(Product3DViewer w, ScanPart? part) =>
+      part != null && part.id == ScanPart.mainId && part.glbUrl == w.product.model3dUrl;
+
   @override
   void didUpdateWidget(Product3DViewer old) {
     super.didUpdateWidget(old);
@@ -172,7 +198,7 @@ class _Product3DViewerState extends State<Product3DViewer> {
     if (widget.followPose != null && widget.followPose!.key != old.followPose?.key) _applyPose(widget.followPose!);
     if (widget.animation != old.animation) _applyAnimation(widget.animation);
     if (widget.spin != null && widget.spin != old.spin) _applySpin(widget.spin!);
-    if (old.product.model3dUrl != widget.product.model3dUrl) {
+    if (old.product.model3dUrl != widget.product.model3dUrl || _partOf(old)?.glbUrl != _partOf(widget)?.glbUrl) {
       _state = _Load.loading;
       _progress = 0;
       _web = null;
@@ -184,7 +210,9 @@ class _Product3DViewerState extends State<Product3DViewer> {
     }
   }
 
-  List<ProductTexture> _texturesOf(Product3DViewer w) => w.textures ?? w.product.textures;
+  /// Textures belong to the product's own model, not to other scanned parts.
+  List<ProductTexture> _texturesOf(Product3DViewer w) =>
+      _isProductModel(w, _partOf(w)) ? (w.textures ?? w.product.textures) : const [];
 
   String _texKey(Product3DViewer w) => _texturesOf(w).map((t) => '${t.material}|${t.texture.url}|${t.texture.scale}').join(',');
 
@@ -246,11 +274,16 @@ class _Product3DViewerState extends State<Product3DViewer> {
           widget.onVariantsFound?.call(found);
           final mats = (m['materials'] as List?)?.whereType<String>().where((n) => n.isNotEmpty).toSet().toList() ?? const <String>[];
           widget.onMaterialsFound?.call(mats);
+          widget.onLoaded?.call();
+        case 'pin':
+          final id = m['id'];
+          if (id is String) widget.onPin?.call(id);
         case 'cam':
           final pose = CameraPose.parse(m);
           if (pose != null) widget.onUserCamera?.call(pose);
         case 'error':
           setState(() => _state = _Load.failed);
+          widget.onFailed?.call();
       }
     } catch (_) {/* ignore malformed bridge messages */}
   }
@@ -273,14 +306,35 @@ class _Product3DViewerState extends State<Product3DViewer> {
     var o = mv.getCameraOrbit();
     post({t:'cam', th:o.theta, ph:o.phi, r:o.radius, fov:mv.getFieldOfView()});
   });
+  document.querySelectorAll('.ov-pin').forEach(function(b){
+    b.addEventListener('click', function(e){ e.stopPropagation(); post({t:'pin', id: b.dataset.id}); });
+  });
 })();
+''';
+
+  static String _hex(Color c) {
+    String h(double v) => (v * 255).round().clamp(0, 255).toRadixString(16).padLeft(2, '0');
+    return '#${h(c.r)}${h(c.g)}${h(c.b)}';
+  }
+
+  /// Numbered pins: brand pink dot with a white ring; dims when the spot faces away.
+  static final _pinCss = '''
+.ov-pin{width:24px;height:24px;border-radius:12px;border:2px solid ${_hex(AppColors.lightBackground)};
+background:${_hex(AppColors.brandPink)};color:${_hex(AppColors.lightBackground)};font:800 11px/20px -apple-system,Roboto,sans-serif;
+padding:0;box-shadow:0 1px 6px rgba(0,0,0,.35);transition:opacity .2s,transform .2s;transform:translateY(-2px)}
+.ov-pin[data-visible]{opacity:1}.ov-pin:not([data-visible]){opacity:.25}
+.ov-pin.on{transform:scale(1.25);background:${_hex(AppColors.brandBlue)}}
 ''';
 
   @override
   Widget build(BuildContext context) {
     final p = widget.product;
-    final poster = p.gallery.isEmpty ? null : p.gallery.first;
-    final use3d = p.has3d && _supported && widget.live && _state != _Load.failed;
+    final part = _partOf(widget);
+    final own = _isProductModel(widget, part);
+    final poster = (part?.posterUrl ?? '').startsWith('https://')
+        ? part!.posterUrl
+        : (p.gallery.isEmpty ? null : p.gallery.first);
+    final use3d = part != null && part.hasMesh && _supported && widget.live && _state != _Load.failed;
 
     if (!use3d) {
       return _Fallback(
@@ -291,20 +345,23 @@ class _Product3DViewerState extends State<Product3DViewer> {
       );
     }
 
-    // Tablets get the sharper file; phones the light one.
-    final src = p.viewUrl(large: MediaQuery.sizeOf(context).shortestSide >= 600)!;
+    // Tablets get the sharper file; phones the light one. Other scanned parts
+    // (inside, close-ups) have one file each.
+    final src = own ? p.viewUrl(large: MediaQuery.sizeOf(context).shortestSide >= 600)! : part.glbUrl!;
+    final iosSrc = own ? p.model3dIosUrl : ((part.usdzUrl ?? '').startsWith('https://') ? part.usdzUrl : null);
     // Optimized models carry their own AR file (the system viewer can't read
     // the compressed one), opened from the room button below.
-    final arFile = defaultTargetPlatform == TargetPlatform.android && (p.model3dArUrl ?? '').startsWith('https://') ? p.model3dArUrl : null;
+    final arFile = own && defaultTargetPlatform == TargetPlatform.android && (p.model3dArUrl ?? '').startsWith('https://') ? p.model3dArUrl : null;
+    final hasHd = own && p.model3dHdUrl != null;
 
     return Stack(
       fit: StackFit.expand,
       children: [
         ModelViewer(
-          key: ValueKey('mv_${p.id}_${src}_${widget.interactive}'),
+          key: ValueKey('mv_${p.id}_${part.id}_${src}_${widget.interactive}_${widget.pins.length}'),
           id: 'mv',
           src: src,
-          iosSrc: p.model3dIosUrl,
+          iosSrc: iosSrc,
           poster: poster,
           alt: p.name,
           backgroundColor: Colors.transparent,
@@ -318,17 +375,22 @@ class _Product3DViewerState extends State<Product3DViewer> {
           autoRotateDelay: widget.interactive ? 3000 : 0,
           rotationPerSecond: widget.interactive ? '18deg' : '24deg',
           interactionPrompt: widget.interactive ? InteractionPrompt.auto : InteractionPrompt.none,
-          ar: widget.interactive && arFile == null && (p.model3dHdUrl == null || p.model3dIosUrl != null),
+          ar: widget.interactive && arFile == null && (!hasHd || iosSrc != null),
           arModes: const ['scene-viewer', 'webxr', 'quick-look'],
           shadowIntensity: 1,
           shadowSoftness: 0.9,
           exposure: widget.style.dark ? 1.05 : 0.95,
           variantName: widget.variant?.modelVariant,
+          innerModelViewerHtml: widget.pins.isEmpty ? null : hotspotsHtml(widget.pins),
+          relatedCss: widget.pins.isEmpty ? null : _pinCss,
           relatedJs: _bridgeJs,
           javascriptChannels: {
             JavascriptChannel('Shop3D', onMessageReceived: (msg) => _onMessage(msg.message)),
           },
-          onWebViewCreated: (c) => _web = c,
+          onWebViewCreated: (c) {
+            _web = c;
+            widget.onWebViewCreated?.call(c);
+          },
         ),
         if (widget.interactive && arFile != null && _state == _Load.ready)
           Positioned(

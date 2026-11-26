@@ -47,11 +47,13 @@ Date: 2026-11-26. Merge branch: `claude/merge-3d-main-44f22c`.
 | `lib/shops3d/widgets/product_3d_viewer.dart` | Main's viewer + part/pin hooks (see table above). |
 | `lib/shops3d/screens/shop_product_screen.dart` | Main's screen; the 3D view becomes `ProductPartsViewer` and the Condition card is shown above the info card. |
 | `lib/shops3d/widgets/product_info_card.dart` | Main's card + "Used · grade" pill. |
-| `lib/shops3d/screens/product_editor_screen.dart` | Main's editor + "Scan in 3D" button in the 3D model block (saved products only) + Condition section; condition saved after the product. No `AiModelPanel`. |
+| `lib/shops3d/screens/product_editor_screen.dart` | Main's editor + "Scan in 3D" button in the 3D model block (saved products only) + Condition section; condition saved after the product. No `AiModelPanel`. The editor now follows the product live: a scan or library model that lands while it is open is adopted (unless the seller already changed the model there), so saving never puts the old model back. Choosing "Use this model" from the 3D library runs `library3d.use`. |
 | `lib/shops3d/screens/shop_setup_wizard_screen.dart` | Main's wizard + a "Sharing" step before "Open". |
-| `lib/shops3d/data/model3d_repository.dart`, `shop3d_repository.dart`, `screens/shop_store_screen.dart`, `screens/shops_feed_screen.dart`, `widgets/shop_stage_view.dart`, `widgets/stage_style.dart` | **Main's file** — the live-scan work did not change them; the 3D branch only had the older copy. |
+| `lib/shops3d/data/model3d_repository.dart` | Main's file unchanged; the 3D branch's service repository moved to `three_d_service_repository.dart` (see above). `lib/shops3d/widgets/ai_model_panel.dart` and `screens/model_studio_screen.dart` dropped. |
+| `lib/shops3d/data/shop3d_repository.dart`, `screens/shop_store_screen.dart`, `screens/shops_feed_screen.dart`, `widgets/shop_stage_view.dart`, `widgets/stage_style.dart` | **Main's file** — the live-scan work did not change them; the 3D branch only had the older copy. |
 | `docs/shops3d/README.md` | Main's README + a short "Live scan" section pointing at `live-scan/contract.md` and this file. |
-| `android/app/src/main/AndroidManifest.xml` | Auto-merged; checked by hand. |
+| `android/app/src/main/AndroidManifest.xml` | Main already had the 3D branch's two lines (Scene Viewer / ARCore package queries); no change. |
+| `lib/shops3d/scan/scan_entry.dart` | The scan screen's library lookup now asks the 3D library by default (on the 3D branch it was a stub that never matched). |
 | `packages/three_d_service`, `packages/three_d_model_server`, `infra/three_d.tf`, `functions/src/shops3d/**`, `lib/shops3d/{scan,condition,viewer,library}/**`, `lib/shops3d/models/{scan,model3d}_models.dart`, tests | New files, taken as they are (only import fixes for the renamed repository). |
 
 ## Known gaps (not fixed in this merge)

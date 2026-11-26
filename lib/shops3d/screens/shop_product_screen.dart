@@ -9,15 +9,19 @@ import '../../shared/theme/app_theme.dart';
 import '../data/share_ref.dart';
 import '../data/shop3d_repository.dart';
 import '../models/shop_models.dart';
+import '../viewer/condition_card.dart';
+import '../viewer/product_parts_viewer.dart';
+import '../viewer/viewer_logic.dart';
 import '../widgets/customization_picker.dart';
-import '../widgets/product_3d_viewer.dart';
 import '../widgets/product_info_card.dart';
 import '../widgets/reviews.dart';
 import '../widgets/shop_stage_view.dart';
 import '../widgets/stage_style.dart';
 
 /// `/shops/p/:productId` — full-screen interactive product: rotate, pinch to
-/// zoom, tap to focus, view in your room (AR), switch options, buy.
+/// zoom, tap to focus, view in your room (AR), switch between scanned parts
+/// (outside / inside / close-ups) and the photo-real Inspect view, see the
+/// item's condition with its marks pinned on the model, switch options, buy.
 class ShopProductScreen extends ConsumerStatefulWidget {
   const ShopProductScreen({super.key, required this.productId, this.variantId, this.shareCode});
   final String productId;
@@ -42,6 +46,14 @@ class _ShopProductScreenState extends ConsumerState<ShopProductScreen> {
       return;
     }
     context.push(checkoutRoute(p, v, custom: _custom));
+  }
+
+  final _viewer = PartsViewerController();
+
+  @override
+  void dispose() {
+    _viewer.dispose();
+    super.dispose();
   }
 
   @override
@@ -97,13 +109,13 @@ class _ShopProductScreenState extends ConsumerState<ShopProductScreen> {
                               child: Column(
                                 children: [
                                   Expanded(
-                                    child: Product3DViewer(
+                                    child: ProductPartsViewer(
                                       product: p,
                                       variant: shown,
                                       textures: customizationTextures(p, _custom),
                                       style: style,
-                                      interactive: true,
                                       autoRotate: stage.autoRotate,
+                                      controller: _viewer,
                                     ),
                                   ),
                                   IgnorePointer(
@@ -115,7 +127,7 @@ class _ShopProductScreenState extends ConsumerState<ShopProductScreen> {
                                 ],
                               ),
                             ),
-                            if (p.has3d)
+                            if (_simpleViewer(p))
                               Positioned(
                                 left: 0,
                                 right: 0,
@@ -142,6 +154,11 @@ class _ShopProductScreenState extends ConsumerState<ShopProductScreen> {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   if (p.description.isNotEmpty) _description(style, p),
+                                  if (ConditionCard.showsFor(p))
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 8),
+                                      child: ConditionCard(product: p, style: style, onShowPin: _viewer.flyTo),
+                                    ),
                                   if (p.reviewCount > 0) ...[ProductReviews(productId: p.id, style: style, rating: p.rating), const SizedBox(height: 8)],
                                   if (p.customization.isNotEmpty) ...[
                                     CustomizationPicker(
@@ -189,6 +206,13 @@ class _ShopProductScreenState extends ConsumerState<ShopProductScreen> {
         },
       ),
     );
+  }
+
+  /// One part with one view: keep the old gesture hint. With part or mode
+  /// chips on screen the hint would only add clutter.
+  bool _simpleViewer(ShopProduct p) {
+    final parts = viewerParts(p);
+    return parts.length == 1 && parts.first.hasMesh && modesFor(parts.first).length == 1;
   }
 
   Widget _bar(StageStyle style, ShopProduct p, Shop3D? shop) {
