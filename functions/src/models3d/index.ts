@@ -33,6 +33,7 @@ import { detectFormat, MAX_SOURCE_BYTES, ModelError, ModelFormat } from './conve
 import { optimizeModel } from './optimize';
 import { estimatedProgress } from './engineLogic';
 import { ENGINE_LABEL, EngineError, engineFor, linkProvider, runGeneration, unlinkProvider } from './providers';
+import { scanFieldsAfterAttach } from './scanSync';
 
 const db = () => getFirestore();
 const bucket = () => getStorage().bucket();
@@ -250,7 +251,16 @@ async function publish(uid: string, id: string, productId: string, productExists
     updatedAt: FieldValue.serverTimestamp(),
   };
   // A product that isn't saved yet gets the model when the seller saves it.
-  if (productExists) await db().collection('products').doc(productId).set(fields, { merge: true });
+  // A scanned `main` part and its pins belonged to the model being replaced
+  // (functions/src/models3d/scanSync.ts), so they are cleared in the same write.
+  if (productExists) {
+    const ref = db().collection('products').doc(productId);
+    const kind = (await jobRef(id).get()).get('kind');
+    await db().runTransaction(async (tx) => {
+      const current = (await tx.get(ref)).data();
+      tx.set(ref, { ...fields, ...scanFieldsAfterAttach(current, kind) }, { merge: true });
+    });
+  }
   return { model3dUrl: out.mobile, model3dHdUrl: out.hd, model3dArUrl: out.ar, modelAnimations: fields.modelAnimations };
 }
 

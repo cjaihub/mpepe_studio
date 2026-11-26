@@ -69,6 +69,7 @@ const convert_1 = require("./convert");
 const optimize_1 = require("./optimize");
 const engineLogic_1 = require("./engineLogic");
 const providers_1 = require("./providers");
+const scanSync_1 = require("./scanSync");
 const db = () => (0, firestore_2.getFirestore)();
 const bucket = () => (0, storage_1.getStorage)().bucket();
 const MAX_MODELS = 200;
@@ -280,8 +281,16 @@ async function publish(uid, id, productId, productExists) {
         updatedAt: firestore_2.FieldValue.serverTimestamp(),
     };
     // A product that isn't saved yet gets the model when the seller saves it.
-    if (productExists)
-        await db().collection('products').doc(productId).set(fields, { merge: true });
+    // A scanned `main` part and its pins belonged to the model being replaced
+    // (functions/src/models3d/scanSync.ts), so they are cleared in the same write.
+    if (productExists) {
+        const ref = db().collection('products').doc(productId);
+        const kind = (await jobRef(id).get()).get('kind');
+        await db().runTransaction(async (tx) => {
+            const current = (await tx.get(ref)).data();
+            tx.set(ref, Object.assign(Object.assign({}, fields), (0, scanSync_1.scanFieldsAfterAttach)(current, kind)), { merge: true });
+        });
+    }
     return { model3dUrl: out.mobile, model3dHdUrl: out.hd, model3dArUrl: out.ar, modelAnimations: fields.modelAnimations };
 }
 // ── Worker ──────────────────────────────────────────────────────────────

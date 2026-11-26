@@ -30,7 +30,7 @@ from ..application.library import (
     is_new,
 )
 from ..domain.errors import Conflict, NotFound, ProviderError
-from .firestore import storage_path_from_url
+from .firestore import storage_path_from_url, without_library_model_fields
 
 
 def _fs():
@@ -164,7 +164,7 @@ class FirestoreLibraryProducts(LibraryProducts):
                 "model3dUrl": main.get("glbUrl") or fs.DELETE_FIELD,
                 "model3dIosUrl": main.get("usdzUrl") or fs.DELETE_FIELD,
                 "model3dVersionId": fs.DELETE_FIELD, "model3dSource": "oneova_library",
-                "updatedAt": fs.SERVER_TIMESTAMP,
+                "updatedAt": fs.SERVER_TIMESTAMP, **without_library_model_fields(),
             })
             return True
 

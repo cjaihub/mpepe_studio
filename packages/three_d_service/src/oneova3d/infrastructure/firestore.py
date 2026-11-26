@@ -52,6 +52,18 @@ def _fs():
     return firestore
 
 
+# The app's own model library (functions/src/models3d, model3dAttach) puts a tablet file,
+# an AR file, the library model id and animation names next to model3dUrl. They describe
+# the model being replaced, so every write of model3dUrl from this service clears them;
+# otherwise tablets and "View in your room" would keep showing the old model.
+LIBRARY_MODEL_FIELDS = ("model3dHdUrl", "model3dArUrl", "model3dId", "modelAnimations")
+
+
+def without_library_model_fields() -> dict[str, Any]:
+    fs = _fs()
+    return {k: fs.DELETE_FIELD for k in LIBRARY_MODEL_FIELDS}
+
+
 def _dump(model: Any) -> dict[str, Any]:
     return model.model_dump(mode="json")
 
@@ -320,6 +332,7 @@ class FirestoreProductCatalog(ProductCatalog):
             "model3dVersionId": version_id,
             "model3dSource": "oneova_ai",
             "updatedAt": fs.SERVER_TIMESTAMP,
+            **without_library_model_fields(),
         })
 
     async def clear_published_model(self, product_id, only_if_url) -> None:
@@ -332,7 +345,7 @@ class FirestoreProductCatalog(ProductCatalog):
             if snap.exists and (snap.to_dict() or {}).get("model3dUrl") == only_if_url:
                 tx.update(ref, {"model3dUrl": fs.DELETE_FIELD, "model3dIosUrl": fs.DELETE_FIELD,
                                 "model3dVersionId": fs.DELETE_FIELD, "model3dSource": fs.DELETE_FIELD,
-                                "updatedAt": fs.SERVER_TIMESTAMP})
+                                "updatedAt": fs.SERVER_TIMESTAMP, **without_library_model_fields()})
 
         await tx_fn(self.db.transaction())
 
@@ -382,7 +395,8 @@ class FirestoreProductCatalog(ProductCatalog):
             }
             if part["id"] == "main":
                 update.update({"model3dUrl": part["glbUrl"], "model3dIosUrl": part.get("usdzUrl") or fs.DELETE_FIELD,
-                               "model3dVersionId": version_id, "model3dSource": "oneova_ai"})
+                               "model3dVersionId": version_id, "model3dSource": "oneova_ai",
+                               **without_library_model_fields()})
             tx.update(ref, update)
 
         await tx_fn(self.db.transaction())
