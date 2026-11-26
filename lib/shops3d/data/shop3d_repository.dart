@@ -36,6 +36,13 @@ class Shop3DRepository {
   CollectionReference<Map<String, dynamic>> get _shops => _db.collection('biz_shops');
   CollectionReference<Map<String, dynamic>> get _products => _db.collection('products');
 
+  // ── People ─────────────────────────────────────────────────────────────
+
+  /// Public name, picture and verification of a person (seller card, chat ticks).
+  Stream<StagePerson?> watchPerson(String uid) => uid.isEmpty
+      ? Stream.value(null)
+      : _db.collection('users').doc(uid).snapshots().map((d) => d.exists ? StagePerson.fromMap(d.id, d.data()!) : null);
+
   // ── Shops ──────────────────────────────────────────────────────────────
 
   Stream<Shop3D?> watchShop(String shopId) =>
@@ -576,6 +583,11 @@ final cartProvider = StreamProvider.autoDispose<List<CartLine>>(
 
 final savedProductIdsProvider = StreamProvider.autoDispose<List<String>>(
   (ref) => ref.watch(shop3dRepositoryProvider).watchSavedIds(),
+);
+
+/// A person's public card on the stage (seller, chat authors).
+final stagePersonProvider = StreamProvider.autoDispose.family<StagePerson?, String>(
+  (ref, uid) => ref.watch(shop3dRepositoryProvider).watchPerson(uid),
 );
 
 /// Sellers who are live right now, keyed by host uid (reuses the Live feed).

@@ -68,6 +68,11 @@ class Product3DController {
 
   void spin(bool on) => _state?._applySpin(on);
 
+  /// Turns the camera around the product by [degrees] (drag to turn while the
+  /// web view itself stays non-interactive, so the feed keeps its swipe).
+  void turn(double degrees) => _state?._run(
+      "var o=mv.getCameraOrbit();mv.cameraOrbit=(o.theta*57.2958+(${degrees.toStringAsFixed(2)}))+'deg '+(o.phi*57.2958)+'deg '+o.radius+'m';");
+
   /// Plays one of the model's own animations (null stops).
   void animate(String? name) => _state?._applyAnimation(name);
 }

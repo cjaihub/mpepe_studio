@@ -21,6 +21,10 @@ class StageStyle {
         stage.accent == StageAccent.pink ? AppColors.brandPink : AppColors.brandBlue,
       );
 
+  /// Overlays on the seller's live video: always dark glass so they stay
+  /// readable over any picture, whatever the app or stage theme.
+  const StageStyle.onVideo(this.accent) : dark = true;
+
   Color get base => dark ? AppColors.darkBackground : AppColors.lightBackground;
   Color get fg => dark ? AppColors.textPrimary : AppColors.lightTextPrimary;
   Color get fgSecondary => dark ? AppColors.textSecondary : AppColors.lightTextSecondary;

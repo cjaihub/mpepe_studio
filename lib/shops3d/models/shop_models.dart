@@ -618,6 +618,39 @@ class DiscountCode {
   String get summary => percentOff != null ? '$percentOff% off' : (amountOff != null ? '$amountOff off' : 'Discount');
 }
 
+/// The public bits of a `users/{uid}` profile the stage shows: name,
+/// picture and whether the person is verified (same fields as the profile).
+@immutable
+class StagePerson {
+  const StagePerson({required this.uid, required this.name, this.photoUrl = '', this.verified = false, this.level = 0});
+  final String uid;
+  final String name;
+  final String photoUrl;
+  final bool verified;
+
+  /// Oneova ID level (2 = ID verified).
+  final int level;
+
+  factory StagePerson.fromMap(String uid, Map<String, dynamic> m) {
+    String pick(List<String> keys) {
+      for (final k in keys) {
+        final v = m[k];
+        if (v is String && v.trim().isNotEmpty) return v.trim();
+      }
+      return '';
+    }
+
+    final level = (m['identityLevel'] as num?)?.toInt() ?? 0;
+    return StagePerson(
+      uid: uid,
+      name: pick(const ['fullName', 'displayName', 'username', 'name']),
+      photoUrl: pick(const ['profilePhotoUrl', 'photoUrl', 'avatarUrl']),
+      verified: m['isVerified'] == true || level >= 2,
+      level: level,
+    );
+  }
+}
+
 /// A live session the shop owner is running right now (from `live_streams`).
 @immutable
 class ShopLive {

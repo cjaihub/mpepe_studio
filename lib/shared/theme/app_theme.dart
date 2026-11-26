@@ -30,6 +30,13 @@ class AppColors {
   static const Color brandWhite = Color(0xFFFFFFFF);
   static const Color brandBlack = Color(0xFF000000);
 
+  /// Status colour for the LIVE badge only (broadcast convention). Never use
+  /// it for branding, buttons or highlights.
+  static const Color liveRed = Color(0xFFE5252A);
+
+  /// Rating stars (status colour, like [liveRed]; not a brand colour).
+  static const Color ratingGold = Color(0xFFFFC53D);
+
   // Legacy Aliases mapped to brand colors to prevent UI breaks
   static const Color neonPurple = brandBlue; 
   static const Color neonPink = brandPink;

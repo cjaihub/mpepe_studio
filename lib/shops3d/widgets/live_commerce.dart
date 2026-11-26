@@ -66,24 +66,15 @@ class _SellerLiveLayerState extends ConsumerState<SellerLiveLayer> {
       if (cam != null)
         StudioVideoView(cam)
       else
-        Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: widget.style.accent)),
-            const SizedBox(height: 10),
-            Text('Joining the seller live…', style: AppTypography.caption(Colors.white70)),
+        // Above the product, so the stage still reads while the video connects.
+        Align(
+          alignment: const Alignment(0, -0.42),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: widget.style.accent)),
+            const SizedBox(width: 8),
+            Text('Joining the seller live…', style: AppTypography.caption(AppColors.textSecondary)),
           ]),
         ),
-      // Cinematic grade: keeps the header, product and chat readable.
-      const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xB3000000), Color(0x14000000), Color(0x33000000), Color(0xE6000000)],
-            stops: [0, 0.25, 0.55, 1],
-          ),
-        ),
-      ),
     ]);
   }
 }
@@ -114,13 +105,69 @@ class ShopLiveChat extends StatelessWidget {
   }
 }
 
-class _Msg {
-  const _Msg(this.text, {required this.mine});
+/// One line in the Ova conversation.
+@immutable
+class AssistantLine {
+  const AssistantLine(this.text, {required this.mine});
   final String text;
   final bool mine;
 }
 
-/// Store live: Ova answers questions from this shop's own catalog.
+/// Ova answering shoppers while the seller is away. Shared by the stage's
+/// bottom bar (asks) and its chat area (shows the answers).
+class ShopAssistant extends ChangeNotifier {
+  ShopAssistant({required this.shop, required this.products});
+  final Shop3D shop;
+
+  /// The current catalog (read on each question).
+  final List<ShopProduct> Function() products;
+  final List<AssistantLine> lines = [];
+  bool busy = false;
+  bool _disposed = false;
+
+  String _catalog() => products().take(20).map((p) {
+        final stock = p.soldOut ? 'sold out' : (p.stock == null ? 'in stock' : '${p.stock} in stock');
+        final opts = p.variants.isEmpty ? '' : ' Options: ${p.variants.map((v) => v.name).join(', ')}.';
+        return '- ${p.name}: ${formatMoney(p.price, p.currency)}, $stock.$opts ${p.description.trim().replaceAll('\n', ' ')}'.trim();
+      }).join('\n');
+
+  Future<void> ask(String raw) async {
+    final q = raw.trim();
+    if (q.isEmpty || busy) return;
+    lines.add(AssistantLine(q, mine: true));
+    busy = true;
+    notifyListeners();
+    String reply;
+    try {
+      final r = await FirebaseFunctions.instance
+          .httpsCallable('aiGateway', options: HttpsCallableOptions(timeout: const Duration(seconds: 25)))
+          .call(<String, dynamic>{
+        'prompt': 'You are Ova, answering a shopper in the "${shop.name}" shop on Oneova while the seller is away. '
+            'Answer in one or two short, friendly sentences using only the shop details below. '
+            'If the answer is not there, say the seller will reply when they are back. Do not use any tools.\n'
+            'Shop: ${shop.name}. ${shop.tagline} ${shop.bio}\n'
+            'Products:\n${_catalog()}\n'
+            'Question: $q',
+      });
+      reply = (r.data is Map ? r.data['reply'] : null)?.toString().trim() ?? '';
+      if (reply.isEmpty) reply = 'The seller will answer this when they are back.';
+    } catch (_) {
+      reply = 'Ova can’t answer right now. Try again in a moment.';
+    }
+    if (_disposed) return;
+    lines.add(AssistantLine(reply, mine: false));
+    busy = false;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+}
+
+/// Ova chat with its own input (used where the stage has no bottom bar).
 class StoreAssistantChat extends StatefulWidget {
   const StoreAssistantChat({super.key, required this.shop, required this.products, required this.style});
   final Shop3D shop;
@@ -133,60 +180,31 @@ class StoreAssistantChat extends StatefulWidget {
 
 class _StoreAssistantChatState extends State<StoreAssistantChat> {
   final _input = TextEditingController();
-  final List<_Msg> _msgs = [];
-  bool _busy = false;
+  late final _ova = ShopAssistant(shop: widget.shop, products: () => widget.products)..addListener(_changed);
+
+  void _changed() => mounted ? setState(() {}) : null;
 
   @override
   void dispose() {
+    _ova.dispose();
     _input.dispose();
     super.dispose();
   }
 
-  String _catalog() => widget.products.take(20).map((p) {
-        final stock = p.soldOut ? 'sold out' : (p.stock == null ? 'in stock' : '${p.stock} in stock');
-        final opts = p.variants.isEmpty ? '' : ' Options: ${p.variants.map((v) => v.name).join(', ')}.';
-        return '- ${p.name}: ${formatMoney(p.price, p.currency)}, $stock.$opts ${p.description.trim().replaceAll('\n', ' ')}'.trim();
-      }).join('\n');
-
-  Future<void> _ask() async {
-    final q = _input.text.trim();
-    if (q.isEmpty || _busy) return;
+  void _ask() {
+    if (_input.text.trim().isEmpty) return;
     HapticFeedback.selectionClick();
+    _ova.ask(_input.text);
     _input.clear();
-    setState(() {
-      _msgs.add(_Msg(q, mine: true));
-      _busy = true;
-    });
-    String reply;
-    try {
-      final r = await FirebaseFunctions.instance
-          .httpsCallable('aiGateway', options: HttpsCallableOptions(timeout: const Duration(seconds: 25)))
-          .call(<String, dynamic>{
-        'prompt': 'You are Ova, answering a shopper in the "${widget.shop.name}" shop on Oneova while the seller is away. '
-            'Answer in one or two short, friendly sentences using only the shop details below. '
-            'If the answer is not there, say the seller will reply when they are back. Do not use any tools.\n'
-            'Shop: ${widget.shop.name}. ${widget.shop.tagline} ${widget.shop.bio}\n'
-            'Products:\n${_catalog()}\n'
-            'Question: $q',
-      });
-      reply = (r.data is Map ? r.data['reply'] : null)?.toString().trim() ?? '';
-      if (reply.isEmpty) reply = 'The seller will answer this when they are back.';
-    } catch (_) {
-      reply = 'Ova can’t answer right now. Try again in a moment.';
-    }
-    if (!mounted) return;
-    setState(() {
-      _msgs.add(_Msg(reply, mine: false));
-      _busy = false;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.style;
-    final shown = _msgs.length > 2 ? _msgs.sublist(_msgs.length - 2) : _msgs;
+    final msgs = _ova.lines;
+    final shown = msgs.length > 2 ? msgs.sublist(msgs.length - 2) : msgs;
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (_msgs.isEmpty)
+      if (msgs.isEmpty)
         _Bubble(
           style: s,
           name: 'Ova',
@@ -194,7 +212,7 @@ class _StoreAssistantChatState extends State<StoreAssistantChat> {
           ai: true,
         ),
       for (final m in shown) _Bubble(style: s, name: m.mine ? 'You' : 'Ova', text: m.text, ai: !m.mine),
-      if (_busy) _Bubble(style: s, name: 'Ova', text: 'Thinking…', ai: true),
+      if (_ova.busy) _Bubble(style: s, name: 'Ova', text: 'Thinking…', ai: true),
       const SizedBox(height: 6),
       GlassPanel(
         style: s,
@@ -365,11 +383,14 @@ class EngagementRail extends ConsumerWidget {
 
 /// Hearts rising from the rail while the seller is live.
 class LiveHearts extends StatelessWidget {
-  const LiveHearts({super.key, required this.streamId});
+  const LiveHearts({super.key, required this.streamId, this.rise = 220});
   final String streamId;
 
+  /// How far a heart floats before it fades.
+  final double rise;
+
   @override
-  Widget build(BuildContext context) => IgnorePointer(child: FloatingHearts(streamId: streamId, rise: 220));
+  Widget build(BuildContext context) => IgnorePointer(child: FloatingHearts(streamId: streamId, rise: rise));
 }
 
 // ───────────────────────────── Live deal ─────────────────────────────
