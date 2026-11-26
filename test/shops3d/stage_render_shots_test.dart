@@ -123,6 +123,7 @@ void main() {
     ],
   );
   const cap = ShopProduct(id: 'cap', ownerId: 'seller1', name: 'Canvas Cap', price: 1500, currency: 'kes');
+  const boot = ShopProduct(id: 'boot', ownerId: 'seller1', name: 'Trail Boot', price: 9500, currency: 'kes', sortOrder: 2);
 
   Future<Widget> app({ShopLive? live}) async {
     final db = FakeFirebaseFirestore();
@@ -157,7 +158,7 @@ void main() {
         debugShowCheckedModeBanner: false,
         theme: ThemeData(brightness: Brightness.dark, fontFamily: 'Roboto'),
         home: Scaffold(
-          body: ShopStageView(shop: shop, live: live, productsOverride: const [runner, cap], onClose: () {}),
+          body: ShopStageView(shop: shop, live: live, productsOverride: const [cap, runner, boot], onClose: () {}),
         ),
       ),
     );

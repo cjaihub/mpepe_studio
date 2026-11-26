@@ -21,6 +21,7 @@ import 'live_commerce.dart';
 import 'product_3d_viewer.dart';
 import 'shop_map_card.dart';
 import 'stage_buy_card.dart';
+import 'stage_carousel.dart';
 import 'stage_chat.dart';
 import 'stage_chrome.dart';
 import 'stage_live.dart';
@@ -227,7 +228,10 @@ class _ShopStageViewState extends ConsumerState<ShopStageView> {
   }
 
   void _followPresenter() {
-    setState(() => _explore = false);
+    setState(() {
+      _explore = false;
+      _productId = null;
+    });
     final pose = _show.activeId == null ? null : _show.poseFor(_show.activeId!);
     if (pose != null) _controller.pose(pose);
     _controller.spin(_show.spin ?? widget.shop.stage.autoRotate);
@@ -519,6 +523,14 @@ class _ShopStageViewState extends ConsumerState<ShopStageView> {
           }),
           onPreview: (x) => ProductPreviewScreen.open(context, widget.shop, x),
           onPick: pick,
+          onSwipe: (x) {
+            // The presenter's swipe puts it on air; a viewer browses on their own.
+            if (canPresent) return _putOnAir(x);
+            setState(() {
+              _productId = x.id;
+              if (liveNow && x.id != _show.activeId) _explore = true;
+            });
+          },
           onVariant: (v) => setState(() => _variants[p.id] = v),
           onColors: () => _variantsSheet(p),
           onItems: () => _itemsSheet(shelf, p, style, pick),
@@ -718,6 +730,7 @@ class _Stage extends ConsumerWidget {
     required this.onCamera,
     required this.onPreview,
     required this.onPick,
+    required this.onSwipe,
     required this.onVariant,
     required this.onColors,
     required this.onItems,
@@ -750,6 +763,9 @@ class _Stage extends ConsumerWidget {
   final ValueChanged<CameraPose> onCamera;
   final ValueChanged<ShopProduct> onPreview;
   final ValueChanged<ShopProduct> onPick;
+
+  /// The buyer swiped another product into the centre.
+  final ValueChanged<ShopProduct> onSwipe;
   final ValueChanged<ProductVariant> onVariant;
   final VoidCallback onColors;
   final VoidCallback onItems;
@@ -938,21 +954,24 @@ class _StageArea extends ConsumerWidget {
     final deal = st.shop.liveDeal;
     final hasDeal = deal != null && deal.active;
     // Right column: deal pill over the small card.
-    final rightCol = 108.0 + (hasDeal ? 32.0 : 0.0);
-    final chatH = tight ? height : (onLive ? (height * 0.27).clamp(92.0, 168.0) : (height * 0.17).clamp(60.0, 112.0)).toDouble();
+    // Right column: the small card, with the deal pill tucked on its top edge.
+    final rightCol = 104.0 + (hasDeal ? 20.0 : 0.0);
+    final chatH = tight ? height : (onLive ? (height * 0.27).clamp(92.0, 168.0) : (height * 0.13).clamp(60.0, 96.0)).toDouble();
     final lower = math.max(chatH, rightCol);
     final chatW = width - edge * 2 - cardW - _gap;
 
-    // The 360° stage: centred, between the rail and its mirror.
-    final side = edge + rail + _gap;
-    final zoneW = math.max(140.0, width - side * 2);
-    final zoneH = math.max(0.0, height - lower - _gap);
-    final tableW = (zoneW * 0.9).clamp(150.0, 340.0);
+    // The carousel stands directly on the chat: no empty band between the
+    // comments and the product floating over the seller's camera.
+    final avail = math.max(0.0, height - lower);
+    const hintH = 30.0;
+    final tableW = math.min(width * 0.6, (avail - hintH) / 1.28).clamp(130.0, 320.0).toDouble();
     final tableH = StageTurntable.heightFor(tableW);
-    final band = math.min(zoneH, math.max(tableH + 120, tableW * 1.05 + tableH * 0.5));
-    final lift = (zoneH - band) / 2;
-    final bandTop = lift;
-    final bandBottom = lower + _gap + lift;
+    final carouselH = math.min(avail + tableH * 0.18, StageCarousel.heightFor(tableW) + hintH);
+    // The platform's floor glow runs into the chat's faded top edge.
+    final carouselBottom = math.max(0.0, lower - tableH * 0.18);
+    final carouselTop = math.max(0.0, height - carouselBottom - carouselH);
+    final items = st.shelf.any((x) => x.id == p.id) ? st.shelf : st.products;
+    final index = math.max(0, items.indexWhere((x) => x.id == p.id));
 
     final swatches = [
       for (final v in p.variants)
@@ -964,21 +983,27 @@ class _StageArea extends ConsumerWidget {
     final following = onLive && !handsOn && !st.explore;
     final hint = onLive && !handsOn && p.has3d;
 
-    final viewer = Product3DViewer(
-      key: ValueKey(p.id),
-      product: p,
-      variant: st.variant,
-      textures: _onAir(st.shop, p),
-      style: s,
-      live: st.active,
-      interactive: handsOn,
-      autoRotate: st.shop.stage.autoRotate,
-      controller: st.controller,
-      onUserCamera: st.canPresent ? st.onCamera : null,
-      followPose: following ? st.show.poseFor(p.id) : null,
-      spin: following ? (st.show.spin ?? st.shop.stage.autoRotate) : null,
-      animation: onLive && p.modelAnimations.contains(st.show.animation) ? st.show.animation : null,
-    );
+    Widget viewerFor(ShopProduct x) => IgnorePointer(
+          ignoring: !handsOn,
+          child: Product3DViewer(
+            key: ValueKey(x.id),
+            product: x,
+            variant: x.id == p.id ? st.variant : null,
+            textures: _onAir(st.shop, x),
+            style: s,
+            live: st.active,
+            interactive: handsOn,
+            autoRotate: st.shop.stage.autoRotate,
+            controller: st.controller,
+            onUserCamera: st.canPresent ? st.onCamera : null,
+            followPose: following ? st.show.poseFor(x.id) : null,
+            spin: following ? (st.show.spin ?? st.shop.stage.autoRotate) : null,
+            animation: onLive && x.modelAnimations.contains(st.show.animation) ? st.show.animation : null,
+          ),
+        );
+
+    // Side items and the centre while it moves: passive, no web view.
+    Widget sideFor(ShopProduct x) => Product3DViewer(key: ValueKey('side_${x.id}'), product: x, style: s, live: false, autoRotate: false);
 
     Widget railItem(Widget b) => Padding(
       padding: EdgeInsets.symmetric(vertical: 5 * k),
@@ -989,81 +1014,53 @@ class _StageArea extends ConsumerWidget {
       clipBehavior: Clip.none,
       children: [
         if (!tight) ...[
-          // 360° stage, centred.
+          // Products carousel: the current one big in the centre, the others small at the sides.
           Positioned(
-            left: side,
-            right: side,
-            top: bandTop,
-            bottom: bandBottom,
-            child: Semantics(
-              button: !st.preview,
-              label: p.has3d ? '${p.name} in 3D. Drag to turn it, tap for details' : 'Open ${p.name}',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: handsOn || st.preview ? null : (onLive ? () => st.onPreview(p) : onOpen),
-                // Sideways drags turn the model; vertical swipes still move the feed.
-                onHorizontalDragStart: handsOn || !p.has3d ? null : (_) => st.onDragStart(),
-                onHorizontalDragUpdate: handsOn || !p.has3d ? null : (d) => st.onDragUpdate(d.delta.dx),
-                onHorizontalDragEnd: handsOn || !p.has3d ? null : (_) => st.onDragEnd(),
-                child: Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Center(
-                        child: StageTurntable(style: s, width: tableW, showTurnHint: p.has3d),
-                      ),
-                    ),
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      top: hint ? 34 : 0,
-                      bottom: tableH * 0.52,
-                      child: IgnorePointer(
-                        ignoring: !handsOn,
-                        child: AnimatedSwitcher(
-                          duration: const Duration(milliseconds: 320),
-                          switchInCurve: Curves.easeOutCubic,
-                          switchOutCurve: Curves.easeInCubic,
-                          transitionBuilder: (child, a) => FadeTransition(
-                            opacity: a,
-                            child: ScaleTransition(scale: Tween(begin: 0.92, end: 1.0).animate(a), child: child),
-                          ),
-                          child: KeyedSubtree(key: ValueKey(p.id), child: viewer),
-                        ),
-                      ),
-                    ),
-                    // Following the presenter, or turning it yourself.
-                    if (hint)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        top: 0,
-                        child: Center(
-                          child: _FollowHint(style: s, exploring: st.explore, onBack: st.onFollowPresenter),
-                        ),
-                      ),
-                  ],
-                ),
-              ),
+            left: 0,
+            right: 0,
+            bottom: carouselBottom,
+            height: carouselH,
+            child: StageCarousel(
+              key: ValueKey('carousel_${st.shop.id}'),
+              products: items,
+              index: index,
+              onIndex: (i) => st.onSwipe(items[i]),
+              style: s,
+              tableWidth: tableW,
+              topInset: hintH,
+              centre: viewerFor,
+              side: sideFor,
+              onTapCentre: st.preview ? null : (onLive ? () => st.onPreview(p) : onOpen),
+              onTurnStart: handsOn ? null : st.onDragStart,
+              onTurnUpdate: handsOn ? null : st.onDragUpdate,
+              onTurnEnd: handsOn ? null : st.onDragEnd,
             ),
           ),
+          // Following the seller, or browsing / turning it yourself.
+          if (hint || (onLive && !handsOn && st.explore))
+            Positioned(
+              left: 0,
+              right: 0,
+              top: carouselTop,
+              child: Center(
+                child: _FollowHint(style: s, exploring: st.explore, onBack: st.onFollowPresenter),
+              ),
+            ),
           if (onLive && st.show.spotlight != null)
             Positioned(
-              left: side,
+              left: edge + rail + _gap,
               right: edge,
               top: 8,
               child: SpotlightCard(show: st.show, style: s),
             ),
-          // Slim rail, left, centred on the stage.
+          // Slim rail, top left, clear of the carousel.
           Positioned(
             left: edge,
-            top: bandTop,
-            bottom: bandBottom,
+            top: 4,
+            bottom: carouselBottom + carouselH * 0.55,
             width: rail + 8,
-            child: Center(
+            child: Align(
+              alignment: Alignment.topCenter,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Column(
@@ -1129,36 +1126,39 @@ class _StageArea extends ConsumerWidget {
             right: edge,
             bottom: 0,
             width: cardW,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.end,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                if (hasDeal) ...[
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerRight,
-                    child: StageDealPill(
-                      key: ValueKey('deal_${deal.endsAt.millisecondsSinceEpoch}'),
-                      deal: deal,
-                      onTap: st.preview ? null : () => _dealSheet(context),
+                Padding(
+                  padding: EdgeInsets.only(top: hasDeal ? 20 : 0),
+                  child: StageMiniBuyCard(
+                        product: p,
+                        style: s,
+                        variant: st.variant,
+                        onBuy: onBuy,
+                        onAddToCart: onAddToCart,
+                        onExpand: () => _details(context),
+                        deal: st.shop.liveDeal,
+                        isOwner: st.isOwner,
+                        preview: st.preview,
+                      )
+                      .animate(key: ValueKey('card_${p.id}'))
+                      .fadeIn(duration: 240.ms)
+                      .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
+                ),
+                if (hasDeal)
+                  Positioned(
+                    top: 0,
+                    right: 8,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: StageDealPill(
+                        key: ValueKey('deal_${deal.endsAt.millisecondsSinceEpoch}'),
+                        deal: deal,
+                        onTap: st.preview ? null : () => _dealSheet(context),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                ],
-                StageMiniBuyCard(
-                      product: p,
-                      style: s,
-                      variant: st.variant,
-                      onBuy: onBuy,
-                      onAddToCart: onAddToCart,
-                      onExpand: () => _details(context),
-                      deal: st.shop.liveDeal,
-                      isOwner: st.isOwner,
-                      preview: st.preview,
-                    )
-                    .animate(key: ValueKey('card_${p.id}'))
-                    .fadeIn(duration: 240.ms)
-                    .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
               ],
             ),
           ),
@@ -1168,13 +1168,13 @@ class _StageArea extends ConsumerWidget {
               right: 0,
               bottom: rightCol + 6,
               width: 52,
-              height: math.min(170.0, math.max(60.0, zoneH * 0.45)),
+              height: math.min(170.0, math.max(60.0, avail * 0.45)),
               child: Stack(
                 clipBehavior: Clip.none,
                 alignment: Alignment.bottomCenter,
                 children: [
                   Positioned.fill(
-                    child: LiveHearts(streamId: streamId!, rise: math.min(150.0, zoneH * 0.4)),
+                    child: LiveHearts(streamId: streamId!, rise: math.min(150.0, avail * 0.4)),
                   ),
                   if (loves > 0) StageLikeCount(count: loves, style: s),
                 ],
@@ -1208,7 +1208,7 @@ class _FollowHint extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: exploring,
-      label: exploring ? 'Turning it yourself. Tap to follow the seller again' : 'Following the seller',
+      label: exploring ? 'Browsing on your own. Tap to go back to the live item' : 'Following the seller',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: exploring
@@ -1227,7 +1227,7 @@ class _FollowHint extends StatelessWidget {
               Icon(exploring ? Icons.podcasts_rounded : Icons.threesixty_rounded, size: 13, color: style.fg),
               const SizedBox(width: 5),
               Text(
-                exploring ? 'Follow the seller' : 'Drag to turn it',
+                exploring ? 'Back to live item' : 'Drag the platform to turn it',
                 style: AppTypography.caption(style.fg).copyWith(fontWeight: FontWeight.w600),
               ),
             ],

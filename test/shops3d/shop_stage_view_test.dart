@@ -10,6 +10,7 @@ import 'package:oneova/shops3d/models/scan_models.dart';
 import 'package:oneova/shops3d/models/shop_models.dart';
 import 'package:oneova/shops3d/widgets/shop_stage_view.dart';
 import 'package:oneova/shops3d/widgets/stage_buy_card.dart';
+import 'package:oneova/shops3d/widgets/stage_carousel.dart';
 import 'package:oneova/shops3d/widgets/stage_chat.dart';
 import 'package:oneova/shops3d/widgets/stage_chrome.dart';
 import 'package:oneova/shops3d/widgets/stage_style.dart';
@@ -49,6 +50,7 @@ const _runner = ShopProduct(
 );
 
 const _sandal = ShopProduct(id: 'p2', ownerId: 'u1', name: 'Kiko Sandal', price: 2500, currency: 'kes');
+const _cap = ShopProduct(id: 'p3', ownerId: 'u1', name: 'Kiko Cap', price: 900, currency: 'kes');
 
 Future<FakeFirebaseFirestore> _pump(
   WidgetTester tester, {
@@ -129,17 +131,43 @@ void main() {
       expect(find.text('Kiko Runner'), findsOneWidget);
       expect(find.text('Buy'), findsOneWidget);
       expect(find.byTooltip('Add to cart'), findsOneWidget);
-      // The turntable is centred on the screen.
-      final table = tester.getRect(find.byType(StageTurntable));
+      // The centre turntable (the biggest) is centred on the screen.
+      final tables = [for (final e in find.byType(StageTurntable).evaluate()) tester.getRect(find.byWidget(e.widget))]
+        ..sort((a, b) => b.width.compareTo(a.width));
+      final table = tables.first;
       expect(table.center.dx, closeTo(195, 2));
+      // It stands on the chat area: the bar is right below, no empty band.
       final colors = tester.getRect(find.widgetWithText(StageRailButton, 'Colors'));
-      expect(colors.right, lessThan(table.left + 20));
+      expect(colors.bottom, lessThan(table.top));
       expect(find.widgetWithText(StageRailButton, 'Items'), findsOneWidget);
       expect(find.widgetWithText(StageRailButton, '3D'), findsNothing); // no model
       final bar = tester.getRect(find.byType(StageBottomBar));
       expect(bar.top, greaterThan(card.bottom));
       expect(bar.height, lessThan(44));
       expect(find.text('Ask Ova about this shop…'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    });
+
+    testWidgets('carousel: neighbours are small at the sides, swiping brings the next one to the centre', (tester) async {
+      await _pump(
+        tester,
+        products: const [_sandal, _runner, _cap],
+        shop: const Shop3D(id: 'u1', ownerId: 'u1', name: 'Kiko Sneakers', featuredProductId: 'p1'),
+      );
+      final tables = [for (final e in find.byType(StageTurntable).evaluate()) tester.getRect(find.byWidget(e.widget))]
+        ..sort((a, b) => a.left.compareTo(b.left));
+      expect(tables, hasLength(3));
+      // Left and right are smaller than the centre one.
+      expect(tables[0].width, lessThan(tables[1].width * 0.7));
+      expect(tables[2].width, lessThan(tables[1].width * 0.7));
+      expect(find.text('Kiko Runner'), findsOneWidget);
+      // Swipe left: the next product moves to the centre and the card follows.
+      await tester.drag(find.byType(StageCarousel), const Offset(-200, 0));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(find.text('Kiko Cap'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
