@@ -31,6 +31,7 @@ class StageCarousel extends StatefulWidget {
     this.onTurnUpdate,
     this.onTurnEnd,
     this.topInset = 0,
+    this.sideLift = 0,
   });
 
   final List<ShopProduct> products;
@@ -58,6 +59,10 @@ class StageCarousel extends StatefulWidget {
 
   /// Space kept free above the centre model (for a hint chip).
   final double topInset;
+
+  /// How far side items stand higher than the centre one (they read as
+  /// further back, and clear what sits under the stage's edges).
+  final double sideLift;
 
   /// Height the carousel needs for a given turntable width.
   static double heightFor(double tableWidth) => tableWidth * 0.92 + StageTurntable.heightFor(tableWidth) * 0.78;
@@ -118,6 +123,7 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
         final tableW = widget.tableWidth;
         final tableH = StageTurntable.heightFor(tableW);
         final modelH = math.max(60.0, box.maxHeight - tableH * 0.78 - widget.topInset);
+        // Sides are scaled down, so lifting them never pushes them off the top.
         final centreX = width / 2;
 
         // Draw far items first so the centre one sits in front.
@@ -179,7 +185,7 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
 
           return Positioned(
             left: x - tableW / 2,
-            bottom: 0,
+            bottom: d * widget.sideLift,
             child: Opacity(
               opacity: fade * lerpDouble(1, 0.85, d)!,
               child: Transform.scale(

@@ -454,7 +454,6 @@ class _StageLivePillState extends State<StageLivePill> with SingleTickerProvider
         decoration: BoxDecoration(
           color: AppColors.liveRed,
           borderRadius: BorderRadius.circular(AppRadius.full),
-          boxShadow: [BoxShadow(color: AppColors.liveRed.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 3))],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -1101,10 +1100,11 @@ class StageLikeCount extends StatelessWidget {
 
 // ───────────────────────────── Compact top bar ─────────────────────────────
 
-/// One slim glass bar across the top: the shop (logo, name, tick) with the
-/// seller's small picture tucked on the logo and their name under it, then
-/// LIVE, viewers and close on the same row. Tapping the shop opens the store;
-/// tapping the seller line opens their profile.
+/// One slim glass bar across the top, with nothing said twice:
+/// the shop logo (the seller's picture tucked on it), the shop name with its
+/// single verified tick, the seller's name with a Follow link under it, then
+/// one status pill (LIVE · viewers) and close. Tapping the shop opens the
+/// store; tapping the seller line opens their profile.
 class StageTopBar extends StatelessWidget {
   const StageTopBar({
     super.key,
@@ -1126,7 +1126,7 @@ class StageTopBar extends StatelessWidget {
   final VoidCallback? onSeller;
   final VoidCallback? onClose;
 
-  /// Small follow control next to the seller's name (hidden for the seller).
+  /// Small Follow link after the seller's name (hidden for the seller).
   final Widget? follow;
 
   @override
@@ -1134,126 +1134,152 @@ class StageTopBar extends StatelessWidget {
     final live = this.live;
     final seller = (person?.name.isNotEmpty ?? false) ? person!.name : shop.name;
     final logo = shop.avatarUrl.startsWith('http')
-        ? StageAvatar(url: shop.avatarUrl, name: shop.name, size: 32, circle: false)
+        ? StageAvatar(url: shop.avatarUrl, name: shop.name, size: 30, circle: false)
         : Container(
-            width: 32,
-            height: 32,
+            width: 30,
+            height: 30,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(9),
               gradient: const LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [AppColors.brandBlue, AppColors.brandPink],
               ),
             ),
-            child: const Icon(Icons.storefront_rounded, size: 18, color: AppColors.brandWhite),
+            child: const Icon(Icons.storefront_rounded, size: 16, color: AppColors.brandWhite),
           );
 
     return StageGlass(
       style: style,
-      radius: AppRadius.lg,
-      padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+      radius: AppRadius.md,
+      padding: const EdgeInsets.fromLTRB(6, 5, 5, 5),
       child: Row(
         children: [
-          Expanded(
-            child: Row(
+          _Pressable(
+            label: 'Open ${shop.name}',
+            onTap: onShop,
+            child: Stack(
+              clipBehavior: Clip.none,
               children: [
-                _Pressable(
-                  label: 'Open ${shop.name}',
-                  onTap: onShop,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      logo,
-                      Positioned(
-                        right: -5,
-                        bottom: -5,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: live != null ? AppColors.brandPink : AppColors.darkSurface, width: 1.5),
-                          ),
-                          child: StageAvatar(url: person?.photoUrl ?? '', name: seller, size: 17),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 11),
-                Flexible(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _Pressable(
-                        label: 'Open ${shop.name}',
-                        onTap: onShop,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                shop.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: AppTypography.sectionTitle(style.fg).copyWith(fontWeight: FontWeight.w800, height: 1.2),
-                              ),
-                            ),
-                            if (shop.verified) ...[
-                              const SizedBox(width: 3),
-                              OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 12, plainCheck: true),
-                            ],
-                          ],
-                        ),
-                      ),
-                      _Pressable(
-                        label: 'Seller $seller',
-                        onTap: onSeller,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text.rich(
-                                TextSpan(children: [
-                                  TextSpan(text: seller, style: AppTypography.caption(style.fgSecondary).copyWith(fontWeight: FontWeight.w600)),
-                                  if (person?.verified ?? false)
-                                    WidgetSpan(
-                                      alignment: PlaceholderAlignment.middle,
-                                      child: Padding(
-                                        padding: const EdgeInsets.only(left: 3),
-                                        child: OneovaVerifiedBadge(level: person!.level, size: 10),
-                                      ),
-                                    ),
-                                  TextSpan(
-                                    text: live != null ? '  ·  Live seller' : '  ·  ${shopTierLine(shop)}',
-                                    style: AppTypography.caption(style.fgMuted).copyWith(fontSize: 10.5),
-                                  ),
-                                ]),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (follow != null) ...[const SizedBox(width: 6), follow!],
-                          ],
-                        ),
-                      ),
-                    ],
+                logo,
+                Positioned(
+                  right: -4,
+                  bottom: -4,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: live != null ? AppColors.brandPink : AppColors.darkSurface, width: 1.5),
+                    ),
+                    child: StageAvatar(url: person?.photoUrl ?? '', name: seller, size: 15),
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Pressable(
+                  label: 'Open ${shop.name}',
+                  onTap: onShop,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          shop.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.sectionTitle(style.fg).copyWith(fontWeight: FontWeight.w800, fontSize: 13.5, height: 1.2),
+                        ),
+                      ),
+                      if (shop.verified) ...[
+                        const SizedBox(width: 3),
+                        OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 11, plainCheck: true),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(
+                      child: _Pressable(
+                        label: 'Seller $seller',
+                        onTap: onSeller,
+                        child: Text(
+                          seller,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.caption(style.fgSecondary).copyWith(fontSize: 10.5, fontWeight: FontWeight.w500),
+                        ),
+                      ),
+                    ),
+                    ?follow,
+                  ],
+                ),
+              ],
+            ),
+          ),
           if (live != null) ...[
-            const StageLivePill(),
-            const SizedBox(width: 4),
-            StageViewersPill(count: live.viewerCount, style: style),
+            const SizedBox(width: 6),
+            StageLiveStatus(count: live.viewerCount, style: style),
           ],
           if (onClose != null) ...[
-            const SizedBox(width: 4),
-            StageRoundButton(icon: Icons.close_rounded, label: 'Close', style: style, size: 30, iconSize: 17, onTap: onClose),
+            const SizedBox(width: 6),
+            StageRoundButton(icon: Icons.close_rounded, label: 'Close', style: style, size: 28, iconSize: 16, onTap: onClose),
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// One status pill: red LIVE (pulsing dot) joined to the viewer count.
+class StageLiveStatus extends StatelessWidget {
+  const StageLiveStatus({super.key, required this.count, required this.style});
+  final int count;
+  final StageStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: 'Live now, $count watching',
+      excludeSemantics: true,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppRadius.full),
+          color: AppColors.brandBlack.withValues(alpha: 0.35),
+          border: Border.all(color: AppColors.brandWhite.withValues(alpha: 0.14)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const StageLivePill(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.visibility_outlined, size: 11, color: style.fg),
+                  const SizedBox(width: 3),
+                  Text(
+                    compactCount(count),
+                    style: AppTypography.caption(style.fg).copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

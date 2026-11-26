@@ -685,15 +685,14 @@ class _FollowBadge extends ConsumerWidget {
               HapticFeedback.lightImpact();
               repo.followUser(me, sellerId);
             },
-            child: Container(
-              height: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: AppColors.brandBlue, borderRadius: BorderRadius.circular(AppRadius.full)),
-              child: Text(
-                'Follow',
-                style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 9),
-              ),
+            child: Text.rich(
+              TextSpan(children: [
+                TextSpan(text: '  ·  ', style: AppTypography.caption(AppColors.textMuted).copyWith(fontSize: 10.5)),
+                TextSpan(
+                  text: 'Follow',
+                  style: AppTypography.caption(AppColors.brandPink).copyWith(fontSize: 10.5, fontWeight: FontWeight.w800),
+                ),
+              ]),
             ),
           ),
         );
@@ -950,25 +949,28 @@ class _StageArea extends ConsumerWidget {
     final tight = height < 240 || _keyboardUp(context);
 
     final rail = 40.0 * k;
-    final cardW = (width * 0.34).clamp(128.0, 180.0);
+    final cardW = (width * 0.29).clamp(112.0, 156.0);
     final deal = st.shop.liveDeal;
     final hasDeal = deal != null && deal.active;
     // Right column: deal pill over the small card.
     // Right column: the small card, with the deal pill tucked on its top edge.
-    final rightCol = 104.0 + (hasDeal ? 20.0 : 0.0);
-    final chatH = tight ? height : (onLive ? (height * 0.27).clamp(92.0, 168.0) : (height * 0.13).clamp(60.0, 96.0)).toDouble();
-    final lower = math.max(chatH, rightCol);
-    final chatW = width - edge * 2 - cardW - _gap;
+    final rightCol = 88.0 + (hasDeal ? 22.0 : 0.0);
+    final chatH = tight ? height : (onLive ? (height * 0.22).clamp(84.0, 140.0) : (height * 0.1).clamp(60.0, 84.0)).toDouble();
+    final chatW = math.min(width - edge * 2 - cardW - _gap, width * 0.62);
 
     // The carousel stands directly on the chat: no empty band between the
     // comments and the product floating over the seller's camera.
-    final avail = math.max(0.0, height - lower);
+    final avail = math.max(0.0, height - chatH);
     const hintH = 30.0;
     final tableW = math.min(width * 0.6, (avail - hintH) / 1.28).clamp(130.0, 320.0).toDouble();
     final tableH = StageTurntable.heightFor(tableW);
     final carouselH = math.min(avail + tableH * 0.18, StageCarousel.heightFor(tableW) + hintH);
     // The platform's floor glow runs into the chat's faded top edge.
-    final carouselBottom = math.max(0.0, lower - tableH * 0.18);
+    // Side items stand a little higher (further back), so the centre
+    // platform can sit right on the chat while the right-hand item clears
+    // the product card.
+    final sideLift = math.max(0.0, rightCol - chatH) + 10;
+    final carouselBottom = math.max(0.0, chatH - tableH * 0.18);
     final carouselTop = math.max(0.0, height - carouselBottom - carouselH);
     final items = st.shelf.any((x) => x.id == p.id) ? st.shelf : st.products;
     final index = math.max(0, items.indexWhere((x) => x.id == p.id));
@@ -1028,6 +1030,7 @@ class _StageArea extends ConsumerWidget {
               style: s,
               tableWidth: tableW,
               topInset: hintH,
+              sideLift: sideLift,
               centre: viewerFor,
               side: sideFor,
               onTapCentre: st.preview ? null : (onLive ? () => st.onPreview(p) : onOpen),
@@ -1130,7 +1133,7 @@ class _StageArea extends ConsumerWidget {
               clipBehavior: Clip.none,
               children: [
                 Padding(
-                  padding: EdgeInsets.only(top: hasDeal ? 20 : 0),
+                  padding: EdgeInsets.only(top: hasDeal ? 22 : 0),
                   child: StageMiniBuyCard(
                         product: p,
                         style: s,

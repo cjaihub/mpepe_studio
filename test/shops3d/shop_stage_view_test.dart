@@ -4,6 +4,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oneova/identity/widgets/oneova_verified_badge.dart';
 import 'package:oneova/shops3d/data/currencies.dart' show formatShopPrice;
 import 'package:oneova/shops3d/data/shop3d_repository.dart';
 import 'package:oneova/shops3d/models/scan_models.dart';
@@ -103,7 +104,9 @@ void main() {
       expect(find.text('Kiko Sneakers'), findsOneWidget);
       // Seller's real profile name and the shop's tier on the second line.
       expect(find.textContaining('Kevin Otieno', findRichText: true), findsOneWidget);
-      expect(find.textContaining('Verified Business', findRichText: true), findsOneWidget);
+      // Nothing said twice: one verified tick in the bar, no tier text.
+      expect(find.descendant(of: find.byType(StageTopBar), matching: find.byType(OneovaVerifiedBadge)), findsOneWidget);
+      expect(find.textContaining('Verified Business', findRichText: true), findsNothing);
       expect(find.byTooltip('Close'), findsOneWidget);
       expect(find.byType(StageScrims), findsOneWidget);
       // Slim: the bar stays under 60 pt tall.
@@ -112,13 +115,15 @@ void main() {
       await _unmount(tester);
     });
 
-    testWidgets('a live shows LIVE, viewers and "Live seller" in the same bar', (tester) async {
+    testWidgets('a live shows one LIVE · viewers pill in the same bar', (tester) async {
       await _pump(tester, live: const ShopLive(streamId: 's1', title: 'Friday sneaker drop', viewerCount: 24800));
       final bar = tester.getRect(find.byType(StageTopBar));
-      expect(find.byType(StageLivePill), findsOneWidget);
-      expect(find.text('24.8K'), findsOneWidget);
-      expect(find.textContaining('Live seller', findRichText: true), findsOneWidget);
-      expect(tester.getRect(find.byType(StageLivePill)).center.dy, closeTo(bar.center.dy, 4));
+      // LIVE and viewers are one pill; no "Live seller" text repeating it.
+      expect(find.byType(StageLiveStatus), findsOneWidget);
+      expect(find.descendant(of: find.byType(StageLiveStatus), matching: find.text('LIVE')), findsOneWidget);
+      expect(find.descendant(of: find.byType(StageLiveStatus), matching: find.text('24.8K')), findsOneWidget);
+      expect(find.textContaining('Live seller', findRichText: true), findsNothing);
+      expect(tester.getRect(find.byType(StageLiveStatus)).center.dy, closeTo(bar.center.dy, 4));
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });

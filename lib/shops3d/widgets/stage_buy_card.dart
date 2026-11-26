@@ -465,8 +465,8 @@ class StageMiniBuyCard extends StatelessWidget {
     Widget lead() {
       if (variant?.swatch != null) {
         return Container(
-          width: 18,
-          height: 18,
+          width: 14,
+          height: 14,
           decoration: BoxDecoration(
             color: variant!.swatch,
             shape: BoxShape.circle,
@@ -477,7 +477,7 @@ class StageMiniBuyCard extends StatelessWidget {
       if (thumb.isNotEmpty) {
         return ClipRRect(
           borderRadius: BorderRadius.circular(6),
-          child: SizedBox(width: 22, height: 22, child: StageImage(url: thumb, style: s, cacheWidth: 66)),
+          child: SizedBox(width: 18, height: 18, child: StageImage(url: thumb, style: s, cacheWidth: 54)),
         );
       }
       return Icon(Icons.shopping_bag_outlined, size: 16, color: s.fgSecondary);
@@ -487,7 +487,7 @@ class StageMiniBuyCard extends StatelessWidget {
       style: s,
       radius: AppRadius.md,
       tint: AppColors.brandBlue,
-      padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
+      padding: const EdgeInsets.fromLTRB(7, 6, 7, 7),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -516,13 +516,13 @@ class StageMiniBuyCard extends StatelessWidget {
                           p.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.small(s.fg).copyWith(fontWeight: FontWeight.w700, fontSize: 12),
+                          style: AppTypography.small(s.fg).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
                         ),
                       ),
-                      if (onExpand != null) Icon(Icons.keyboard_arrow_up_rounded, size: 16, color: s.fgSecondary),
+                      if (onExpand != null) Icon(Icons.keyboard_arrow_up_rounded, size: 14, color: s.fgSecondary),
                     ],
                   ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 3),
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
@@ -530,7 +530,7 @@ class StageMiniBuyCard extends StatelessWidget {
                       children: [
                         Text(
                           formatShopPrice(price, p.currency),
-                          style: AppTypography.callout(s.fg).copyWith(fontWeight: FontWeight.w800, fontSize: 14.5, letterSpacing: -0.2),
+                          style: AppTypography.callout(s.fg).copyWith(fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: -0.2),
                         ),
                         if (pct != null && listPrice != null) ...[
                           const SizedBox(width: 5),
@@ -559,7 +559,7 @@ class StageMiniBuyCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 7),
+          const SizedBox(height: 6),
           Row(
             children: [
               Expanded(
@@ -585,14 +585,14 @@ class StageMiniBuyCard extends StatelessWidget {
                             }
                           : null,
                       child: Container(
-                        width: 30,
-                        height: 30,
+                        width: 26,
+                        height: 26,
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(AppRadius.sm),
                           color: s.fg.withValues(alpha: 0.08),
                           border: Border.all(color: s.fg.withValues(alpha: 0.22)),
                         ),
-                        child: Icon(Icons.add_shopping_cart_rounded, size: 15, color: canBuy ? s.fg : s.fgMuted),
+                        child: Icon(Icons.add_shopping_cart_rounded, size: 13, color: canBuy ? s.fg : s.fgMuted),
                       ),
                     ),
                   ),
@@ -628,7 +628,7 @@ class _MiniBuy extends StatelessWidget {
               }
             : null,
         child: Container(
-          height: 30,
+          height: 26,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -639,7 +639,7 @@ class _MiniBuy extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTypography.small(on ? AppColors.brandWhite : style.fgMuted).copyWith(fontWeight: FontWeight.w800),
+            style: AppTypography.small(on ? AppColors.brandWhite : style.fgMuted).copyWith(fontWeight: FontWeight.w800, fontSize: 11),
           ),
         ),
       ),

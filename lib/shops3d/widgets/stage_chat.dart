@@ -71,13 +71,13 @@ class StageChatRow extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          leading ?? StageAvatar(url: avatarUrl, name: name, size: 24, ring: host ? AppColors.brandBlue : null),
-          const SizedBox(width: 6),
+          leading ?? StageAvatar(url: avatarUrl, name: name, size: 20, ring: host ? AppColors.brandBlue : null),
+          const SizedBox(width: 5),
           Flexible(
             child: StageGlass(
               style: style,
-              radius: AppRadius.md,
-              padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+              radius: AppRadius.sm + 2,
+              padding: const EdgeInsets.fromLTRB(7, 4, 9, 4),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -93,13 +93,13 @@ class StageChatRow extends StatelessWidget {
                               decoration: BoxDecoration(color: AppColors.brandBlue, borderRadius: BorderRadius.circular(AppRadius.xs)),
                               child: Text(
                                 'Host',
-                                style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 8.5),
+                                style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 8),
                               ),
                             ),
                           ),
                         TextSpan(
                           text: name,
-                          style: AppTypography.caption(style.fgSecondary).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
+                          style: AppTypography.caption(style.fgSecondary).copyWith(fontWeight: FontWeight.w700, fontSize: 10),
                         ),
                         if (verified != null)
                           WidgetSpan(
@@ -109,7 +109,7 @@ class StageChatRow extends StatelessWidget {
                         const TextSpan(text: '  '),
                         TextSpan(
                           text: text,
-                          style: AppTypography.small(style.fg).copyWith(fontWeight: FontWeight.w500, fontSize: 12, height: 1.3),
+                          style: AppTypography.small(style.fg).copyWith(fontWeight: FontWeight.w500, fontSize: 11, height: 1.3),
                         ),
                       ]),
                       maxLines: maxLines,
@@ -153,7 +153,7 @@ class _ChatList extends StatelessWidget {
           physics: const ClampingScrollPhysics(),
           itemCount: children.length,
           itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.only(top: 5),
+            padding: const EdgeInsets.only(top: 4),
             child: Align(alignment: Alignment.centerLeft, child: children[children.length - 1 - i]),
           ),
         ),
@@ -305,13 +305,13 @@ class StageOvaChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ova = Container(
-      width: 24,
-      height: 24,
+      width: 20,
+      height: 20,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(colors: [AppColors.brandBlue, AppColors.brandPink]),
       ),
-      child: const Icon(Icons.auto_awesome_rounded, size: 13, color: AppColors.brandWhite),
+      child: const Icon(Icons.auto_awesome_rounded, size: 11, color: AppColors.brandWhite),
     );
     return ListenableBuilder(
       listenable: assistant,
