@@ -281,7 +281,7 @@ class StageShopChip extends StatelessWidget {
                       ),
                       if (shop.verified) ...[
                         const SizedBox(width: 4),
-                        OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 14),
+                        OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 14, plainCheck: true),
                       ],
                     ],
                   ),
@@ -607,21 +607,21 @@ class StageRailButton extends StatelessWidget {
         children: [
           StageGlass(
             style: style,
-            radius: AppRadius.lg,
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 7),
+            radius: AppRadius.md,
+            padding: const EdgeInsets.fromLTRB(3, 7, 3, 6),
             child: SizedBox(
-              width: 48,
+              width: 44,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  SizedBox(height: 24, child: Center(child: visual)),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 22, child: Center(child: visual)),
+                  const SizedBox(height: 3),
                   Text(
                     label,
                     maxLines: 1,
                     overflow: TextOverflow.fade,
                     softWrap: false,
-                    style: AppTypography.caption(style.fg).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
+                    style: AppTypography.caption(style.fg).copyWith(fontWeight: FontWeight.w700, fontSize: 10.5),
                   ),
                 ],
               ),

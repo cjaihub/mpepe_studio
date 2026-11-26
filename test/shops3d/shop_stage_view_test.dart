@@ -4,6 +4,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oneova/shops3d/data/currencies.dart' show formatShopPrice;
 import 'package:oneova/shops3d/data/shop3d_repository.dart';
 import 'package:oneova/shops3d/models/scan_models.dart';
 import 'package:oneova/shops3d/models/shop_models.dart';
@@ -195,8 +196,8 @@ void main() {
       expect(find.text('4.8'), findsOneWidget);
       expect(find.text('(12.5K reviews)'), findsOneWidget);
       expect(find.text('-20%'), findsOneWidget);
-      expect(find.textContaining('7999'), findsOneWidget);
-      expect(find.textContaining('9999'), findsOneWidget);
+      expect(find.text('KSh 7,999'), findsOneWidget);
+      expect(find.text('KSh 9,999'), findsOneWidget);
       await tester.tap(find.bySemanticsLabel('White'));
       expect(picked?.id, 'white');
       expect(tester.takeException(), isNull);
@@ -215,8 +216,8 @@ void main() {
         ),
       )));
       expect(find.text('-25%'), findsOneWidget);
-      expect(find.textContaining('750'), findsOneWidget);
-      expect(find.textContaining('1000'), findsOneWidget);
+      expect(find.text('KSh 750'), findsOneWidget);
+      expect(find.text('KSh 1,000'), findsOneWidget);
     });
 
     testWidgets('condition and "Scanned by seller" show when the product has them', (tester) async {
@@ -318,6 +319,13 @@ void main() {
       ));
       expect(find.text('360°'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    test('shop prices: separators, no cents from 100 up', () {
+      expect(formatShopPrice(7999, 'kes'), 'KSh 7,999');
+      expect(formatShopPrice(5999.25, 'kes'), 'KSh 5,999');
+      expect(formatShopPrice(12.5, 'usd'), r'$12.50');
+      expect(formatShopPrice(1500000, 'ugx'), 'USh 1,500,000');
     });
 
     test('compact counts', () {

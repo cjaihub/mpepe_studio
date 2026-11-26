@@ -884,7 +884,7 @@ class _StageArea extends ConsumerWidget {
   final VoidCallback onBuy;
   final VoidCallback onAddToCart;
 
-  static const double _rail = 56;
+  static const double _rail = 52;
   static const double _hearts = 56;
   static const double _gap = 8;
   static const double _edge = 12;
@@ -897,16 +897,24 @@ class _StageArea extends ConsumerWidget {
     final onLive = streamId != null;
     // Typing (keyboard up) or a very short screen: just the conversation.
     final tight = height < 260 || _keyboardUp(context);
-    final chatH = tight ? height : (height * 0.34).clamp(96.0, 208.0);
-    final cardW = (width * 0.43).clamp(156.0, 212.0);
+    // Live: a taller chat. No live: one Ova line, so the product gets the room.
+    final chatH = tight ? height : (onLive ? (height * 0.30).clamp(96.0, 190.0) : (height * 0.22).clamp(88.0, 150.0));
+    final cardW = (width * 0.37).clamp(146.0, 196.0);
 
-    // The product floats left of centre; the card overlaps its right edge a little.
-    final zoneLeft = _edge + _rail + 4;
-    final zoneRight = (cardW - 36).clamp(_edge, math.max(_edge, width - zoneLeft - 170)).toDouble();
-    final zoneW = width - zoneLeft - zoneRight;
-    final tableW = (zoneW * 0.94).clamp(150.0, 300.0);
+    // The product stands centred-left in its own column; the card never covers
+    // its platform or its loading / turn chips.
+    final zoneLeft = _edge + _rail + _gap;
+    final zoneRight = _edge + cardW + _gap;
+    final zoneW = math.max(120.0, width - zoneLeft - zoneRight);
+    final tableW = (zoneW * 0.98).clamp(130.0, 300.0);
     final tableH = StageTurntable.heightFor(tableW);
-    final zoneBottom = (chatH - tableH * 0.12).clamp(0.0, chatH);
+    final above = math.max(0.0, height - chatH - _gap);
+    // Without live video the stage centres itself between header and chat;
+    // on a live it sits right above the chat, under the seller.
+    final band = math.min(above, math.max(300.0, zoneW * 1.5 + tableH * 0.6));
+    final lift = onLive ? 0.0 : (above - band) / 2;
+    final base = chatH + _gap + lift;
+    final zoneTop = onLive ? 0.0 : lift;
 
     final swatches = [for (final v in p.variants) if (v.swatch != null) v.swatch!];
     final cart = st.preview ? 0 : (ref.watch(cartProvider).value?.length ?? 0);
@@ -952,8 +960,8 @@ class _StageArea extends ConsumerWidget {
           Positioned(
             left: zoneLeft,
             right: zoneRight,
-            top: 0,
-            bottom: zoneBottom,
+            top: zoneTop,
+            bottom: base,
             child: Semantics(
               button: !st.preview,
               label: p.has3d ? '${p.name} in 3D. Drag to turn it, tap for details' : 'Open ${p.name}',
@@ -976,7 +984,7 @@ class _StageArea extends ConsumerWidget {
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: 56,
+                      top: onLive && !handsOn && p.has3d ? 52 : 8,
                       bottom: tableH * 0.5,
                       child: IgnorePointer(
                         ignoring: !handsOn,
@@ -1012,8 +1020,8 @@ class _StageArea extends ConsumerWidget {
           // Left rail.
           Positioned(
             left: _edge,
-            top: 0,
-            bottom: chatH + _gap,
+            top: zoneTop,
+            bottom: base,
             width: _rail,
             child: Align(
               alignment: Alignment.bottomCenter,
@@ -1028,7 +1036,7 @@ class _StageArea extends ConsumerWidget {
                         label: '3D',
                         semanticLabel: 'Open in 3D and AR',
                         style: s,
-                        visual: Icon(Icons.view_in_ar_rounded, size: 24, color: Color.lerp(s.accent, AppColors.brandWhite, s.dark ? 0.45 : 0)),
+                        visual: Icon(Icons.view_in_ar_rounded, size: 21, color: Color.lerp(s.accent, AppColors.brandWhite, s.dark ? 0.45 : 0)),
                         onTap: st.preview ? null : onOpen,
                       )),
                     if (swatches.isNotEmpty)
@@ -1036,7 +1044,7 @@ class _StageArea extends ConsumerWidget {
                         label: 'Colors',
                         semanticLabel: 'Choose a color, ${swatches.length} options',
                         style: s,
-                        visual: SwatchCluster(colors: swatches, size: 10),
+                        visual: SwatchCluster(colors: swatches, size: 9),
                         onTap: st.onColors,
                       )),
                     if (st.shelf.length > 1 && !st.canPresent)
@@ -1044,7 +1052,7 @@ class _StageArea extends ConsumerWidget {
                         label: 'Items',
                         semanticLabel: '${st.shelf.length} items in this shop',
                         style: s,
-                        visual: Icon(Icons.grid_view_rounded, size: 22, color: s.fg),
+                        visual: Icon(Icons.grid_view_rounded, size: 19, color: s.fg),
                         badge: st.shelf.length,
                         onTap: st.onItems,
                       )),
@@ -1053,7 +1061,7 @@ class _StageArea extends ConsumerWidget {
                         label: 'Cart',
                         semanticLabel: 'Your cart, $cart items',
                         style: s,
-                        visual: Icon(Icons.shopping_bag_outlined, size: 22, color: s.fg),
+                        visual: Icon(Icons.shopping_bag_outlined, size: 19, color: s.fg),
                         badge: cart,
                         onTap: () => showShopCartSheet(context),
                       )),
@@ -1065,8 +1073,8 @@ class _StageArea extends ConsumerWidget {
           // Product card, right, above the hearts.
           Positioned(
             right: _edge,
-            top: 0,
-            bottom: chatH + _gap,
+            top: zoneTop,
+            bottom: base,
             width: cardW,
             child: Align(
               alignment: Alignment.bottomRight,

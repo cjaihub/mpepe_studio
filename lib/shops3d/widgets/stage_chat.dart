@@ -143,8 +143,9 @@ class _ChatList extends StatelessWidget {
         shaderCallback: (r) => LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [AppColors.brandBlack.withValues(alpha: 0), AppColors.brandBlack],
-          stops: const [0, 0.32],
+          // A line scrolled half out at the top is fully faded, never cut.
+          colors: [AppColors.brandBlack.withValues(alpha: 0), AppColors.brandBlack.withValues(alpha: 0), AppColors.brandBlack],
+          stops: const [0, 0.16, 0.42],
         ).createShader(r),
         child: ListView.builder(
           reverse: true,
@@ -227,7 +228,7 @@ class _CommentLine extends ConsumerWidget {
     // The seller's tick is the shop's; for others, their own profile's.
     Widget? tick;
     if (host) {
-      if (shop.verified) tick = OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 12);
+      if (shop.verified) tick = OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 12, plainCheck: true);
     } else if (c.uid.isNotEmpty) {
       final p = ref.watch(stagePersonProvider(c.uid)).value;
       if (p?.verified ?? false) tick = OneovaVerifiedBadge(level: p!.level, size: 12);

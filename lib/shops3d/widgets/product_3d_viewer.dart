@@ -448,7 +448,7 @@ class _LoadingBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            width: 70,
+            width: 44,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.full),
               child: LinearProgressIndicator(
@@ -460,7 +460,9 @@ class _LoadingBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Text('Loading 3D', style: AppTypography.caption(style.fgSecondary)),
+          Flexible(
+            child: Text('Loading 3D', maxLines: 1, overflow: TextOverflow.ellipsis, style: AppTypography.caption(style.fgSecondary)),
+          ),
         ],
       ),
     );

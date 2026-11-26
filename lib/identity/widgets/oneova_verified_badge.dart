@@ -8,12 +8,16 @@ enum VerifiedKind { person, business }
 /// the live stage. Person: blue check. Business: blue storefront check;
 /// level 2 (Verified Business) gets the pink ring.
 class OneovaVerifiedBadge extends StatelessWidget {
-  const OneovaVerifiedBadge({super.key, this.kind = VerifiedKind.person, this.level = 2, this.size = 16, this.showLabel = false});
+  const OneovaVerifiedBadge({super.key, this.kind = VerifiedKind.person, this.level = 2, this.size = 16, this.showLabel = false, this.plainCheck = false});
 
   final VerifiedKind kind;
   final int level;
   final double size;
   final bool showLabel;
+
+  /// Draw the plain blue check for any kind (the label still says what is
+  /// verified). For dense surfaces that use one tick style throughout.
+  final bool plainCheck;
 
   String get label => switch ((kind, level)) {
         (VerifiedKind.business, >= 2) => 'Verified Business',
@@ -31,9 +35,9 @@ class OneovaVerifiedBadge extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: strong ? AppColors.brandBlue : AppColors.brandBlue.withValues(alpha: 0.65),
-        border: kind == VerifiedKind.business && strong ? Border.all(color: AppColors.brandPink, width: size * 0.09) : null,
+        border: kind == VerifiedKind.business && strong && !plainCheck ? Border.all(color: AppColors.brandPink, width: size * 0.09) : null,
       ),
-      child: Icon(kind == VerifiedKind.business ? Icons.storefront_rounded : Icons.check_rounded, size: size * 0.62, color: Colors.white),
+      child: Icon(kind == VerifiedKind.business && !plainCheck ? Icons.storefront_rounded : Icons.check_rounded, size: size * 0.62, color: Colors.white),
     );
     final badge = Semantics(label: label, child: icon);
     if (!showLabel) return Tooltip(message: label, child: badge);

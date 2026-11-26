@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../shared/theme/app_theme.dart';
-import '../../social_hub/biz_commerce/checkout_screen.dart' show formatMoney;
+import '../data/currencies.dart' show formatShopPrice;
 import '../models/scan_models.dart';
 import '../models/shop_models.dart';
 import 'stage_chrome.dart';
@@ -95,7 +95,7 @@ class StageBuyCard extends StatelessWidget {
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(
-              formatMoney(price, p.currency),
+              formatShopPrice(price, p.currency),
               style: AppTypography.metric(s.fg).copyWith(fontSize: 21, fontWeight: FontWeight.w800, letterSpacing: -0.4),
             ),
           ),
@@ -105,7 +105,7 @@ class StageBuyCard extends StatelessWidget {
               children: [
                 Flexible(
                   child: Text(
-                    formatMoney(listPrice, p.currency),
+                    formatShopPrice(listPrice, p.currency),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTypography.small(s.fgSecondary).copyWith(

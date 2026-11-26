@@ -82,6 +82,21 @@ String currencySymbol(String code) {
   }
 }
 
+/// Short symbols shoppers in our markets read at a glance.
+const _shopSymbols = {'KES': 'KSh', 'UGX': 'USh', 'TZS': 'TSh', 'RWF': 'RF', 'NGN': '₦', 'GHS': 'GH₵', 'ZAR': 'R', 'USD': r'$', 'EUR': '€', 'GBP': '£'};
+
+/// Display price for shop cards: "KSh 7,999", "\$12.50". Thousands separators;
+/// no cents from 100 up or when the amount is whole (rounded to the nearest
+/// unit). Display only: checkout charges the exact server price.
+String formatShopPrice(num amount, String currency) {
+  final code = currency.toUpperCase();
+  final symbol = _shopSymbols[code] ?? currencySymbol(code);
+  final whole = amount >= 100 || amount == amount.roundToDouble();
+  final text = NumberFormat.decimalPatternDigits(locale: 'en_US', decimalDigits: whole ? 0 : 2).format(whole ? amount.round() : amount);
+  // "KSh 7,999" but "$12.50".
+  return symbol.length > 1 ? '$symbol $text' : '$symbol$text';
+}
+
 /// "≈ KES 1,250" for a price in another currency, or null when it is the
 /// same currency or no rate is known.
 String? approxLocal(num amount, String currency, FxRates rates) {
