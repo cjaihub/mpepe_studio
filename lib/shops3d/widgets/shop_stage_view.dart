@@ -582,6 +582,10 @@ class StageFrameBackdrop extends StatelessWidget {
   }
 }
 
+/// The on-screen keyboard is open. Read from the window: a Scaffold that
+/// resizes for the keyboard removes the inset from its body's MediaQuery.
+bool _keyboardUp(BuildContext context) => View.of(context).viewInsets.bottom > 0;
+
 /// The product's textures with the one the seller is showing on air on top.
 List<ProductTexture>? _onAir(Shop3D shop, ShopProduct p) {
   final st = shop.stageTexture;
@@ -616,55 +620,59 @@ class _Header extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final live = this.live;
+    final pills = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (live != null) ...[
+          const StageLivePill(),
+          const SizedBox(width: 6),
+          StageViewersPill(count: live.viewerCount, style: style),
+        ],
+        if (onClose != null) ...[
+          const SizedBox(width: 8),
+          StageRoundButton(icon: Icons.close_rounded, label: 'Close', style: style, size: 36, iconSize: 20, onTap: onClose),
+        ],
+      ],
+    );
+    // The seller card sits under the pills, so it may run wider than the shop chip.
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  StageShopChip(
-                    shop: shop,
-                    style: style,
-                    onTap: preview ? null : () => context.push('/shops/${shop.id}'),
-                  ),
-                  const SizedBox(height: 8),
-                  StageSellerCard(
-                    shop: shop,
-                    style: style,
-                    person: person,
-                    live: live,
-                    onTap: preview ? null : () => context.push('/profile/${shop.ownerId}'),
-                    follow: preview ? null : _FollowBadge(sellerId: shop.ownerId),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, box) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (live != null) ...[
-                  const StageLivePill(),
-                  const SizedBox(width: 6),
-                  StageViewersPill(count: live.viewerCount, style: style),
-                ],
-                if (onClose != null) ...[
-                  const SizedBox(width: 8),
-                  StageRoundButton(icon: Icons.close_rounded, label: 'Close', style: style, size: 36, iconSize: 20, onTap: onClose),
-                ],
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: StageShopChip(
+                      shop: shop,
+                      style: style,
+                      onTap: preview ? null : () => context.push('/shops/${shop.id}'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Padding(padding: const EdgeInsets.only(top: 6), child: pills),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.78),
+              child: StageSellerCard(
+                shop: shop,
+                style: style,
+                person: person,
+                live: live,
+                onTap: preview ? null : () => context.push('/profile/${shop.ownerId}'),
+                follow: preview ? null : _FollowBadge(sellerId: shop.ownerId),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -796,7 +804,7 @@ class _Stage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final streamId = liveNow ? live!.streamId : null;
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final keyboard = _keyboardUp(context);
     final deal = shop.liveDeal;
     final requiresChoice = product.customization.any((o) => o.required);
     final saved = preview ? false : (ref.watch(productSavedProvider(product.id)).value ?? false);
@@ -888,7 +896,7 @@ class _StageArea extends ConsumerWidget {
     final s = st.style;
     final onLive = streamId != null;
     // Typing (keyboard up) or a very short screen: just the conversation.
-    final tight = height < 260;
+    final tight = height < 260 || _keyboardUp(context);
     final chatH = tight ? height : (height * 0.34).clamp(96.0, 208.0);
     final cardW = (width * 0.43).clamp(156.0, 212.0);
 
@@ -898,7 +906,7 @@ class _StageArea extends ConsumerWidget {
     final zoneW = width - zoneLeft - zoneRight;
     final tableW = (zoneW * 0.94).clamp(150.0, 300.0);
     final tableH = StageTurntable.heightFor(tableW);
-    final zoneBottom = (chatH - tableH * 0.42).clamp(0.0, chatH);
+    final zoneBottom = (chatH - tableH * 0.12).clamp(0.0, chatH);
 
     final swatches = [for (final v in p.variants) if (v.swatch != null) v.swatch!];
     final cart = st.preview ? 0 : (ref.watch(cartProvider).value?.length ?? 0);
@@ -968,7 +976,7 @@ class _StageArea extends ConsumerWidget {
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: 24,
+                      top: 56,
                       bottom: tableH * 0.5,
                       child: IgnorePointer(
                         ignoring: !handsOn,
@@ -994,7 +1002,7 @@ class _StageArea extends ConsumerWidget {
             Positioned(
               left: zoneLeft,
               right: zoneRight,
-              top: 0,
+              top: 16,
               child: Center(
                 child: _FollowHint(style: s, exploring: st.explore, onBack: st.onFollowPresenter),
               ),
