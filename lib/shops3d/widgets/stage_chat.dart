@@ -21,8 +21,8 @@ import 'live_commerce.dart' show ShopAssistant;
 import 'stage_chrome.dart';
 import 'stage_style.dart';
 
-/// How many recent lines the stage keeps on screen (the live room keeps more).
-const int kStageChatLines = 30;
+/// How many recent lines the stage shows (the full live room keeps more).
+const int kStageChatLines = 4;
 
 // ───────────────────────────── Rows ─────────────────────────────
 
@@ -40,6 +40,7 @@ class StageChatRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.pending = false,
+    this.maxLines = 2,
   });
 
   final String name;
@@ -58,65 +59,64 @@ class StageChatRow extends StatelessWidget {
   final Widget? trailing;
   final bool pending;
 
+  /// Live comments stay to two lines; Ova's answers may run longer.
+  final int maxLines;
+
   @override
   Widget build(BuildContext context) {
+    // Compact: small avatar, name and message in one bubble, two lines at most.
     return Opacity(
       opacity: pending ? 0.7 : 1,
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          leading ?? StageAvatar(url: avatarUrl, name: name, size: 32, ring: host ? AppColors.brandBlue : null),
-          const SizedBox(width: 8),
+          leading ?? StageAvatar(url: avatarUrl, name: name, size: 24, ring: host ? AppColors.brandBlue : null),
+          const SizedBox(width: 6),
           Flexible(
             child: StageGlass(
               style: style,
               radius: AppRadius.md,
-              padding: const EdgeInsets.fromLTRB(10, 6, 12, 7),
-              child: Column(
+              padding: const EdgeInsets.fromLTRB(8, 5, 10, 5),
+              child: Row(
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (host) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                          decoration: BoxDecoration(color: AppColors.brandBlue, borderRadius: BorderRadius.circular(AppRadius.xs)),
-                          child: Text(
-                            'Host',
-                            style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 9.5),
+                  Flexible(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        if (host)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 4),
+                              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+                              decoration: BoxDecoration(color: AppColors.brandBlue, borderRadius: BorderRadius.circular(AppRadius.xs)),
+                              child: Text(
+                                'Host',
+                                style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 8.5),
+                              ),
+                            ),
                           ),
+                        TextSpan(
+                          text: name,
+                          style: AppTypography.caption(style.fgSecondary).copyWith(fontWeight: FontWeight.w700, fontSize: 11),
                         ),
-                        const SizedBox(width: 5),
-                      ],
-                      Flexible(
-                        child: Text(
-                          name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.caption(style.fgSecondary).copyWith(fontWeight: FontWeight.w600),
+                        if (verified != null)
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.middle,
+                            child: Padding(padding: const EdgeInsets.only(left: 3), child: verified!),
+                          ),
+                        const TextSpan(text: '  '),
+                        TextSpan(
+                          text: text,
+                          style: AppTypography.small(style.fg).copyWith(fontWeight: FontWeight.w500, fontSize: 12, height: 1.3),
                         ),
-                      ),
-                      if (verified != null) ...[const SizedBox(width: 3), verified!],
-                    ],
+                      ]),
+                      maxLines: maxLines,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  const SizedBox(height: 1),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          text,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: AppTypography.body(style.fg).copyWith(fontWeight: FontWeight.w500, height: 1.3),
-                        ),
-                      ),
-                      if (trailing != null) ...[const SizedBox(width: 6), trailing!],
-                    ],
-                  ),
+                  if (trailing != null) ...[const SizedBox(width: 5), trailing!],
                 ],
               ),
             ),
@@ -149,11 +149,11 @@ class _ChatList extends StatelessWidget {
         ).createShader(r),
         child: ListView.builder(
           reverse: true,
-          padding: const EdgeInsets.only(top: 24),
+          padding: const EdgeInsets.only(top: 12),
           physics: const ClampingScrollPhysics(),
           itemCount: children.length,
           itemBuilder: (_, i) => Padding(
-            padding: const EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 5),
             child: Align(alignment: Alignment.centerLeft, child: children[children.length - 1 - i]),
           ),
         ),
@@ -228,10 +228,10 @@ class _CommentLine extends ConsumerWidget {
     // The seller's tick is the shop's; for others, their own profile's.
     Widget? tick;
     if (host) {
-      if (shop.verified) tick = OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 12, plainCheck: true);
+      if (shop.verified) tick = OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 10, plainCheck: true);
     } else if (c.uid.isNotEmpty) {
       final p = ref.watch(stagePersonProvider(c.uid)).value;
-      if (p?.verified ?? false) tick = OneovaVerifiedBadge(level: p!.level, size: 12);
+      if (p?.verified ?? false) tick = OneovaVerifiedBadge(level: p!.level, size: 10);
     }
     return StageChatRow(
       name: c.name.isEmpty ? 'Viewer' : c.name,
@@ -256,7 +256,7 @@ class _GiftLine extends StatelessWidget {
       name: gift.name,
       text: 'sent ${gift.gift.label}${gift.qty > 1 ? ' ×${gift.qty}' : ''}',
       avatarUrl: gift.avatarUrl,
-      trailing: const Icon(Icons.card_giftcard_rounded, size: 16, color: AppColors.brandPink),
+      trailing: const Icon(Icons.card_giftcard_rounded, size: 13, color: AppColors.brandPink),
       style: style,
     );
   }
@@ -305,18 +305,19 @@ class StageOvaChat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ova = Container(
-      width: 32,
-      height: 32,
+      width: 24,
+      height: 24,
       decoration: const BoxDecoration(
         shape: BoxShape.circle,
         gradient: LinearGradient(colors: [AppColors.brandBlue, AppColors.brandPink]),
       ),
-      child: const Icon(Icons.auto_awesome_rounded, size: 16, color: AppColors.brandWhite),
+      child: const Icon(Icons.auto_awesome_rounded, size: 13, color: AppColors.brandWhite),
     );
     return ListenableBuilder(
       listenable: assistant,
       builder: (context, _) {
-        final lines = assistant.lines;
+        final all = assistant.lines;
+        final lines = all.length > kStageChatLines ? all.sublist(all.length - kStageChatLines) : all;
         return _ChatList(
           label: 'Ova answers',
           children: [
@@ -325,6 +326,7 @@ class StageOvaChat extends StatelessWidget {
                 name: 'Ova',
                 text: 'The seller is away. Ask me about sizes, colours, stock or delivery.',
                 leading: ova,
+                maxLines: 4,
                 style: style,
               ),
             for (var i = 0; i < lines.length; i++)
@@ -334,6 +336,7 @@ class StageOvaChat extends StatelessWidget {
                   name: lines[i].mine ? 'You' : 'Ova',
                   text: lines[i].text,
                   leading: lines[i].mine ? null : ova,
+                  maxLines: 4,
                   style: style,
                 ),
               ),
@@ -445,14 +448,14 @@ class _StageBottomBarState extends ConsumerState<StageBottomBar> {
     final input = StageGlass(
       style: s,
       radius: AppRadius.full,
-      padding: const EdgeInsets.only(left: 12, right: 4),
+      padding: const EdgeInsets.only(left: 10, right: 2),
       child: SizedBox(
-        height: 42,
+        height: 36,
         child: Row(
           children: [
-            Icon(live != null ? Icons.chat_bubble_outline_rounded : Icons.auto_awesome_rounded, size: 18,
+            Icon(live != null ? Icons.chat_bubble_outline_rounded : Icons.auto_awesome_rounded, size: 15,
                 color: live != null ? s.fgSecondary : AppColors.brandPink),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Expanded(
               child: TextField(
                 controller: _text,
@@ -464,14 +467,14 @@ class _StageBottomBarState extends ConsumerState<StageBottomBar> {
                 onSubmitted: (_) => _send(),
                 onTapOutside: (_) => _focus.unfocus(),
                 cursorColor: AppColors.brandPink,
-                style: AppTypography.body(s.fg),
+                style: AppTypography.small(s.fg).copyWith(fontSize: 12.5),
                 decoration: InputDecoration(
                   isDense: true,
                   counterText: '',
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 8),
                   hintText: live != null ? 'Say something…' : 'Ask Ova about this shop…',
-                  hintStyle: AppTypography.body(s.fgSecondary),
+                  hintStyle: AppTypography.small(s.fgSecondary).copyWith(fontSize: 12.5),
                 ),
               ),
             ),
@@ -480,7 +483,7 @@ class _StageBottomBarState extends ConsumerState<StageBottomBar> {
                 tooltip: _emoji ? 'Close reactions' : 'Quick reactions',
                 visualDensity: VisualDensity.compact,
                 onPressed: on ? _toggleEmoji : null,
-                icon: Icon(_emoji ? Icons.keyboard_arrow_down_rounded : Icons.sentiment_satisfied_alt_rounded, size: 22, color: s.fg),
+                icon: Icon(_emoji ? Icons.keyboard_arrow_down_rounded : Icons.sentiment_satisfied_alt_rounded, size: 19, color: s.fg),
               ),
             if (_typing)
               IconButton(
@@ -537,37 +540,40 @@ class _StageBottomBarState extends ConsumerState<StageBottomBar> {
             Expanded(child: input),
             if (!compose) ...[
               if (live != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 StageRoundButton(
                   icon: Icons.card_giftcard_rounded,
                   label: 'Send a gift',
                   style: s,
                   fill: AppColors.brandPink,
                   iconColor: AppColors.brandWhite,
-                  iconSize: 20,
+                  size: 36,
+                  iconSize: 17,
                   onTap: on ? () => showGiftSheet(context, live) : null,
                 ),
               ] else if (widget.onSave != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 StageRoundButton(
                   icon: widget.saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
                   label: widget.saved ? 'Saved' : 'Save',
                   style: s,
                   iconColor: widget.saved ? AppColors.brandPink : null,
-                  iconSize: 20,
+                  size: 36,
+                  iconSize: 17,
                   onTap: on ? widget.onSave : null,
                 ),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               StageRoundButton(
                 icon: Icons.shortcut_rounded,
                 label: 'Share',
                 style: s,
-                iconSize: 21,
+                size: 36,
+                  iconSize: 17,
                 onTap: on ? widget.onShare : null,
               ),
               if (live != null) ...[
-                const SizedBox(width: 8),
+                const SizedBox(width: 6),
                 TweenAnimationBuilder<double>(
                   key: ValueKey(_likeBump),
                   tween: Tween(begin: _likeBump == 0 ? 1 : 1.22, end: 1),
@@ -579,17 +585,19 @@ class _StageBottomBarState extends ConsumerState<StageBottomBar> {
                     label: loves > 0 ? 'Like, ${compactCount(loves)} likes' : 'Like',
                     style: s,
                     iconColor: AppColors.brandPink,
-                    iconSize: 21,
+                    size: 36,
+                  iconSize: 17,
                     onTap: on ? _like : null,
                   ),
                 ),
               ],
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               StageRoundButton(
                 icon: Icons.more_horiz_rounded,
                 label: 'More',
                 style: s,
-                iconSize: 22,
+                size: 36,
+                  iconSize: 17,
                 onTap: on ? widget.onMore : null,
               ),
             ],

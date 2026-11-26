@@ -30,7 +30,8 @@ import 'texture_picker.dart';
 /// Public link for a storefront.
 String shopShareUrl(String shopId) => 'https://oneova.web.app/shops/$shopId';
 
-String productRoute(ShopProduct p, ProductVariant? v) => '/shops/p/${p.id}${v == null ? '' : '?variant=${Uri.encodeQueryComponent(v.id)}'}';
+String productRoute(ShopProduct p, ProductVariant? v) =>
+    '/shops/p/${p.id}${v == null ? '' : '?variant=${Uri.encodeQueryComponent(v.id)}'}';
 
 String checkoutRoute(ShopProduct p, ProductVariant? v, {Map<String, String> custom = const {}}) {
   final q = <String, String>{if (v != null) 'variant': v.id, if (custom.isNotEmpty) 'custom': encodeCustomization(custom)};
@@ -245,13 +246,13 @@ class _ShopStageViewState extends ConsumerState<ShopStageView> {
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
       builder: (sheet) {
         Widget tile(IconData icon, String label, VoidCallback onTap) => ListTile(
-              leading: Icon(icon, color: sheet.textPrimary),
-              title: Text(label, style: AppTypography.callout(sheet.textPrimary)),
-              onTap: () {
-                Navigator.pop(sheet);
-                onTap();
-              },
-            );
+          leading: Icon(icon, color: sheet.textPrimary),
+          title: Text(label, style: AppTypography.callout(sheet.textPrimary)),
+          onTap: () {
+            Navigator.pop(sheet);
+            onTap();
+          },
+        );
         return SafeArea(
           child: SingleChildScrollView(
             child: Column(
@@ -259,19 +260,29 @@ class _ShopStageViewState extends ConsumerState<ShopStageView> {
               children: [
                 const SizedBox(height: 8),
                 if (live != null) ...[
-                  tile(saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded, saved ? 'Remove from saved' : 'Save this product',
-                      () => _save(p)),
+                  tile(
+                    saved ? Icons.bookmark_rounded : Icons.bookmark_border_rounded,
+                    saved ? 'Remove from saved' : 'Save this product',
+                    () => _save(p),
+                  ),
                   tile(Icons.sensors_rounded, 'Open the full live room', () => context.push('/live/viewer/${live.streamId}')),
                 ],
-                if (cart.isNotEmpty) tile(Icons.shopping_bag_outlined, 'Your cart (${cart.length})', () => showShopCartSheet(context)),
+                if (cart.isNotEmpty)
+                  tile(Icons.shopping_bag_outlined, 'Your cart (${cart.length})', () => showShopCartSheet(context)),
                 if (p.has3d) tile(Icons.view_in_ar_rounded, 'Explore in 3D', () => context.push(productRoute(p, _variantOf(p)))),
                 if (!_isOwner)
-                  tile(Icons.auto_awesome_rounded, 'Ask Ova about this product', () => ProductPreviewScreen.open(context, widget.shop, p)),
+                  tile(
+                    Icons.auto_awesome_rounded,
+                    'Ask Ova about this product',
+                    () => ProductPreviewScreen.open(context, widget.shop, p),
+                  ),
                 if (_isOwner) tile(Icons.forum_outlined, 'Shopper questions', () => showSellerChatsSheet(context, widget.shop)),
-                if (widget.shop.hasPickup) tile(Icons.near_me_outlined, 'Find the shop', () => showShopMapSheet(context, widget.shop)),
+                if (widget.shop.hasPickup)
+                  tile(Icons.near_me_outlined, 'Find the shop', () => showShopMapSheet(context, widget.shop)),
                 tile(Icons.storefront_outlined, 'Visit store', () => context.push('/shops/${widget.shop.id}')),
                 tile(Icons.bookmarks_outlined, 'Saved products', () => context.push('/shops/saved')),
-                if (_isOwner) tile(Icons.local_fire_department_rounded, 'Live deal', () => showLiveDealEditor(context, ref, widget.shop)),
+                if (_isOwner)
+                  tile(Icons.local_fire_department_rounded, 'Live deal', () => showLiveDealEditor(context, ref, widget.shop)),
                 if (_isOwner && p.has3d)
                   tile(Icons.texture_rounded, 'Show a texture on air', () async {
                     final t = await showTexturePicker(context);
@@ -454,7 +465,8 @@ class _ShopStageViewState extends ConsumerState<ShopStageView> {
 
     final body = productsAsync.when(
       loading: () => Center(child: CircularProgressIndicator(color: style.accent, strokeWidth: 2)),
-      error: (_, _) => _Message(style: style, icon: Icons.wifi_off_rounded, text: "Couldn't load this showroom. Check your connection."),
+      error: (_, _) =>
+          _Message(style: style, icon: Icons.wifi_off_rounded, text: "Couldn't load this showroom. Check your connection."),
       data: (products) {
         _products = products;
         final p = _current(products);
@@ -468,7 +480,9 @@ class _ShopStageViewState extends ConsumerState<ShopStageView> {
         }
         _countView(p);
         final variant = _variantOf(p);
-        final shelf = liveNow && _show.shelf.isNotEmpty ? [for (final id in _show.shelf) ...products.where((x) => x.id == id)] : products;
+        final shelf = liveNow && _show.shelf.isNotEmpty
+            ? [for (final id in _show.shelf) ...products.where((x) => x.id == id)]
+            : products;
         void pick(ShopProduct x) {
           if (canPresent) return _putOnAir(x);
           // Watching a live: a card opens the full preview; the live keeps running behind it.
@@ -619,66 +633,23 @@ class _Header extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final live = this.live;
-    final pills = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (live != null) ...[
-          const StageLivePill(),
-          const SizedBox(width: 6),
-          StageViewersPill(count: live.viewerCount, style: style),
-        ],
-        if (onClose != null) ...[
-          const SizedBox(width: 8),
-          StageRoundButton(icon: Icons.close_rounded, label: 'Close', style: style, size: 36, iconSize: 20, onTap: onClose),
-        ],
-      ],
-    );
-    // The seller card sits under the pills, so it may run wider than the shop chip.
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      child: LayoutBuilder(
-        builder: (context, box) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: StageShopChip(
-                      shop: shop,
-                      style: style,
-                      onTap: preview ? null : () => context.push('/shops/${shop.id}'),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Padding(padding: const EdgeInsets.only(top: 6), child: pills),
-              ],
-            ),
-            const SizedBox(height: 8),
-            ConstrainedBox(
-              constraints: BoxConstraints(maxWidth: box.maxWidth * 0.78),
-              child: StageSellerCard(
-                shop: shop,
-                style: style,
-                person: person,
-                live: live,
-                onTap: preview ? null : () => context.push('/profile/${shop.ownerId}'),
-                follow: preview ? null : _FollowBadge(sellerId: shop.ownerId),
-              ),
-            ),
-          ],
-        ),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      child: StageTopBar(
+        shop: shop,
+        style: style,
+        person: person,
+        live: live,
+        onShop: preview ? null : () => context.push('/shops/${shop.id}'),
+        onSeller: preview ? null : () => context.push('/profile/${shop.ownerId}'),
+        onClose: onClose,
+        follow: preview ? null : _FollowBadge(sellerId: shop.ownerId),
       ),
     );
   }
 }
 
-/// Small "+" on the seller's picture: follow in one tap. Gone once following
+/// Tiny Follow pill next to the seller's name: follow in one tap. Gone once following
 /// (unfollow lives on their profile).
 class _FollowBadge extends ConsumerWidget {
   const _FollowBadge({required this.sellerId});
@@ -703,14 +674,14 @@ class _FollowBadge extends ConsumerWidget {
               repo.followUser(me, sellerId);
             },
             child: Container(
-              width: 18,
-              height: 18,
-              decoration: BoxDecoration(
-                color: AppColors.brandBlue,
-                shape: BoxShape.circle,
-                border: Border.all(color: AppColors.brandWhite, width: 1.5),
+              height: 16,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: AppColors.brandBlue, borderRadius: BorderRadius.circular(AppRadius.full)),
+              child: Text(
+                'Follow',
+                style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 9),
               ),
-              child: const Icon(Icons.add_rounded, size: 12, color: AppColors.brandWhite),
             ),
           ),
         );
@@ -805,7 +776,6 @@ class _Stage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final streamId = liveNow ? live!.streamId : null;
     final keyboard = _keyboardUp(context);
-    final deal = shop.liveDeal;
     final requiresChoice = product.customization.any((o) => o.required);
     final saved = preview ? false : (ref.watch(productSavedProvider(product.id)).value ?? false);
 
@@ -819,9 +789,11 @@ class _Stage extends ConsumerWidget {
               height: box.maxHeight,
               streamId: streamId,
               onOpen: () => _open(context),
-              onBuy: () => requiresChoice ? context.push(productRoute(product, variant)) : context.push(checkoutRoute(product, variant)),
+              onBuy: () =>
+                  requiresChoice ? context.push(productRoute(product, variant)) : context.push(checkoutRoute(product, variant)),
               // Required choices (size, engraving…) are made on the product page.
               onAddToCart: requiresChoice ? () => context.push(productRoute(product, variant)) : onAddToCart,
+              onDeal: () => _openDeal(context),
             ),
           ),
         ),
@@ -833,18 +805,8 @@ class _Stage extends ConsumerWidget {
           if (shelf.length > 1)
             ShelfCards(products: shelf, current: product, style: style, onAirId: show.activeId, onTap: onPick, onInfo: onPreview),
         ],
-        if (deal != null && deal.active && !keyboard)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-            child: StageDealBanner(
-              key: ValueKey('deal_${deal.endsAt.millisecondsSinceEpoch}'),
-              deal: deal,
-              style: style,
-              onTap: preview ? null : () => _openDeal(context),
-            ).animate().fadeIn(duration: 260.ms).slideY(begin: 0.15, end: 0, curve: Curves.easeOutCubic),
-          ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
           child: StageBottomBar(
             style: style,
             streamId: streamId,
@@ -861,10 +823,10 @@ class _Stage extends ConsumerWidget {
   }
 }
 
-/// Everything between the header and the deal banner, laid out from the
-/// space available so small Android phones and large iPhones both fit:
-/// the chat and hearts take the bottom, the product card sits right above
-/// the hearts, the rail on the left, and the product floats in the rest.
+/// Everything between the top bar and the bottom bar, sized from the space
+/// available (320×568 phones up to tablets): the 360° stage in the centre,
+/// a slim rail on the left, chat in the lower left, the deal pill and the
+/// small product card in the lower right with hearts rising above them.
 class _StageArea extends ConsumerWidget {
   const _StageArea({
     required this.stage,
@@ -874,6 +836,7 @@ class _StageArea extends ConsumerWidget {
     required this.onOpen,
     required this.onBuy,
     required this.onAddToCart,
+    required this.onDeal,
   });
 
   final _Stage stage;
@@ -883,11 +846,80 @@ class _StageArea extends ConsumerWidget {
   final VoidCallback onOpen;
   final VoidCallback onBuy;
   final VoidCallback onAddToCart;
+  final VoidCallback onDeal;
 
-  static const double _rail = 52;
-  static const double _hearts = 56;
   static const double _gap = 8;
-  static const double _edge = 12;
+
+  void _details(BuildContext context) {
+    final st = stage;
+    showStageBuySheet(
+      context,
+      builder: (sheet) {
+        var v = st.variant;
+        return StatefulBuilder(
+          builder: (sheet, setSheet) {
+            return StageBuyCard(
+              product: st.product,
+              style: StageStyle.onVideo(st.style.accent),
+              variant: v,
+              onVariant: (x) {
+                st.onVariant(x);
+                setSheet(() => v = x);
+              },
+              onBuy: () {
+                Navigator.pop(sheet);
+                onBuy();
+              },
+              onAddToCart: () {
+                Navigator.pop(sheet);
+                onAddToCart();
+              },
+              onOpen: st.preview
+                  ? null
+                  : () {
+                      Navigator.pop(sheet);
+                      onOpen();
+                    },
+              deal: st.shop.liveDeal,
+              shopRating: st.shop.rating,
+              isOwner: st.isOwner,
+              preview: st.preview,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  void _dealSheet(BuildContext context) {
+    final deal = stage.shop.liveDeal!;
+    showStageBuySheet(
+      context,
+      builder: (sheet) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          StageDealBanner(deal: deal, style: StageStyle.onVideo(stage.style.accent)),
+          const SizedBox(height: 12),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.brandBlue,
+              foregroundColor: AppColors.brandWhite,
+              minimumSize: const Size.fromHeight(40),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+            ),
+            onPressed: stage.preview
+                ? null
+                : () {
+                    Navigator.pop(sheet);
+                    onDeal();
+                  },
+            child: Text(deal.productIds.isEmpty ? 'Shop the deal' : 'See the deal items'),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -895,32 +927,42 @@ class _StageArea extends ConsumerWidget {
     final p = st.product;
     final s = st.style;
     final onLive = streamId != null;
+    // One scale from the screen: 1.0 on a 393 pt wide phone.
+    final k = (width / 393).clamp(0.82, 1.2);
+    final edge = 10.0 * k;
     // Typing (keyboard up) or a very short screen: just the conversation.
-    final tight = height < 260 || _keyboardUp(context);
-    // Live: a taller chat. No live: one Ova line, so the product gets the room.
-    final chatH = tight ? height : (onLive ? (height * 0.30).clamp(96.0, 190.0) : (height * 0.22).clamp(88.0, 150.0));
-    final cardW = (width * 0.37).clamp(146.0, 196.0);
+    final tight = height < 240 || _keyboardUp(context);
 
-    // The product stands centred-left in its own column; the card never covers
-    // its platform or its loading / turn chips.
-    final zoneLeft = _edge + _rail + _gap;
-    final zoneRight = _edge + cardW + _gap;
-    final zoneW = math.max(120.0, width - zoneLeft - zoneRight);
-    final tableW = (zoneW * 0.98).clamp(130.0, 300.0);
+    final rail = 40.0 * k;
+    final cardW = (width * 0.34).clamp(128.0, 180.0);
+    final deal = st.shop.liveDeal;
+    final hasDeal = deal != null && deal.active;
+    // Right column: deal pill over the small card.
+    final rightCol = 108.0 + (hasDeal ? 32.0 : 0.0);
+    final chatH = tight ? height : (onLive ? (height * 0.27).clamp(92.0, 168.0) : (height * 0.17).clamp(60.0, 112.0)).toDouble();
+    final lower = math.max(chatH, rightCol);
+    final chatW = width - edge * 2 - cardW - _gap;
+
+    // The 360° stage: centred, between the rail and its mirror.
+    final side = edge + rail + _gap;
+    final zoneW = math.max(140.0, width - side * 2);
+    final zoneH = math.max(0.0, height - lower - _gap);
+    final tableW = (zoneW * 0.9).clamp(150.0, 340.0);
     final tableH = StageTurntable.heightFor(tableW);
-    final above = math.max(0.0, height - chatH - _gap);
-    // Without live video the stage centres itself between header and chat;
-    // on a live it sits right above the chat, under the seller.
-    final band = math.min(above, math.max(300.0, zoneW * 1.5 + tableH * 0.6));
-    final lift = onLive ? 0.0 : (above - band) / 2;
-    final base = chatH + _gap + lift;
-    final zoneTop = onLive ? 0.0 : lift;
+    final band = math.min(zoneH, math.max(tableH + 120, tableW * 1.05 + tableH * 0.5));
+    final lift = (zoneH - band) / 2;
+    final bandTop = lift;
+    final bandBottom = lower + _gap + lift;
 
-    final swatches = [for (final v in p.variants) if (v.swatch != null) v.swatch!];
+    final swatches = [
+      for (final v in p.variants)
+        if (v.swatch != null) v.swatch!,
+    ];
     final cart = st.preview ? 0 : (ref.watch(cartProvider).value?.length ?? 0);
     final loves = onLive ? ref.watch(studioReactionsProvider(streamId!).select((r) => r.loves)) : 0;
     final handsOn = st.canPresent;
     final following = onLive && !handsOn && !st.explore;
+    final hint = onLive && !handsOn && p.has3d;
 
     final viewer = Product3DViewer(
       key: ValueKey(p.id),
@@ -938,30 +980,21 @@ class _StageArea extends ConsumerWidget {
       animation: onLive && p.modelAnimations.contains(st.show.animation) ? st.show.animation : null,
     );
 
-    final card = StageBuyCard(
-      product: p,
-      style: s,
-      variant: st.variant,
-      onVariant: st.onVariant,
-      onBuy: onBuy,
-      onAddToCart: onAddToCart,
-      onOpen: st.preview ? null : (onLive ? () => st.onPreview(p) : onOpen),
-      deal: st.shop.liveDeal,
-      shopRating: st.shop.rating,
-      isOwner: st.isOwner,
-      preview: st.preview,
+    Widget railItem(Widget b) => Padding(
+      padding: EdgeInsets.symmetric(vertical: 5 * k),
+      child: b,
     );
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
         if (!tight) ...[
-          // Product on its turntable.
+          // 360° stage, centred.
           Positioned(
-            left: zoneLeft,
-            right: zoneRight,
-            top: zoneTop,
-            bottom: base,
+            left: side,
+            right: side,
+            top: bandTop,
+            bottom: bandBottom,
             child: Semantics(
               button: !st.preview,
               label: p.has3d ? '${p.name} in 3D. Drag to turn it, tap for details' : 'Open ${p.name}',
@@ -979,13 +1012,15 @@ class _StageArea extends ConsumerWidget {
                       left: 0,
                       right: 0,
                       bottom: 0,
-                      child: Center(child: StageTurntable(style: s, width: tableW, showTurnHint: p.has3d)),
+                      child: Center(
+                        child: StageTurntable(style: s, width: tableW, showTurnHint: p.has3d),
+                      ),
                     ),
                     Positioned(
                       left: 0,
                       right: 0,
-                      top: onLive && !handsOn && p.has3d ? 52 : 8,
-                      bottom: tableH * 0.5,
+                      top: hint ? 34 : 0,
+                      bottom: tableH * 0.52,
                       child: IgnorePointer(
                         ignoring: !handsOn,
                         child: AnimatedSwitcher(
@@ -1000,130 +1035,166 @@ class _StageArea extends ConsumerWidget {
                         ),
                       ),
                     ),
+                    // Following the presenter, or turning it yourself.
+                    if (hint)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        top: 0,
+                        child: Center(
+                          child: _FollowHint(style: s, exploring: st.explore, onBack: st.onFollowPresenter),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
           ),
-          // Following the presenter, or exploring alone.
-          if (onLive && !handsOn && p.has3d)
-            Positioned(
-              left: zoneLeft,
-              right: zoneRight,
-              top: 16,
-              child: Center(
-                child: _FollowHint(style: s, exploring: st.explore, onBack: st.onFollowPresenter),
-              ),
-            ),
           if (onLive && st.show.spotlight != null)
-            Positioned(left: zoneLeft, right: _edge, top: 32, child: SpotlightCard(show: st.show, style: s)),
-          // Left rail.
+            Positioned(
+              left: side,
+              right: edge,
+              top: 8,
+              child: SpotlightCard(show: st.show, style: s),
+            ),
+          // Slim rail, left, centred on the stage.
           Positioned(
-            left: _edge,
-            top: zoneTop,
-            bottom: base,
-            width: _rail,
-            child: Align(
-              alignment: Alignment.bottomCenter,
+            left: edge,
+            top: bandTop,
+            bottom: bandBottom,
+            width: rail + 8,
+            child: Center(
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomCenter,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (p.has3d)
-                      _railGap(StageRailButton(
-                        label: '3D',
-                        semanticLabel: 'Open in 3D and AR',
-                        style: s,
-                        visual: Icon(Icons.view_in_ar_rounded, size: 21, color: Color.lerp(s.accent, AppColors.brandWhite, s.dark ? 0.45 : 0)),
-                        onTap: st.preview ? null : onOpen,
-                      )),
+                      railItem(
+                        StageRailButton(
+                          label: '3D',
+                          semanticLabel: 'Open in 3D and AR',
+                          style: s,
+                          size: rail,
+                          visual: Icon(
+                            Icons.view_in_ar_rounded,
+                            size: 18 * k,
+                            color: Color.lerp(s.accent, AppColors.brandWhite, s.dark ? 0.45 : 0),
+                          ),
+                          onTap: st.preview ? null : onOpen,
+                        ),
+                      ),
                     if (swatches.isNotEmpty)
-                      _railGap(StageRailButton(
-                        label: 'Colors',
-                        semanticLabel: 'Choose a color, ${swatches.length} options',
-                        style: s,
-                        visual: SwatchCluster(colors: swatches, size: 9),
-                        onTap: st.onColors,
-                      )),
+                      railItem(
+                        StageRailButton(
+                          label: 'Colors',
+                          semanticLabel: 'Choose a color, ${swatches.length} options',
+                          style: s,
+                          size: rail,
+                          visual: SwatchCluster(colors: swatches, size: 8 * k),
+                          onTap: st.onColors,
+                        ),
+                      ),
                     if (st.shelf.length > 1 && !st.canPresent)
-                      _railGap(StageRailButton(
-                        label: 'Items',
-                        semanticLabel: '${st.shelf.length} items in this shop',
-                        style: s,
-                        visual: Icon(Icons.grid_view_rounded, size: 19, color: s.fg),
-                        badge: st.shelf.length,
-                        onTap: st.onItems,
-                      )),
+                      railItem(
+                        StageRailButton(
+                          label: 'Items',
+                          semanticLabel: '${st.shelf.length} items in this shop',
+                          style: s,
+                          size: rail,
+                          visual: Icon(Icons.grid_view_rounded, size: 16 * k, color: s.fg),
+                          badge: st.shelf.length,
+                          onTap: st.onItems,
+                        ),
+                      ),
                     if (cart > 0)
-                      _railGap(StageRailButton(
-                        label: 'Cart',
-                        semanticLabel: 'Your cart, $cart items',
-                        style: s,
-                        visual: Icon(Icons.shopping_bag_outlined, size: 19, color: s.fg),
-                        badge: cart,
-                        onTap: () => showShopCartSheet(context),
-                      )),
+                      railItem(
+                        StageRailButton(
+                          label: 'Cart',
+                          semanticLabel: 'Your cart, $cart items',
+                          style: s,
+                          size: rail,
+                          visual: Icon(Icons.shopping_bag_outlined, size: 16 * k, color: s.fg),
+                          badge: cart,
+                          onTap: () => showShopCartSheet(context),
+                        ),
+                      ),
                   ],
                 ),
               ),
             ),
           ),
-          // Product card, right, above the hearts.
+          // Deal pill over the small product card, lower right.
           Positioned(
-            right: _edge,
-            top: zoneTop,
-            bottom: base,
+            right: edge,
+            bottom: 0,
             width: cardW,
-            child: Align(
-              alignment: Alignment.bottomRight,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.bottomRight,
-                child: SizedBox(
-                  width: cardW,
-                  child: card
-                      .animate(key: ValueKey('card_${p.id}'))
-                      .fadeIn(duration: 260.ms)
-                      .slideX(begin: 0.06, end: 0, curve: Curves.easeOutCubic),
-                ),
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (hasDeal) ...[
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: StageDealPill(
+                      key: ValueKey('deal_${deal.endsAt.millisecondsSinceEpoch}'),
+                      deal: deal,
+                      onTap: st.preview ? null : () => _dealSheet(context),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                StageMiniBuyCard(
+                      product: p,
+                      style: s,
+                      variant: st.variant,
+                      onBuy: onBuy,
+                      onAddToCart: onAddToCart,
+                      onExpand: () => _details(context),
+                      deal: st.shop.liveDeal,
+                      isOwner: st.isOwner,
+                      preview: st.preview,
+                    )
+                    .animate(key: ValueKey('card_${p.id}'))
+                    .fadeIn(duration: 240.ms)
+                    .slideY(begin: 0.1, end: 0, curve: Curves.easeOutCubic),
+              ],
             ),
           ),
+          // Hearts rise above the card on the right edge, with the like count.
+          if (onLive)
+            Positioned(
+              right: 0,
+              bottom: rightCol + 6,
+              width: 52,
+              height: math.min(170.0, math.max(60.0, zoneH * 0.45)),
+              child: Stack(
+                clipBehavior: Clip.none,
+                alignment: Alignment.bottomCenter,
+                children: [
+                  Positioned.fill(
+                    child: LiveHearts(streamId: streamId!, rise: math.min(150.0, zoneH * 0.4)),
+                  ),
+                  if (loves > 0) StageLikeCount(count: loves, style: s),
+                ],
+              ),
+            ),
         ],
-        // Chat, bottom left.
+        // Chat, lower left (the whole width while typing).
         if (!st.preview && st.active)
           Positioned(
-            left: _edge,
-            right: _edge + (onLive ? _hearts : 0),
+            left: edge,
+            width: tight ? width - edge * 2 : chatW,
             bottom: 0,
-            height: chatH,
+            height: tight ? height : chatH,
             child: onLive
                 ? StageLiveChat(streamId: streamId!, shop: st.shop, style: s)
                 : (st.assistant != null ? StageOvaChat(assistant: st.assistant!, style: s) : const SizedBox.shrink()),
           ),
-        // Hearts rising on the right edge, with the like count.
-        if (onLive && !tight)
-          Positioned(
-            right: 4,
-            bottom: 0,
-            width: _hearts + 8,
-            height: chatH,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.bottomCenter,
-              children: [
-                Positioned(left: 0, right: 0, bottom: 30, top: 0, child: LiveHearts(streamId: streamId!, rise: chatH - 40)),
-                if (loves > 0) StageLikeCount(count: loves, style: s),
-              ],
-            ),
-          ),
       ],
     );
   }
-
-  static Widget _railGap(Widget child) => Padding(padding: const EdgeInsets.only(top: 8), child: child);
 }
 
 /// Live viewers: who is turning the product — the presenter, or you.

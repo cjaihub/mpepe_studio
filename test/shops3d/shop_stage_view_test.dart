@@ -75,6 +75,7 @@ Future<FakeFirebaseFirestore> _pump(
     ),
   ));
   await tester.pump(const Duration(milliseconds: 600));
+  await tester.pump(const Duration(milliseconds: 400)); // entrance animations finish
   return db;
 }
 
@@ -94,59 +95,67 @@ const _dark = StageStyle.onVideo(Color(0xFF0C4FA8));
 
 void main() {
   group('stage layout', () {
-    testWidgets('full-bleed: shop and seller cards top left, close top right, no frame', (tester) async {
+    testWidgets('one slim top bar: shop, seller and close; the stage is full-bleed', (tester) async {
       await _pump(tester);
-      expect(find.byType(StageShopChip), findsOneWidget);
+      expect(find.byType(StageTopBar), findsOneWidget);
       expect(find.text('Kiko Sneakers'), findsOneWidget);
-      expect(find.text('Verified Business'), findsOneWidget);
-      // Seller's real profile name, with "Seller" when nobody is live.
-      expect(find.text('Kevin Otieno'), findsOneWidget);
-      expect(find.text('Seller'), findsOneWidget);
-      expect(find.text('Fashion · Shoes'), findsOneWidget);
+      // Seller's real profile name and the shop's tier on the second line.
+      expect(find.textContaining('Kevin Otieno', findRichText: true), findsOneWidget);
+      expect(find.textContaining('Verified Business', findRichText: true), findsOneWidget);
       expect(find.byTooltip('Close'), findsOneWidget);
       expect(find.byType(StageScrims), findsOneWidget);
-      // Shop chip sits above the seller card, both on the left; close is on the right.
-      final chip = tester.getRect(find.byType(StageShopChip));
-      final seller = tester.getRect(find.byType(StageSellerCard));
-      final close = tester.getRect(find.byTooltip('Close'));
-      expect(chip.bottom, lessThanOrEqualTo(seller.top));
-      expect(close.left, greaterThan(chip.right));
+      // Slim: the bar stays under 60 pt tall.
+      expect(tester.getSize(find.byType(StageTopBar)).height, lessThan(60));
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
 
-    testWidgets('a live shows LIVE, viewers, the live seller and the live title', (tester) async {
+    testWidgets('a live shows LIVE, viewers and "Live seller" in the same bar', (tester) async {
       await _pump(tester, live: const ShopLive(streamId: 's1', title: 'Friday sneaker drop', viewerCount: 24800));
+      final bar = tester.getRect(find.byType(StageTopBar));
       expect(find.byType(StageLivePill), findsOneWidget);
-      expect(find.text('LIVE'), findsOneWidget);
       expect(find.text('24.8K'), findsOneWidget);
-      expect(find.text('Live seller'), findsOneWidget);
-      expect(find.text('Friday sneaker drop'), findsOneWidget);
+      expect(find.textContaining('Live seller', findRichText: true), findsOneWidget);
+      expect(tester.getRect(find.byType(StageLivePill)).center.dy, closeTo(bar.center.dy, 4));
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
 
-    testWidgets('product card on the right, rail on the left, bottom bar at the bottom', (tester) async {
+    testWidgets('small card lower right, 360 stage centred, slim rail left, bar at the bottom', (tester) async {
       await _pump(tester);
-      final card = tester.getRect(find.byType(StageBuyCard));
-      expect(card.right, greaterThan(390 - 20));
+      final card = tester.getRect(find.byType(StageMiniBuyCard));
+      expect(card.right, greaterThan(390 - 16));
+      expect(card.width, lessThan(390 * 0.4));
       expect(find.text('Kiko Runner'), findsOneWidget);
-      expect(find.text('Buy now'), findsOneWidget);
-      expect(find.text('Add to cart'), findsOneWidget);
-      // Colours rail button from the real variants; Items because the shop has two.
+      expect(find.text('Buy'), findsOneWidget);
+      expect(find.byTooltip('Add to cart'), findsOneWidget);
+      // The turntable is centred on the screen.
+      final table = tester.getRect(find.byType(StageTurntable));
+      expect(table.center.dx, closeTo(195, 2));
       final colors = tester.getRect(find.widgetWithText(StageRailButton, 'Colors'));
-      expect(colors.left, lessThan(card.left));
+      expect(colors.right, lessThan(table.left + 20));
       expect(find.widgetWithText(StageRailButton, 'Items'), findsOneWidget);
-      // No 3D button without a model.
-      expect(find.widgetWithText(StageRailButton, '3D'), findsNothing);
+      expect(find.widgetWithText(StageRailButton, '3D'), findsNothing); // no model
       final bar = tester.getRect(find.byType(StageBottomBar));
       expect(bar.top, greaterThan(card.bottom));
+      expect(bar.height, lessThan(44));
       expect(find.text('Ask Ova about this shop…'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
 
-    for (final size in const [Size(360, 640), Size(320, 568), Size(430, 932)]) {
+    testWidgets('tapping the small card opens the full details', (tester) async {
+      await _pump(tester);
+      await tester.tap(find.text('Kiko Runner'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(StageBuyCard), findsOneWidget);
+      expect(find.text('Buy now'), findsOneWidget);
+      expect(find.text('(12.5K reviews)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _unmount(tester);
+    });
+
+    for (final size in const [Size(360, 640), Size(320, 568), Size(430, 932), Size(820, 1180)]) {
       testWidgets('fits without overflow on ${size.width.toInt()}×${size.height.toInt()}', (tester) async {
         await _pump(
           tester,
@@ -161,7 +170,8 @@ void main() {
           ),
         );
         expect(tester.takeException(), isNull);
-        expect(find.byType(StageDealBanner), findsOneWidget);
+        expect(find.byType(StageDealPill), findsOneWidget);
+        expect(find.text('25% off'), findsOneWidget);
         await _unmount(tester);
       });
     }
@@ -172,7 +182,7 @@ void main() {
         brightness: Brightness.light,
         shop: const Shop3D(id: 'u1', ownerId: 'u1', name: 'Kiko Sneakers', stage: StageConfig(backdrop: StageBackdrop.daylight)),
       );
-      final style = tester.widget<StageShopChip>(find.byType(StageShopChip)).style;
+      final style = tester.widget<StageTopBar>(find.byType(StageTopBar)).style;
       expect(style.dark, isFalse);
       expect(tester.takeException(), isNull);
       await _unmount(tester);
@@ -293,6 +303,14 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
+    testWidgets('deal pill shows the offer and a mm:ss countdown', (tester) async {
+      final deal = LiveDeal(title: 'Big deal', percentOff: 25, endsAt: DateTime.now().add(const Duration(minutes: 12, seconds: 30)));
+      await tester.pumpWidget(_host(StageDealPill(deal: deal, onTap: () {})));
+      expect(find.text('25% off'), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^12:[23]\d$')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
     testWidgets("chat rows: the seller's messages carry the Host tag", (tester) async {
       await tester.pumpWidget(_host(const Column(
         mainAxisSize: MainAxisSize.min,
@@ -302,7 +320,7 @@ void main() {
         ],
       )));
       expect(find.text('Host'), findsOneWidget);
-      expect(find.text('Is size 42 left?'), findsOneWidget);
+      expect(find.textContaining('Is size 42 left?', findRichText: true), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

@@ -419,3 +419,259 @@ class _CartButton extends StatelessWidget {
     );
   }
 }
+
+/// The small glass product card on the live stage: colour dot (or photo),
+/// one-line name, price with the struck price and discount, a small Buy and
+/// an add-to-cart icon. Tapping the card opens the full details
+/// ([StageBuyCard]) in a sheet.
+class StageMiniBuyCard extends StatelessWidget {
+  const StageMiniBuyCard({
+    super.key,
+    required this.product,
+    required this.style,
+    required this.variant,
+    required this.onBuy,
+    required this.onExpand,
+    this.onAddToCart,
+    this.deal,
+    this.isOwner = false,
+    this.preview = false,
+  });
+
+  final ShopProduct product;
+  final StageStyle style;
+  final ProductVariant? variant;
+  final VoidCallback onBuy;
+
+  /// Opens the full details sheet.
+  final VoidCallback? onExpand;
+  final VoidCallback? onAddToCart;
+  final LiveDeal? deal;
+  final bool isOwner;
+  final bool preview;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = product;
+    final s = style;
+    final onDeal = deal != null && deal!.appliesTo(p.id);
+    final price = onDeal ? deal!.priceFor(p.price, p.currency) : p.price;
+    final listPrice = onDeal ? p.price : p.compareAtPrice;
+    final pct = onDeal ? deal!.percentOff : p.discountPercent;
+    final soldOut = p.soldOut || (variant?.soldOut ?? false);
+    final canBuy = !isOwner && !soldOut && p.price > 0 && !preview;
+    final thumb = p.gallery.isEmpty ? '' : p.gallery.first;
+
+    Widget lead() {
+      if (variant?.swatch != null) {
+        return Container(
+          width: 18,
+          height: 18,
+          decoration: BoxDecoration(
+            color: variant!.swatch,
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.brandWhite.withValues(alpha: 0.8), width: 1.5),
+          ),
+        );
+      }
+      if (thumb.isNotEmpty) {
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(6),
+          child: SizedBox(width: 22, height: 22, child: StageImage(url: thumb, style: s, cacheWidth: 66)),
+        );
+      }
+      return Icon(Icons.shopping_bag_outlined, size: 16, color: s.fgSecondary);
+    }
+
+    return StageGlass(
+      style: s,
+      radius: AppRadius.md,
+      tint: AppColors.brandBlue,
+      padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: onExpand != null,
+            label: '${p.name}, ${formatShopPrice(price, p.currency)}. Show details',
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onExpand == null
+                  ? null
+                  : () {
+                      HapticFeedback.selectionClick();
+                      onExpand!();
+                    },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      lead(),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.small(s.fg).copyWith(fontWeight: FontWeight.w700, fontSize: 12),
+                        ),
+                      ),
+                      if (onExpand != null) Icon(Icons.keyboard_arrow_up_rounded, size: 16, color: s.fgSecondary),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      children: [
+                        Text(
+                          formatShopPrice(price, p.currency),
+                          style: AppTypography.callout(s.fg).copyWith(fontWeight: FontWeight.w800, fontSize: 14.5, letterSpacing: -0.2),
+                        ),
+                        if (pct != null && listPrice != null) ...[
+                          const SizedBox(width: 5),
+                          Text(
+                            formatShopPrice(listPrice, p.currency),
+                            style: AppTypography.micro(s.fgSecondary).copyWith(
+                              fontSize: 10,
+                              decoration: TextDecoration.lineThrough,
+                              decorationColor: s.fgSecondary,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                            decoration: BoxDecoration(color: AppColors.brandPink, borderRadius: BorderRadius.circular(AppRadius.xs)),
+                            child: Text(
+                              '-$pct%',
+                              style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w900, fontSize: 9),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          Row(
+            children: [
+              Expanded(
+                child: _MiniBuy(
+                  label: isOwner ? 'Yours' : (soldOut ? 'Sold out' : 'Buy'),
+                  onTap: canBuy ? onBuy : null,
+                  style: s,
+                ),
+              ),
+              if (onAddToCart != null && !isOwner) ...[
+                const SizedBox(width: 6),
+                Tooltip(
+                  message: 'Add to cart',
+                  child: Semantics(
+                    button: true,
+                    label: 'Add to cart',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: canBuy
+                          ? () {
+                              HapticFeedback.lightImpact();
+                              onAddToCart!();
+                            }
+                          : null,
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(AppRadius.sm),
+                          color: s.fg.withValues(alpha: 0.08),
+                          border: Border.all(color: s.fg.withValues(alpha: 0.22)),
+                        ),
+                        child: Icon(Icons.add_shopping_cart_rounded, size: 15, color: canBuy ? s.fg : s.fgMuted),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MiniBuy extends StatelessWidget {
+  const _MiniBuy({required this.label, required this.onTap, required this.style});
+  final String label;
+  final VoidCallback? onTap;
+  final StageStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onTap != null;
+    return Semantics(
+      button: true,
+      enabled: on,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: on
+            ? () {
+                HapticFeedback.mediumImpact();
+                onTap!();
+              }
+            : null,
+        child: Container(
+          height: 30,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            color: on ? AppColors.brandBlue : style.hairline,
+            boxShadow: on ? [BoxShadow(color: AppColors.brandBlue.withValues(alpha: 0.45), blurRadius: 10, offset: const Offset(0, 3))] : null,
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppTypography.small(on ? AppColors.brandWhite : style.fgMuted).copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Full product details over the stage: the same [StageBuyCard] content on a
+/// dark sheet, so the live keeps playing behind it.
+Future<void> showStageBuySheet(BuildContext context, {required WidgetBuilder builder}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: AppColors.darkSurface,
+    barrierColor: AppColors.brandBlack.withValues(alpha: 0.35),
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
+    builder: (sheet) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 36,
+              height: 4,
+              margin: const EdgeInsets.only(bottom: 12),
+              decoration: BoxDecoration(color: AppColors.textMuted, borderRadius: BorderRadius.circular(AppRadius.full)),
+            ),
+            builder(sheet),
+          ],
+        ),
+      ),
+    ),
+  );
+}

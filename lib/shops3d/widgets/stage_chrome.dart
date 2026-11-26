@@ -449,8 +449,8 @@ class _StageLivePillState extends State<StageLivePill> with SingleTickerProvider
       label: 'Live now',
       excludeSemantics: true,
       child: Container(
-        height: 28,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        height: 24,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: AppColors.liveRed,
           borderRadius: BorderRadius.circular(AppRadius.full),
@@ -462,15 +462,15 @@ class _StageLivePillState extends State<StageLivePill> with SingleTickerProvider
             FadeTransition(
               opacity: Tween(begin: 0.45, end: 1.0).animate(_c),
               child: Container(
-                width: 7,
-                height: 7,
+                width: 6,
+                height: 6,
                 decoration: const BoxDecoration(color: AppColors.brandWhite, shape: BoxShape.circle),
               ),
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Text(
               'LIVE',
-              style: AppTypography.micro(AppColors.brandWhite).copyWith(fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 0.9),
+              style: AppTypography.micro(AppColors.brandWhite).copyWith(fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 0.8),
             ),
           ],
         ),
@@ -493,17 +493,17 @@ class StageViewersPill extends StatelessWidget {
       child: StageGlass(
         style: style,
         radius: AppRadius.full,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         child: SizedBox(
-          height: 26,
+          height: 22,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.visibility_outlined, size: 14, color: style.fg),
-              const SizedBox(width: 5),
+              Icon(Icons.visibility_outlined, size: 12, color: style.fg),
+              const SizedBox(width: 4),
               Text(
                 compactCount(count),
-                style: AppTypography.small(style.fg).copyWith(
+                style: AppTypography.caption(style.fg).copyWith(
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()],
                 ),
@@ -578,7 +578,7 @@ class StageRoundButton extends StatelessWidget {
 
 // ───────────────────────────── Side rail ─────────────────────────────
 
-/// Square glass button on the left rail: a visual on top, a short label under it.
+/// Slim rail control: a small round glass button with a tiny label under it.
 class StageRailButton extends StatelessWidget {
   const StageRailButton({
     super.key,
@@ -588,6 +588,7 @@ class StageRailButton extends StatelessWidget {
     this.onTap,
     this.badge = 0,
     this.semanticLabel,
+    this.size = 38,
   });
 
   final String label;
@@ -596,57 +597,61 @@ class StageRailButton extends StatelessWidget {
   final VoidCallback? onTap;
   final int badge;
   final String? semanticLabel;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
-    return _Pressable(
-      label: semanticLabel ?? label,
-      onTap: onTap,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          StageGlass(
-            style: style,
-            radius: AppRadius.md,
-            padding: const EdgeInsets.fromLTRB(3, 7, 3, 6),
-            child: SizedBox(
-              width: 44,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  SizedBox(height: 22, child: Center(child: visual)),
-                  const SizedBox(height: 3),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.fade,
-                    softWrap: false,
-                    style: AppTypography.caption(style.fg).copyWith(fontWeight: FontWeight.w700, fontSize: 10.5),
+    return Tooltip(
+      message: semanticLabel ?? label,
+      child: _Pressable(
+        label: semanticLabel ?? label,
+        onTap: onTap,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                StageGlass(
+                  style: style,
+                  shape: BoxShape.circle,
+                  padding: EdgeInsets.zero,
+                  child: SizedBox(width: size - 2, height: size - 2, child: Center(child: visual)),
+                ),
+                if (badge > 0)
+                  Positioned(
+                    right: -3,
+                    top: -3,
+                    child: Container(
+                      constraints: const BoxConstraints(minWidth: 15),
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: AppColors.brandPink,
+                        borderRadius: BorderRadius.circular(AppRadius.full),
+                        border: Border.all(color: AppColors.brandWhite.withValues(alpha: 0.9), width: 1),
+                      ),
+                      child: Text(
+                        '$badge',
+                        textAlign: TextAlign.center,
+                        style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800, fontSize: 8.5),
+                      ),
+                    ),
                   ),
-                ],
+              ],
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              maxLines: 1,
+              softWrap: false,
+              style: AppTypography.micro(style.fg).copyWith(
+                fontSize: 9,
+                fontWeight: FontWeight.w700,
+                shadows: [Shadow(color: AppColors.brandBlack.withValues(alpha: 0.7), blurRadius: 4)],
               ),
             ),
-          ),
-          if (badge > 0)
-            Positioned(
-              right: -4,
-              top: -4,
-              child: Container(
-                constraints: const BoxConstraints(minWidth: 18),
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: AppColors.brandPink,
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                  border: Border.all(color: AppColors.brandWhite.withValues(alpha: 0.9), width: 1),
-                ),
-                child: Text(
-                  '$badge',
-                  textAlign: TextAlign.center,
-                  style: AppTypography.micro(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800),
-                ),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -692,14 +697,14 @@ class StageTurntable extends StatefulWidget {
   final double width;
   final bool showTurnHint;
 
-  static double heightFor(double width) => width * 0.42;
+  static double heightFor(double width) => width * 0.46;
 
   @override
   State<StageTurntable> createState() => _StageTurntableState();
 }
 
 class _StageTurntableState extends State<StageTurntable> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 7));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 12));
 
   @override
   void didChangeDependencies() {
@@ -750,43 +755,36 @@ class _StageTurntableState extends State<StageTurntable> with SingleTickerProvid
 class _TurntablePainter extends CustomPainter {
   _TurntablePainter(this.style, this.t);
   final StageStyle style;
+
+  /// 0 to 1 over one cycle of the controller.
   final double t;
+
+  // Fixed spread for the rising specks (no randomness per frame).
+  static const _specks = [0.08, 0.27, 0.41, 0.55, 0.69, 0.83, 0.18, 0.62, 0.92, 0.36];
 
   @override
   void paint(Canvas canvas, Size size) {
     final accent = style.accent;
-    final glowHi = Color.lerp(accent, AppColors.brandWhite, 0.45)!;
-    final c = Offset(size.width / 2, size.height * 0.42);
-    final top = Rect.fromCenter(center: c, width: size.width * 0.78, height: size.height * 0.40);
-    final depth = size.height * 0.12;
+    final glowHi = Color.lerp(accent, AppColors.brandWhite, 0.5)!;
+    final c = Offset(size.width / 2, size.height * 0.46);
+    final top = Rect.fromCenter(center: c, width: size.width * 0.70, height: size.height * 0.36);
+    final depth = size.height * 0.10;
 
-    // Light pooled on the floor around the platform.
+    // Light pooled on the floor.
     canvas.drawOval(
-      top.inflate(size.width * 0.08).shift(Offset(0, depth)),
+      top.inflate(size.width * 0.10).shift(Offset(0, depth)),
       Paint()
-        ..color = accent.withValues(alpha: 0.38)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 26),
+        ..color = accent.withValues(alpha: 0.30)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 24),
     );
 
-    // Outer floor ring.
-    final floor = top.inflate(size.width * 0.06).shift(Offset(0, depth * 1.4));
-    canvas.drawOval(
-      floor,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..color = glowHi.withValues(alpha: 0.55)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5),
-    );
-
-    // Disc side (the thickness), then the top face.
-    final sideBox = Rect.fromLTRB(top.left, top.top, top.right, top.bottom + depth);
+    // Disc body.
     final sidePaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topCenter,
         end: Alignment.bottomCenter,
         colors: [AppColors.darkSurfaceHighlight, AppColors.darkBackground],
-      ).createShader(sideBox);
+      ).createShader(Rect.fromLTRB(top.left, top.top, top.right, top.bottom + depth));
     canvas.drawOval(top.shift(Offset(0, depth)), sidePaint);
     canvas.drawRect(Rect.fromLTRB(top.left, top.center.dy, top.right, top.center.dy + depth), sidePaint);
     canvas.drawOval(
@@ -795,11 +793,37 @@ class _TurntablePainter extends CustomPainter {
         ..shader = RadialGradient(
           center: const Alignment(0, -0.2),
           radius: 0.9,
-          colors: [AppColors.darkSurfaceHighlight, AppColors.darkBackground],
+          colors: [Color.lerp(AppColors.darkSurfaceHighlight, accent, 0.14)!, AppColors.darkBackground],
         ).createShader(top),
     );
 
-    // Glowing rim: a wide soft glow under a crisp line.
+    // Contact shadow / reflection right under the model.
+    canvas.drawOval(
+      Rect.fromCenter(center: c.translate(0, -top.height * 0.06), width: top.width * 0.5, height: top.height * 0.34),
+      Paint()
+        ..color = AppColors.brandBlack.withValues(alpha: 0.6)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+    );
+
+    // Layered rings turning in opposite directions: dashed arcs on ellipses.
+    void dashedRing(Rect r, double phase, int dashes, double fill, double alpha, double width) {
+      final step = 2 * math.pi / dashes;
+      final p = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeCap = StrokeCap.round
+        ..strokeWidth = width
+        ..color = glowHi.withValues(alpha: alpha);
+      for (var i = 0; i < dashes; i++) {
+        canvas.drawArc(r, phase + i * step, step * fill, false, p);
+      }
+    }
+
+    final a = t * 2 * math.pi;
+    dashedRing(top.deflate(top.width * 0.08), a, 24, 0.55, 0.45, 1.1);
+    dashedRing(top.deflate(top.width * 0.19), -a * 0.6, 10, 0.35, 0.35, 1.0);
+    dashedRing(top.inflate(size.width * 0.07).shift(Offset(0, depth * 1.4)), -a * 0.35, 40, 0.5, 0.38, 1.0);
+
+    // Glowing rim: soft glow under a crisp line, and the lit lower edge.
     canvas.drawOval(
       top,
       Paint()
@@ -812,10 +836,9 @@ class _TurntablePainter extends CustomPainter {
       top,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
+        ..strokeWidth = 1.5
         ..color = glowHi,
     );
-    // Lower edge of the disc lights up too.
     canvas.drawArc(
       top.shift(Offset(0, depth)),
       0.15,
@@ -824,27 +847,13 @@ class _TurntablePainter extends CustomPainter {
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = accent.withValues(alpha: 0.7),
+        ..color = accent.withValues(alpha: 0.75),
     );
 
-    // Inner rings drifting outwards.
-    for (var i = 0; i < 3; i++) {
-      final phase = (t + i / 3) % 1.0;
-      final r = Rect.fromCenter(center: c, width: top.width * (0.35 + 0.6 * phase), height: top.height * (0.35 + 0.6 * phase));
-      canvas.drawOval(
-        r,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1
-          ..color = glowHi.withValues(alpha: math.sin(phase * math.pi) * 0.35),
-      );
-    }
-
-    // A light running around the rim.
-    final a = t * 2 * math.pi;
+    // Light sweep running round the rim.
     canvas.drawArc(
       top,
-      a,
+      a * 2,
       0.9,
       false,
       Paint()
@@ -852,12 +861,22 @@ class _TurntablePainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..strokeWidth = 2.6
         ..shader = SweepGradient(
-          startAngle: a,
-          endAngle: a + 0.9,
+          startAngle: a * 2,
+          endAngle: a * 2 + 0.9,
           colors: [glowHi.withValues(alpha: 0), AppColors.brandWhite],
           tileMode: TileMode.clamp,
         ).createShader(top),
     );
+
+    // A few specks of light drifting up off the disc.
+    final speck = Paint();
+    for (var i = 0; i < _specks.length; i++) {
+      final phase = (t * 3 + i / _specks.length) % 1.0;
+      final x = top.left + top.width * (0.12 + 0.76 * _specks[i]);
+      final y = c.dy - phase * size.height * 0.6;
+      speck.color = glowHi.withValues(alpha: math.sin(phase * math.pi) * 0.55);
+      canvas.drawCircle(Offset(x, y), 1.0 + (i % 3) * 0.4, speck);
+    }
   }
 
   @override
@@ -1074,6 +1093,256 @@ class StageLikeCount extends StatelessWidget {
               style: AppTypography.small(style.fg).copyWith(fontWeight: FontWeight.w800, fontFeatures: const [FontFeature.tabularFigures()]),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+// ───────────────────────────── Compact top bar ─────────────────────────────
+
+/// One slim glass bar across the top: the shop (logo, name, tick) with the
+/// seller's small picture tucked on the logo and their name under it, then
+/// LIVE, viewers and close on the same row. Tapping the shop opens the store;
+/// tapping the seller line opens their profile.
+class StageTopBar extends StatelessWidget {
+  const StageTopBar({
+    super.key,
+    required this.shop,
+    required this.style,
+    required this.person,
+    required this.live,
+    this.onShop,
+    this.onSeller,
+    this.onClose,
+    this.follow,
+  });
+
+  final Shop3D shop;
+  final StageStyle style;
+  final StagePerson? person;
+  final ShopLive? live;
+  final VoidCallback? onShop;
+  final VoidCallback? onSeller;
+  final VoidCallback? onClose;
+
+  /// Small follow control next to the seller's name (hidden for the seller).
+  final Widget? follow;
+
+  @override
+  Widget build(BuildContext context) {
+    final live = this.live;
+    final seller = (person?.name.isNotEmpty ?? false) ? person!.name : shop.name;
+    final logo = shop.avatarUrl.startsWith('http')
+        ? StageAvatar(url: shop.avatarUrl, name: shop.name, size: 32, circle: false)
+        : Container(
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [AppColors.brandBlue, AppColors.brandPink],
+              ),
+            ),
+            child: const Icon(Icons.storefront_rounded, size: 18, color: AppColors.brandWhite),
+          );
+
+    return StageGlass(
+      style: style,
+      radius: AppRadius.lg,
+      padding: const EdgeInsets.fromLTRB(6, 5, 6, 5),
+      child: Row(
+        children: [
+          Expanded(
+            child: Row(
+              children: [
+                _Pressable(
+                  label: 'Open ${shop.name}',
+                  onTap: onShop,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      logo,
+                      Positioned(
+                        right: -5,
+                        bottom: -5,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: live != null ? AppColors.brandPink : AppColors.darkSurface, width: 1.5),
+                          ),
+                          child: StageAvatar(url: person?.photoUrl ?? '', name: seller, size: 17),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Flexible(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Pressable(
+                        label: 'Open ${shop.name}',
+                        onTap: onShop,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                shop.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTypography.sectionTitle(style.fg).copyWith(fontWeight: FontWeight.w800, height: 1.2),
+                              ),
+                            ),
+                            if (shop.verified) ...[
+                              const SizedBox(width: 3),
+                              OneovaVerifiedBadge(kind: VerifiedKind.business, level: shop.verifiedLevel, size: 12, plainCheck: true),
+                            ],
+                          ],
+                        ),
+                      ),
+                      _Pressable(
+                        label: 'Seller $seller',
+                        onTap: onSeller,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text.rich(
+                                TextSpan(children: [
+                                  TextSpan(text: seller, style: AppTypography.caption(style.fgSecondary).copyWith(fontWeight: FontWeight.w600)),
+                                  if (person?.verified ?? false)
+                                    WidgetSpan(
+                                      alignment: PlaceholderAlignment.middle,
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(left: 3),
+                                        child: OneovaVerifiedBadge(level: person!.level, size: 10),
+                                      ),
+                                    ),
+                                  TextSpan(
+                                    text: live != null ? '  ·  Live seller' : '  ·  ${shopTierLine(shop)}',
+                                    style: AppTypography.caption(style.fgMuted).copyWith(fontSize: 10.5),
+                                  ),
+                                ]),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (follow != null) ...[const SizedBox(width: 6), follow!],
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 6),
+          if (live != null) ...[
+            const StageLivePill(),
+            const SizedBox(width: 4),
+            StageViewersPill(count: live.viewerCount, style: style),
+          ],
+          if (onClose != null) ...[
+            const SizedBox(width: 4),
+            StageRoundButton(icon: Icons.close_rounded, label: 'Close', style: style, size: 30, iconSize: 17, onTap: onClose),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+// ───────────────────────────── Deal pill ─────────────────────────────
+
+/// The shop's running deal as a small chip: gift, "25% off" and a live
+/// countdown (mm:ss, or h:mm:ss over an hour). Hides itself when it ends.
+class StageDealPill extends StatefulWidget {
+  const StageDealPill({super.key, required this.deal, this.onTap});
+  final LiveDeal deal;
+  final VoidCallback? onTap;
+
+  @override
+  State<StageDealPill> createState() => _StageDealPillState();
+}
+
+class _StageDealPillState extends State<StageDealPill> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      setState(() {});
+      if (!widget.deal.endsAt.isAfter(DateTime.now())) _tick?.cancel();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.deal;
+    final left = d.endsAt.difference(DateTime.now());
+    if (left.isNegative || left == Duration.zero) return const SizedBox.shrink();
+    String two(int n) => n.toString().padLeft(2, '0');
+    final clock = left.inHours > 0
+        ? '${left.inHours}:${two(left.inMinutes % 60)}:${two(left.inSeconds % 60)}'
+        : '${two(left.inMinutes)}:${two(left.inSeconds % 60)}';
+    return Semantics(
+      button: widget.onTap != null,
+      label: '${d.title}: ${d.percentOff}% off, ends in $clock',
+      excludeSemantics: true,
+      child: _Pressable(
+        label: d.title,
+        onTap: widget.onTap,
+        child: Container(
+          height: 26,
+          padding: const EdgeInsets.fromLTRB(7, 0, 4, 0),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            gradient: const LinearGradient(colors: [AppColors.brandPink, AppColors.brandBlue]),
+            border: Border.all(color: AppColors.brandWhite.withValues(alpha: 0.25)),
+            boxShadow: [BoxShadow(color: AppColors.brandPink.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 2))],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.redeem_rounded, size: 14, color: AppColors.brandWhite),
+              const SizedBox(width: 4),
+              Text(
+                '${d.percentOff}% off',
+                style: AppTypography.caption(AppColors.brandWhite).copyWith(fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.brandBlack.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                ),
+                child: Text(
+                  clock,
+                  style: AppTypography.micro(AppColors.brandWhite).copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
