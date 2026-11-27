@@ -134,6 +134,8 @@ import '../social_hub/live/settings/live_destinations_screen.dart';
 import '../social_hub/live/settings/live_recordings_screen.dart';
 import '../social_hub/live/setup/live_setup_config.dart';
 import '../social_hub/live/setup/live_setup_wizard_screen.dart';
+import '../social_hub/live/hub/live_hub_screen.dart';
+import '../social_hub/live/hub/live_schedule_screen.dart';
 import '../social_hub/live/live_room_gate.dart';
 import '../social_hub/live/studio_v2/shell/live_studio_v2_screen.dart';
 import '../social_hub/live/studio_v2/gaming/gaming_lives_screen.dart';
@@ -834,13 +836,23 @@ final routerProvider = Provider<GoRouter>((ref) {
         redirect: _requireAuth,
         builder: (context, state) => const ComputerLogsScreen(),
       ),
-      // Setup wizard: the one way to go live (mode → details → camera →
-      // layout → audience → review), then the Live Studio.
+      // Live page: on air now, go live (again), scheduled and recent lives.
+      GoRoute(path: '/live', redirect: _requireAuth, builder: (context, state) => const LiveHubScreen()),
+      GoRoute(
+        path: '/live/schedule/:id',
+        redirect: _requireAuth,
+        builder: (context, state) => LiveScheduleScreen(scheduleId: state.pathParameters['id']!),
+      ),
+      // Setup wizard: the one way to go live, with steps that fit the type of
+      // live. ?quick=1 opens the last setup at Review; ?schedule= fills it
+      // from a scheduled live.
       GoRoute(
         path: '/live/setup',
         redirect: _requireAuth,
         builder: (context, state) => LiveSetupWizardScreen(
           initialMode: LiveSetupMode.fromQuery(state.uri.queryParameters['mode']),
+          quick: state.uri.queryParameters['quick'] == '1',
+          scheduleId: state.uri.queryParameters['schedule'],
         ),
       ),
       // Old "Go Live" screen → the wizard (keeps ?mode=studio|gaming links).

@@ -64,6 +64,7 @@ import '../auth/widgets/auth_interaction_gate.dart';
 import '../social_hub/feed/widgets/share_sheet.dart';
 import '../widgets/oneova_assistant_overlay.dart';
 import '../backend/money/money_service.dart' show WatchTimeRecorder;
+import '../social_hub/live/hub/live_ranking.dart';
 import 'dart:async';
 import 'dart:ui';
 
@@ -742,15 +743,10 @@ class _ShortVideoFeedScreenState extends ConsumerState<ShortVideoFeedScreen>
         .map((c) => c.creatorId)
         .toSet();
     final myUid = FirebaseAuth.instance.currentUser?.uid;
-    final candidates = streams
+    // Same ranking as the Live page: follows, taste, engagement, size, freshness.
+    final candidates = LiveRanker(followed: followed, taste: ref.read(liveTasteProvider).value ?? const {}).rank(streams
         .where((s) => !present.contains(s.id) && s.hostId != myUid && s.audienceMode != 'private')
-        .where((s) => _currentMode != FeedMode.following || followed.contains(s.hostId))
-        .toList()
-      ..sort((a, b) {
-        final fa = followed.contains(a.hostId) ? 0 : 1;
-        final fb = followed.contains(b.hostId) ? 0 : 1;
-        return fa != fb ? fa - fb : b.viewerCount - a.viewerCount;
-      });
+        .where((s) => _currentMode != FeedMode.following || followed.contains(s.hostId)));
     final room = _maxLiveSlots - present.length;
     if (candidates.isEmpty || room <= 0) return;
 
@@ -781,6 +777,7 @@ class _ShortVideoFeedScreenState extends ConsumerState<ShortVideoFeedScreen>
     final previousWasVideo = _currentPage < _pages.length && _pages[_currentPage] is Content;
     _currentPage = page;
     final item = page < _pages.length ? _pages[page] : null;
+    if (item is LiveFeedSlot) unawaited(ref.read(liveTasteStoreProvider).noteWatched(item.initial.category));
     if (item is! Content) {
       // Live card: every reel goes inactive (and pauses) while it is on screen.
       _playerCompletionSub?.cancel();
@@ -1233,12 +1230,13 @@ class _ShortVideoFeedScreenState extends ConsumerState<ShortVideoFeedScreen>
             if (any >= 0) {
               _pageController.animateToPage(any, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
             } else {
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: const Text('No one is live right now.'),
-                behavior: SnackBarBehavior.floating,
-                action: SnackBarAction(label: 'Go live', onPressed: () => context.push('/live/setup')),
-              ));
+              // Nobody on air: the Live page (go live, coming up, recent).
+              context.push('/live');
             }
+          },
+          onLongPress: () {
+            HapticFeedback.mediumImpact();
+            context.push('/live');
           },
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -2107,11 +2105,19 @@ class _ShortVideoFeedScreenState extends ConsumerState<ShortVideoFeedScreen>
           .scaleXY(begin: 1.0, end: 1.05, duration: 900.ms, curve: Curves.easeInOut);
     }
 
+    final bubbleWidth = _framedLayout ? 56.0 : 48.0;
     return SizedBox(
       width: _framedLayout ? 62 : 54,
       child: Padding(
         padding: const EdgeInsets.only(right: 6),
-        child: Column(
+        // Large system font sizes pushed the label a few pixels past the row;
+        // shrink the bubble to fit instead of overflowing.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
+          child: SizedBox(
+            width: bubbleWidth,
+            child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Stack(
@@ -2172,6 +2178,8 @@ class _ShortVideoFeedScreenState extends ConsumerState<ShortVideoFeedScreen>
               overflow: TextOverflow.ellipsis,
             ),
           ],
+            ),
+          ),
         ),
       ),
     ).animate().fadeIn(duration: 250.ms).slideX(begin: 0.12, end: 0, curve: Curves.easeOutCubic);

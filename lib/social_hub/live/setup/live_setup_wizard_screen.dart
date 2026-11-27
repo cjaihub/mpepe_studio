@@ -1,8 +1,12 @@
 // LIVE SETUP WIZARD — /live/setup  (the unified executive Go-Live wizard)
 //
-// Every "Go live" tap in the app lands here. Six compact, high-density steps,
-// each with a real-time studio mock-up or live camera preview:
-// Mode → Details → Camera & Effects → Studio Layout → Audience → Review.
+// Every "Go live" tap in the app lands here. The steps fit the type of live:
+//   Solo        Mode → Details → Effects → Stage → Audience → Review
+//   Multi-Guest Mode → Details → Guests & walls → Effects → Audience → Review
+//   Game        Mode → Details (game) → Camera bubble → Audience → Review
+//   Sell        Mode → Details → Products → Effects → Audience → Review
+// ?quick=1 opens the last setup at Review with the camera on; ?schedule=<id>
+// fills it from a scheduled live and tells reminder people when it starts.
 
 import 'dart:async';
 import 'dart:io';
@@ -23,19 +27,28 @@ import '../../../backend/live_studio/contracts/studio_ports.dart';
 import '../../../backend/live_studio/fun/studio_fun.dart';
 import '../../../backend/live_studio/media/studio_media_api.dart';
 import '../../../backend/live_studio/security/studio_security_models.dart';
+import '../../../backend/live/services/live_studio_service.dart';
 import '../../../backend/live_studio/settings/studio_settings_controller.dart';
+import '../../../backend/live_studio/table/studio_table_controller.dart';
 import '../../../looks/live/live_look_presets.dart';
 import '../../../looks/live/live_looks_controller.dart';
 import '../../../shared/theme/app_theme.dart';
+import '../../../shops3d/data/currencies.dart';
+import '../../../shops3d/data/shop3d_repository.dart';
+import '../../../shops3d/models/shop_models.dart';
 import '../go_live/go_live_sheets.dart';
+import '../hub/live_schedule_repository.dart';
+import '../hub/schedule_live_sheet.dart';
 import '../studio_v2/join/device_preview.dart';
 import 'live_beauty_panel.dart';
 import 'live_setup_config.dart';
+import 'live_setup_memory.dart';
 import 'live_setup_previews.dart';
 
 enum _Step {
   mode('Mode', 'Choose your studio stage', Icons.dashboard_customize_rounded),
   details('Details', 'Title, cover & category', Icons.edit_note_rounded),
+  products('Products', 'What you’ll sell live', Icons.shopping_bag_rounded),
   devices('Effects', 'Camera, mic, looks & beauty', Icons.videocam_rounded),
   layout('Stage', 'Studio stage & panels', Icons.view_quilt_rounded),
   audience('Audience', 'Watch, chat & broadcast', Icons.groups_rounded),
@@ -47,16 +60,46 @@ enum _Step {
   final IconData icon;
 }
 
+/// Steps for each type of live.
+List<_Step> _flowFor(LiveSetupMode m) => switch (m) {
+      LiveSetupMode.solo => const [_Step.mode, _Step.details, _Step.devices, _Step.layout, _Step.audience, _Step.review],
+      LiveSetupMode.studio => const [_Step.mode, _Step.details, _Step.layout, _Step.devices, _Step.audience, _Step.review],
+      LiveSetupMode.game => const [_Step.mode, _Step.details, _Step.devices, _Step.audience, _Step.review],
+      LiveSetupMode.shop => const [_Step.mode, _Step.details, _Step.products, _Step.devices, _Step.audience, _Step.review],
+    };
+
+/// Step name and headline as they read for this type of live.
+(String, String) _wordsFor(_Step s, LiveSetupMode m) => switch ((s, m)) {
+      (_Step.layout, LiveSetupMode.studio) => ('Guests', 'Guests & studio walls'),
+      (_Step.devices, LiveSetupMode.game) => ('Camera', 'Camera bubble & mic'),
+      (_Step.details, LiveSetupMode.game) => ('Game', 'Game, title & cover'),
+      (_Step.details, LiveSetupMode.shop) => ('Details', 'Title & cover for your sale'),
+      (_Step.audience, LiveSetupMode.shop) => ('Buyers', 'Who can watch & buy'),
+      _ => (s.label, s.headline),
+    };
+
 class LiveSetupWizardScreen extends ConsumerStatefulWidget {
-  const LiveSetupWizardScreen({super.key, this.initialMode = LiveSetupMode.solo});
+  const LiveSetupWizardScreen({super.key, this.initialMode = LiveSetupMode.solo, this.quick = false, this.scheduleId});
   final LiveSetupMode initialMode;
+
+  /// Open the remembered setup at Review, camera on.
+  final bool quick;
+
+  /// Fill from this scheduled live and mark it started when going live.
+  final String? scheduleId;
 
   @override
   ConsumerState<LiveSetupWizardScreen> createState() => _LiveSetupWizardScreenState();
 }
 
 class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
-  late LiveSetupConfig _cfg = LiveSetupConfig(mode: widget.initialMode);
+  late LiveSetupConfig _cfg = LiveSetupConfig(
+    mode: widget.initialMode,
+    category: widget.initialMode == LiveSetupMode.shop ? 'Biz & Shop' : 'Entertainment',
+  );
+
+  /// Opened ready to go (quick / scheduled): Review shows the live camera.
+  bool _ready = false;
   final _pager = PageController();
   final _title = TextEditingController();
   final _game = TextEditingController();
@@ -70,7 +113,9 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
   int? _countdown;
   String? _error;
 
-  _Step get _step => _Step.values[_index];
+  List<_Step> get _flow => _flowFor(_cfg.mode);
+  _Step get _step => _flow[_index.clamp(0, _flow.length - 1)];
+  bool _usesCamera(_Step s) => s == _Step.devices || (s == _Step.review && _ready);
   String get _hostName => FirebaseAuth.instance.currentUser?.displayName?.trim().isNotEmpty == true
       ? FirebaseAuth.instance.currentUser!.displayName!.trim()
       : 'You';
@@ -80,7 +125,7 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
   @override
   void initState() {
     super.initState();
-    unawaited(_loadDefaults());
+    unawaited(_loadDefaults().then((_) => _prefill()));
     unawaited(_loadDestinations());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_syncBeauty());
@@ -109,6 +154,44 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
     }
   }
 
+  /// Quick start (last setup) or a scheduled live: fill and jump to Review.
+  Future<void> _prefill() async {
+    LiveSetupConfig? next;
+    final sid = widget.scheduleId;
+    if (sid != null && sid.isNotEmpty) {
+      final last = await ref.read(liveSetupMemoryProvider).load();
+      final s = await ref.read(liveScheduleRepositoryProvider).getOne(sid).catchError((Object _) => null);
+      if (s != null) {
+        final base = (last ?? _cfg).copyWith(settings: _cfg.settings);
+        next = base.copyWith(
+          mode: s.mode,
+          title: s.title,
+          category: s.category,
+          coverUrl: s.coverUrl,
+          audience: LiveAudience.values.firstWhere((a) => a.wire == s.audienceMode, orElse: () => LiveAudience.public),
+          scheduleId: s.id,
+        );
+      }
+    } else if (widget.quick) {
+      final last = await ref.read(liveSetupMemoryProvider).load();
+      if (last != null) next = last.copyWith(settings: _cfg.settings);
+    }
+    if (!mounted || next == null) return;
+    final cfg = next;
+    setState(() {
+      _cfg = cfg;
+      _ready = true;
+      _index = _flow.length - 1;
+    });
+    _title.text = cfg.title;
+    _game.text = cfg.gameTitle;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_pager.hasClients) _pager.jumpToPage(_index);
+      unawaited(_ensurePreview());
+    });
+  }
+
   @override
   void dispose() {
     _pager.dispose();
@@ -123,14 +206,19 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
   // ─── Navigation ────────────────────────────────────────────────────────────
 
   Future<void> _goTo(int i) async {
-    if (i < 0 || i >= _Step.values.length || _starting) return;
+    if (i < 0 || i >= _flow.length || _starting) return;
     FocusScope.of(context).unfocus();
     HapticFeedback.selectionClick();
     final leaving = _step;
     setState(() => _index = i);
     await _pager.animateToPage(i, duration: const Duration(milliseconds: 260), curve: Curves.easeOutCubic);
-    if (leaving == _Step.devices && _step != _Step.devices) unawaited(_releasePreview());
-    if (_step == _Step.devices) unawaited(_ensurePreview());
+    if (_usesCamera(leaving) && !_usesCamera(_step)) unawaited(_releasePreview());
+    if (_usesCamera(_step)) unawaited(_ensurePreview());
+  }
+
+  void _goToStep(_Step s) {
+    final i = _flow.indexOf(s);
+    if (i >= 0) _goTo(i);
   }
 
   void _back() {
@@ -267,14 +355,15 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
     // Upload cover with a fast 3.5s bound; if still uploading on a slow link,
     // finish in background and patch the stream doc so lsStart never times out.
     Future<String?>? pendingCover;
-    String? coverUrl;
+    String? coverUrl = cfg.coverPath == null ? cfg.coverUrl : null;
     if (cfg.coverPath != null) {
       pendingCover = _uploadCover(uid, cfg.coverPath!);
       coverUrl = await pendingCover.timeout(const Duration(milliseconds: 3500), onTimeout: () => null);
     }
 
-    // Remember this layout for next time (lsSetSettings with no stream).
+    // Remember this layout (server) and the whole setup (this phone) for next time.
     unawaited(_quiet(() => ref.read(studioSettingsApiProvider).save(null, partial)));
+    unawaited(ref.read(liveSetupMemoryProvider).save(cfg));
 
     // Solo Studio, Multi-Guest Studio and Game Live all open the unified Live Studio.
     final started = await ref
@@ -284,7 +373,11 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
           settings: partial,
           gaming: cfg.mode == LiveSetupMode.game,
           gameTitle: cfg.mode == LiveSetupMode.game ? cfg.gameTitle : null,
-          category: cfg.mode == LiveSetupMode.game ? null : cfg.category,
+          category: switch (cfg.mode) {
+            LiveSetupMode.game => null,
+            LiveSetupMode.shop => 'Biz & Shop',
+            _ => cfg.category,
+          },
           coverUrl: coverUrl,
           audienceMode: cfg.audience.wire,
           allowGuestRequests: cfg.acceptsRequests,
@@ -322,17 +415,37 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
             if (cfg.chatMode == LiveChatMode.slow) 'slowSeconds': cfg.slowSeconds,
           })));
     }
-    // 1080p recording and/or real-time restream (lsBroadcast egress).
+    // Sell Live: first product on the table and featured; the rest listed on the stream.
+    if (cfg.mode == LiveSetupMode.shop && cfg.productIds.isNotEmpty) {
+      final first = cfg.productIds.first;
+      unawaited(_quiet(() => FirebaseFirestore.instance
+          .collection('live_streams')
+          .doc(id)
+          .set({'shopProductIds': cfg.productIds, 'liveKind': 'shop'}, SetOptions(merge: true))));
+      unawaited(_quiet(() => ref.read(liveStudioServiceProvider).setFeaturedProduct(id, first)));
+      unawaited(_quiet(() => ref
+          .read(studioTableApiProvider)
+          .setTable(id, TableMode.goods, ref: {'source': GoodsSource.biz.wire, 'productId': first})));
+    }
+    // A scheduled live: reminder people are told, then recording / restream
+    // starts (it also feeds the YouTube event made for the schedule).
     final dests = _destinations ?? const <LiveDestination>[];
     final restream = cfg.restream && dests.any((d) => d.enabled);
-    if (cfg.record || restream) {
-      unawaited(_quiet(() => ref.read(studioBroadcastApiProvider).start(
-            id,
-            record: cfg.record,
-            restream: restream,
-            frame: cfg.landscape ? 'landscape' : 'portrait',
-          )));
-    }
+    final scheduleId = cfg.scheduleId;
+    unawaited(() async {
+      if (scheduleId != null) {
+        await _quiet(() => ref.read(liveScheduleRepositoryProvider).markStarted(scheduleId, id));
+      }
+      // 1080p recording and/or real-time restream (lsBroadcast egress).
+      if (cfg.record || restream || scheduleId != null) {
+        await _quiet(() => ref.read(studioBroadcastApiProvider).start(
+              id,
+              record: cfg.record,
+              restream: restream || scheduleId != null,
+              frame: cfg.landscape ? 'landscape' : 'portrait',
+            ));
+      }
+    }());
     return (id: id, route: '/live/studio2/$id');
   }
 
@@ -350,7 +463,8 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final last = _index == _Step.values.length - 1;
+    final flow = _flow;
+    final last = _index == flow.length - 1;
     return PopScope(
       canPop: _index == 0 && !_starting,
       onPopInvokedWithResult: (didPop, _) {
@@ -362,7 +476,8 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
           SafeArea(
             child: Column(children: [
               _Header(
-                step: _step,
+                flow: flow,
+                mode: _cfg.mode,
                 index: _index,
                 onBack: _starting ? null : _back,
                 onClose: _starting ? null : _exit,
@@ -372,14 +487,7 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
                 child: PageView(
                   controller: _pager,
                   physics: const NeverScrollableScrollPhysics(),
-                  children: [
-                    _page(_modeStep()),
-                    _page(_detailsStep()),
-                    _page(_devicesStep()),
-                    _page(_layoutStep()),
-                    _page(_audienceStep()),
-                    _page(_reviewStep()),
-                  ],
+                  children: [for (final s in flow) _page(_body(s))],
                 ),
               ),
               _BottomBar(
@@ -396,6 +504,16 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
     );
   }
 
+  List<Widget> _body(_Step s) => switch (s) {
+        _Step.mode => _modeStep(),
+        _Step.details => _detailsStep(),
+        _Step.products => _productsStep(),
+        _Step.devices => _devicesStep(),
+        _Step.layout => _layoutStep(),
+        _Step.audience => _audienceStep(),
+        _Step.review => _reviewStep(),
+      };
+
   Widget _page(List<Widget> children) => ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         children: children,
@@ -405,23 +523,23 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
   List<Widget> _modeStep() => [
         SetupModePreview(config: _cfg),
         const SizedBox(height: 12),
-        _Section('Stage format'),
-        Row(
+        _Section('Type of live'),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+            padding: EdgeInsets.zero,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 3.2,
           children: [
-            for (final (i, m) in LiveSetupMode.values.indexed) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: _CompactGridCard(
-                  icon: m.icon,
-                  title: m.label,
-                  selected: _cfg.mode == m,
-                  onTap: () => _set(_cfg.copyWith(
-                    mode: m,
-                    joinRequests: m == LiveSetupMode.studio ? true : _cfg.joinRequests,
-                  )),
-                ),
+            for (final m in LiveSetupMode.values)
+              _CompactGridCard(
+                icon: m.icon,
+                title: m.label,
+                selected: _cfg.mode == m,
+                onTap: () => _pickMode(m),
               ),
-            ],
           ],
         ),
         const SizedBox(height: 10),
@@ -430,6 +548,36 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
           text: _cfg.mode.blurb,
         ),
       ];
+
+  void _pickMode(LiveSetupMode m) {
+    if (m == LiveSetupMode.shop && ref.read(myShopProvider).value == null) {
+      showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('Open your shop first'),
+          content: const Text('Sell Live shows products from your Oneova shop. Set up your shop, add a product, then come back.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('Not now')),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(c);
+                context.push('/shops/setup');
+              },
+              child: const Text('Open a shop'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    _set(_cfg.copyWith(
+      mode: m,
+      joinRequests: m == LiveSetupMode.studio ? true : _cfg.joinRequests,
+      category: m == LiveSetupMode.shop
+          ? 'Biz & Shop'
+          : (_cfg.category == 'Biz & Shop' ? 'Entertainment' : _cfg.category),
+    ));
+  }
 
   // Step 2 — Details (Compact title + inline cover button + compact category chips)
   List<Widget> _detailsStep() {
@@ -479,7 +627,7 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
           decoration: _input(context, 'Which game are you playing?', Icons.sports_esports_rounded).copyWith(counterText: ''),
         ),
       ],
-      if (!game) ...[
+      if (!game && _cfg.mode != LiveSetupMode.shop) ...[
         const SizedBox(height: 12),
         _Section('Category'),
         Wrap(spacing: 6, runSpacing: 6, children: [
@@ -493,6 +641,65 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
               ),
         ]),
       ],
+    ];
+  }
+
+  // Sell Live — products from the host's shop; the first is featured.
+  List<Widget> _productsStep() {
+    final async = ref.watch(myCatalogProvider);
+    final picked = _cfg.productIds;
+    void toggle(String id) {
+      HapticFeedback.selectionClick();
+      final next = [...picked];
+      if (!next.remove(id)) {
+        if (next.length >= 12) {
+          _snack('Up to 12 products per live.');
+          return;
+        }
+        next.add(id);
+      }
+      _set(_cfg.copyWith(productIds: next));
+    }
+
+    void feature(String id) {
+      HapticFeedback.selectionClick();
+      _set(_cfg.copyWith(productIds: [id, ...picked.where((p) => p != id)]));
+    }
+
+    return [
+      _Notice(
+        icon: Icons.star_rounded,
+        text: 'Pick what you’ll show. The starred one opens on the table; switch any time during the live.',
+      ),
+      const SizedBox(height: 10),
+      ...async.when(
+        loading: () => [const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: AppColors.brandBlue)))],
+        error: (_, _) => [_Notice(icon: Icons.error_outline_rounded, text: 'Could not load your products.')],
+        data: (all) {
+          final items = all.where((p) => p.active).toList();
+          if (items.isEmpty) {
+            return [
+              _Notice(
+                icon: Icons.add_business_rounded,
+                text: 'Your shop has no products yet.',
+                action: 'Add product',
+                onAction: () => context.push('/shops/product/new'),
+              ),
+            ];
+          }
+          return [
+            _Section('${picked.length} selected'),
+            for (final p in items)
+              _ProductPickRow(
+                product: p,
+                selected: picked.contains(p.id),
+                featured: picked.isNotEmpty && picked.first == p.id,
+                onTap: () => toggle(p.id),
+                onFeature: () => feature(p.id),
+              ),
+          ];
+        },
+      ),
     ];
   }
 
@@ -568,6 +775,16 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
         dark: s.theme == StudioTheme.dark || _cfg.mode == LiveSetupMode.game,
         child: SetupStudioMock(config: _cfg),
       ),
+      if (_cfg.mode == LiveSetupMode.studio) ...[
+        const SizedBox(height: 12),
+        _CompactToggleTile(
+          icon: Icons.front_hand_rounded,
+          label: 'Viewers can ask to join',
+          value: _cfg.joinRequests,
+          accent: AppColors.brandPink,
+          onChanged: (v) => _set(_cfg.copyWith(joinRequests: v)),
+        ),
+      ],
       const SizedBox(height: 12),
       _Section('Studio atmosphere & labels'),
       Row(
@@ -850,8 +1067,15 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
         _Step.details,
         Icons.local_offer_rounded,
         'Category & Cover',
-        '${_cfg.mode == LiveSetupMode.game ? 'Gaming' : _cfg.category}${_cfg.coverPath != null ? ' · Cover set' : ''}'
+        '${_cfg.mode == LiveSetupMode.game ? 'Gaming' : _cfg.category}${_cfg.coverPath != null || _cfg.coverUrl != null ? ' · Cover set' : ''}'
       ),
+      if (_cfg.mode == LiveSetupMode.shop)
+        (
+          _Step.products,
+          Icons.shopping_bag_rounded,
+          'Products',
+          _cfg.productIds.isEmpty ? 'None picked' : '${_cfg.productIds.length} on the table',
+        ),
       (
         _Step.devices,
         Icons.auto_awesome_rounded,
@@ -864,6 +1088,7 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
         'Camera & Mic',
         '${_cfg.cameraOn ? 'Cam On' : 'Cam Off'} · ${_cfg.micOn ? 'Mic On' : 'Muted'}'
       ),
+      if (_flow.contains(_Step.layout))
       (
         _Step.layout,
         Icons.view_quilt_rounded,
@@ -888,12 +1113,20 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
       ),
     ];
 
+    final p = _preview;
     return [
-      SetupPhoneFrame(
-        height: 175,
-        dark: s.theme == StudioTheme.dark || _cfg.mode == LiveSetupMode.game,
-        child: SetupStudioMock(config: _cfg),
-      ),
+      if (_ready)
+        SetupCameraPreview(config: _cfg, video: p?.buildVideo(), micLevel: p?.micLevel)
+      else
+        SetupPhoneFrame(
+          height: 175,
+          dark: s.theme == StudioTheme.dark || _cfg.mode == LiveSetupMode.game,
+          child: SetupStudioMock(config: _cfg),
+        ),
+      if (_cfg.scheduleId != null) ...[
+        const SizedBox(height: 10),
+        _Notice(icon: Icons.event_available_rounded, text: 'Scheduled live: people who asked for a reminder are told the moment you start.'),
+      ],
       const SizedBox(height: 12),
       _Section('Tap any item to adjust'),
       GridView.builder(
@@ -910,7 +1143,7 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
           final r = cards[i];
           return InkWell(
             borderRadius: BorderRadius.circular(AppRadius.md),
-            onTap: () => _goTo(r.$1.index),
+            onTap: () => _goToStep(r.$1),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               decoration: BoxDecoration(
@@ -949,6 +1182,17 @@ class _LiveSetupWizardScreenState extends ConsumerState<LiveSetupWizardScreen> {
           );
         },
       ),
+      if (_cfg.scheduleId == null) ...[
+        const SizedBox(height: 10),
+        Center(
+          child: TextButton.icon(
+            onPressed: _starting ? null : () => showScheduleLiveSheet(context, from: _cfg),
+            icon: const Icon(Icons.event_rounded, size: 18, color: AppColors.brandBlue),
+            label: Text('Schedule for later instead',
+                style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.brandBlue)),
+          ),
+        ),
+      ],
     ];
   }
 }
@@ -978,8 +1222,16 @@ InputDecoration _input(BuildContext context, String hint, IconData icon) => Inpu
     );
 
 class _Header extends StatelessWidget {
-  const _Header({required this.step, required this.index, required this.onBack, required this.onClose, required this.onJump});
-  final _Step step;
+  const _Header({
+    required this.flow,
+    required this.mode,
+    required this.index,
+    required this.onBack,
+    required this.onClose,
+    required this.onJump,
+  });
+  final List<_Step> flow;
+  final LiveSetupMode mode;
   final int index;
   final VoidCallback? onBack;
   final VoidCallback? onClose;
@@ -1010,14 +1262,14 @@ class _Header extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '${index + 1}/${_Step.values.length}',
+                      '${index + 1}/${flow.length}',
                       style: GoogleFonts.inter(fontSize: 10, fontWeight: FontWeight.w800, color: AppColors.brandBlue),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      step.headline,
+                      _wordsFor(flow[index.clamp(0, flow.length - 1)], mode).$2,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w800, color: context.textPrimary),
@@ -1041,16 +1293,21 @@ class _Header extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(children: [
-            for (final s in _Step.values) ...[
-              _StepDot(step: s, state: s.index < index ? 1 : (s.index == index ? 0 : -1), onTap: () => onJump(s.index)),
-              if (s != _Step.values.last)
+            for (final (i, s) in flow.indexed) ...[
+              _StepDot(
+                step: s,
+                label: _wordsFor(s, mode).$1,
+                state: i < index ? 1 : (i == index ? 0 : -1),
+                onTap: () => onJump(i),
+              ),
+              if (i != flow.length - 1)
                 Expanded(
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 240),
                     height: 2,
                     margin: const EdgeInsets.symmetric(horizontal: 3),
                     decoration: BoxDecoration(
-                      color: s.index < index ? AppColors.brandBlue : context.border,
+                      color: i < index ? AppColors.brandBlue : context.border,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -1064,8 +1321,9 @@ class _Header extends StatelessWidget {
 }
 
 class _StepDot extends StatelessWidget {
-  const _StepDot({required this.step, required this.state, required this.onTap});
+  const _StepDot({required this.step, required this.label, required this.state, required this.onTap});
   final _Step step;
+  final String label;
   final int state;
   final VoidCallback onTap;
 
@@ -1074,7 +1332,7 @@ class _StepDot extends StatelessWidget {
     final current = state == 0;
     final done = state == 1;
     return Tooltip(
-      message: step.label,
+      message: label,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
@@ -1102,7 +1360,7 @@ class _StepDot extends StatelessWidget {
               if (current) ...[
                 const SizedBox(width: 4),
                 Text(
-                  step.label,
+                  label,
                   style: GoogleFonts.inter(fontSize: 10.5, fontWeight: FontWeight.w800, color: AppColors.brandWhite),
                 ),
               ],
@@ -1465,4 +1723,80 @@ class _Notice extends StatelessWidget {
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+class _ProductPickRow extends StatelessWidget {
+  const _ProductPickRow({
+    required this.product,
+    required this.selected,
+    required this.featured,
+    required this.onTap,
+    required this.onFeature,
+  });
+  final ShopProduct product;
+  final bool selected;
+  final bool featured;
+  final VoidCallback onTap;
+  final VoidCallback onFeature;
+
+  @override
+  Widget build(BuildContext context) {
+    final img = product.imageUrl.isNotEmpty ? product.imageUrl : (product.imageUrls.isNotEmpty ? product.imageUrls.first : '');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.brandBlue.withValues(alpha: 0.08) : context.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: selected ? AppColors.brandBlue : context.border, width: selected ? 1.4 : 1),
+          ),
+          child: Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: SizedBox(
+                width: 46,
+                height: 46,
+                child: img.isEmpty
+                    ? ColoredBox(color: context.surfaceMid, child: Icon(Icons.inventory_2_outlined, color: context.textMuted, size: 20))
+                    : Image.network(img, fit: BoxFit.cover, errorBuilder: (_, _, _) => ColoredBox(color: context.surfaceMid)),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(product.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: context.textPrimary)),
+                const SizedBox(height: 2),
+                Text(
+                  [
+                    formatShopPrice(product.price, product.currency),
+                    if (product.model3dUrl != null) '3D',
+                    if (!product.inStock) 'Out of stock',
+                  ].join(' · '),
+                  style: GoogleFonts.inter(fontSize: 11.5, color: context.textSecondary),
+                ),
+              ]),
+            ),
+            if (selected)
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                tooltip: featured ? 'Opens on the table' : 'Show this first',
+                onPressed: onFeature,
+                icon: Icon(featured ? Icons.star_rounded : Icons.star_outline_rounded,
+                    color: featured ? AppColors.brandPink : context.textMuted, size: 22),
+              ),
+            Icon(selected ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                color: selected ? AppColors.brandBlue : context.textMuted, size: 22),
+          ]),
+        ),
+      ),
+    );
+  }
 }

@@ -25,16 +25,29 @@ enum LiveSetupMode {
   studio('Multi-Guest', 'Bring guests & co-hosts onto the studio walls live.', Icons.view_quilt_rounded),
 
   /// Phone game in the center, host camera in a bubble.
-  game('Game Live', 'Stream your game in 1080p with your camera in a bubble.', Icons.sports_esports_rounded);
+  game('Game Live', 'Stream your game in 1080p with your camera in a bubble.', Icons.sports_esports_rounded),
+
+  /// Shop owners: the studio stage with products from the shop on the table,
+  /// the first one featured, so viewers can buy while watching.
+  shop('Sell Live', 'Show products from your shop. Viewers buy while you talk.', Icons.storefront_rounded);
 
   const LiveSetupMode(this.label, this.blurb, this.icon);
   final String label;
   final String blurb;
   final IconData icon;
 
+  /// Value used in links (`/live/setup?mode=`) and on scheduled lives.
+  String get wire => switch (this) {
+        LiveSetupMode.solo => 'solo',
+        LiveSetupMode.studio => 'studio',
+        LiveSetupMode.game => 'game',
+        LiveSetupMode.shop => 'shop',
+      };
+
   static LiveSetupMode fromQuery(String? q) => switch (q) {
         'studio' => LiveSetupMode.studio,
         'gaming' || 'game' => LiveSetupMode.game,
+        'shop' || 'sell' => LiveSetupMode.shop,
         _ => LiveSetupMode.solo,
       };
 }
@@ -190,9 +203,12 @@ class LiveSetupConfig {
     this.chatMode = LiveChatMode.open,
     this.slowSeconds = 15,
     this.joinRequests = true,
-    this.record = false,
+    this.record = true,
     this.restream = true,
     this.landscape = false,
+    this.coverUrl,
+    this.scheduleId,
+    this.productIds = const [],
   });
 
   final LiveSetupMode mode;
@@ -232,6 +248,15 @@ class LiveSetupConfig {
 
   /// 16:9 recording / restream frame instead of 9:16.
   final bool landscape;
+
+  /// Cover already uploaded (from a scheduled live); used when [coverPath] is null.
+  final String? coverUrl;
+
+  /// The scheduled live this session fulfils (lsSchedule `started`).
+  final String? scheduleId;
+
+  /// Sell Live: shop products put on the live table, first one featured.
+  final List<String> productIds;
 
   /// Both Solo Studio and Multi-Guest Studio use the full 3D Broadcast Studio stage.
   bool get multiPanel => mode != LiveSetupMode.game;
@@ -276,6 +301,9 @@ class LiveSetupConfig {
     bool? record,
     bool? restream,
     bool? landscape,
+    String? coverUrl,
+    String? scheduleId,
+    List<String>? productIds,
   }) =>
       LiveSetupConfig(
         mode: mode ?? this.mode,
@@ -297,5 +325,60 @@ class LiveSetupConfig {
         record: record ?? this.record,
         restream: restream ?? this.restream,
         landscape: landscape ?? this.landscape,
+        coverUrl: coverUrl ?? this.coverUrl,
+        scheduleId: scheduleId ?? this.scheduleId,
+        productIds: productIds ?? this.productIds,
       );
+
+  /// What "Go live again" remembers (no cover file, schedule or products).
+  Map<String, Object?> toMemory() => {
+        'mode': mode.wire,
+        'title': title,
+        'category': category,
+        'gameTitle': gameTitle,
+        'cameraOn': cameraOn,
+        'micOn': micOn,
+        'beautyOn': beautyOn,
+        'beauty': [beauty.smooth, beauty.tone, beauty.glow, beauty.slim, beauty.jaw, beauty.nose, beauty.eyes, beauty.eyeLight, beauty.teeth],
+        'lookId': lookId,
+        'lightingId': lightingId,
+        'audience': audience.wire,
+        'chatMode': chatMode.wire,
+        'slowSeconds': slowSeconds,
+        'joinRequests': joinRequests,
+        'record': record,
+        'restream': restream,
+        'landscape': landscape,
+      };
+
+  /// Restores [toMemory]; unknown or missing values keep the defaults.
+  static LiveSetupConfig fromMemory(Map<String, dynamic> m, {StudioSettings? settings}) {
+    const d = LiveSetupConfig();
+    T pick<T>(String k, T fallback) => m[k] is T ? m[k] as T : fallback;
+    final b = m['beauty'];
+    double at(int i) => b is List && b.length > i && b[i] is num ? (b[i] as num).toDouble().clamp(0.0, 1.0) : 0;
+    return LiveSetupConfig(
+      mode: LiveSetupMode.fromQuery(pick<String?>('mode', null)),
+      title: pick('title', d.title),
+      category: pick('category', d.category),
+      gameTitle: pick('gameTitle', d.gameTitle),
+      cameraOn: pick('cameraOn', d.cameraOn),
+      micOn: pick('micOn', d.micOn),
+      beautyOn: pick('beautyOn', d.beautyOn),
+      beauty: b is List
+          ? LiveBeauty(
+              smooth: at(0), tone: at(1), glow: at(2), slim: at(3), jaw: at(4), nose: at(5), eyes: at(6), eyeLight: at(7), teeth: at(8))
+          : d.beauty,
+      lookId: pick('lookId', d.lookId),
+      lightingId: pick('lightingId', d.lightingId),
+      settings: settings ?? d.settings,
+      audience: LiveAudience.values.firstWhere((a) => a.wire == m['audience'], orElse: () => d.audience),
+      chatMode: LiveChatMode.values.firstWhere((c) => c.wire == m['chatMode'], orElse: () => d.chatMode),
+      slowSeconds: pick<num>('slowSeconds', d.slowSeconds).toInt().clamp(5, 60),
+      joinRequests: pick('joinRequests', d.joinRequests),
+      record: pick('record', d.record),
+      restream: pick('restream', d.restream),
+      landscape: pick('landscape', d.landscape),
+    );
+  }
 }
