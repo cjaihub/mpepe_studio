@@ -22,6 +22,7 @@ import 'product_3d_viewer.dart';
 import 'shop_map_card.dart';
 import 'stage_buy_card.dart';
 import 'stage_carousel.dart';
+import 'stage_side_models.dart';
 import 'stage_chat.dart';
 import 'stage_chrome.dart';
 import 'stage_live.dart';
@@ -1004,7 +1005,7 @@ class _StageArea extends ConsumerWidget {
           ),
         );
 
-    // Side items and the centre while it moves: passive, no web view.
+    // Photos for side items until their small 3D is on screen, and the centre while it moves.
     Widget sideFor(ShopProduct x) => Product3DViewer(key: ValueKey('side_${x.id}'), product: x, style: s, live: false, autoRotate: false);
 
     Widget railItem(Widget b) => Padding(
@@ -1031,6 +1032,8 @@ class _StageArea extends ConsumerWidget {
               tableWidth: tableW,
               topInset: hintH,
               sideLift: sideLift,
+              // Small spinning 3D at the sides on the page on screen only.
+              sideModels: st.active && sideModelsSupported,
               centre: viewerFor,
               side: sideFor,
               onTapCentre: st.preview ? null : (onLive ? () => st.onPreview(p) : onOpen),

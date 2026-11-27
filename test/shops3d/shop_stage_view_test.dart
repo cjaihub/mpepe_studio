@@ -14,6 +14,7 @@ import 'package:oneova/shops3d/widgets/stage_buy_card.dart';
 import 'package:oneova/shops3d/widgets/stage_carousel.dart';
 import 'package:oneova/shops3d/widgets/stage_chat.dart';
 import 'package:oneova/shops3d/widgets/stage_chrome.dart';
+import 'package:oneova/shops3d/widgets/stage_side_models.dart';
 import 'package:oneova/shops3d/widgets/stage_style.dart';
 
 class _NoAuth extends Fake implements FirebaseAuth {
@@ -175,6 +176,68 @@ void main() {
       expect(find.text('Kiko Cap'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _unmount(tester);
+    });
+
+    testWidgets('side products are small 3D in one shared view, standing on their platforms', (tester) async {
+      const left = ShopProduct(id: 'a', ownerId: 'u1', name: 'Left', price: 1, model3dUrl: 'https://x.invalid/a.glb');
+      const mid = ShopProduct(id: 'b', ownerId: 'u1', name: 'Mid', price: 1, model3dUrl: 'https://x.invalid/b.glb');
+      const right = ShopProduct(id: 'c', ownerId: 'u1', name: 'Right', price: 1, model3dUrl: 'https://x.invalid/c.glb');
+      const noModel = ShopProduct(id: 'd', ownerId: 'u1', name: 'Photo only', price: 1);
+      StageSideModels.debugWebView = false;
+      addTearDown(() => StageSideModels.debugWebView = true);
+      var index = 1;
+      Widget carousel(List<ShopProduct> items) => MaterialApp(
+            home: Scaffold(
+              body: SizedBox(
+                width: 390,
+                height: 360,
+                child: StatefulBuilder(
+                  builder: (context, set) => StageCarousel(
+                    products: items,
+                    index: index,
+                    onIndex: (i) => set(() => index = i),
+                    style: const StageStyle.onVideo(Colors.blue),
+                    tableWidth: 220,
+                    sideModels: true,
+                    centre: (p) => Text('live ${p.name}'),
+                    side: (p) => Text('photo ${p.name}'),
+                  ),
+                ),
+              ),
+            ),
+          );
+      await tester.pumpWidget(carousel(const [left, mid, right]));
+      // The centre loads first; the side view follows a moment later.
+      expect(find.byType(StageSideModels), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      final view = tester.widget<StageSideModels>(find.byType(StageSideModels));
+      expect(view.left?.product.id, 'a');
+      expect(view.right?.product.id, 'c');
+      // Each small model stands over its own side platform.
+      final tables = [for (final e in find.byType(StageTurntable).evaluate()) tester.getRect(find.byWidget(e.widget))]
+        ..sort((a, b) => a.left.compareTo(b.left));
+      final origin = tester.getTopLeft(find.byType(StageCarousel));
+      expect(view.left!.rect.shift(origin).center.dx, closeTo(tables[0].center.dx, 1));
+      expect(view.right!.rect.shift(origin).center.dx, closeTo(tables[2].center.dx, 1));
+      expect(view.left!.rect.bottom + origin.dy, lessThan(tables[0].bottom));
+      // Only the centre is live; the sides keep their photo until their model is on screen.
+      expect(find.text('live Mid'), findsOneWidget);
+      expect(find.text('photo Left'), findsOneWidget);
+      view.onReady('https://x.invalid/a.glb');
+      await tester.pump();
+      expect(find.text('photo Left'), findsNothing);
+      expect(find.text('photo Right'), findsOneWidget);
+      // A product without a model stays a photo and gets no slot.
+      index = 1;
+      await tester.pumpWidget(carousel(const [noModel, mid, right]));
+      await tester.pump(const Duration(seconds: 1));
+      final view2 = tester.widget<StageSideModels>(find.byType(StageSideModels));
+      expect(view2.left, isNull);
+      expect(view2.right?.product.id, 'c');
+      expect(find.text('photo Photo only'), findsOneWidget);
+      expect(sideModelUrl(noModel), isNull);
+      expect(sideModelUrl(mid), 'https://x.invalid/b.glb');
+      await tester.pumpWidget(const SizedBox());
     });
 
     testWidgets('tapping the small card opens the full details', (tester) async {
