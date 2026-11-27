@@ -1381,6 +1381,27 @@ service cloud.firestore {
     }
 
     // ─── Live Streams ────────────────────────────────────────────────────────
+    // Scheduled lives: cards are written by lsSchedule (server) only.
+    // Viewers add / remove their own "Remind me" (reminders/{uid}).
+    match /live_schedules/{scheduleId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+      match /reminders/{uid} {
+        allow read: if isSignedIn() && (request.auth.uid == uid ||
+                       get(/databases/$(database)/documents/live_schedules/$(scheduleId)).data.hostId == request.auth.uid);
+        allow create: if isSignedIn() && !isSuspended() && request.auth.uid == uid &&
+                         request.resource.data.keys().hasOnly(['createdAt']) &&
+                         request.resource.data.createdAt == request.time &&
+                         get(/databases/$(database)/documents/live_schedules/$(scheduleId)).data.status == 'upcoming';
+        allow delete: if isSignedIn() && request.auth.uid == uid;
+        allow update: if false;
+      }
+    }
+    // Platform ingest keys for scheduled lives: server only.
+    match /live_schedules_private/{scheduleId} {
+      allow read, write: if false;
+    }
+
     match /live_streams/{streamId} {
       // Read: any authenticated user, or public if audienceMode == 'public'
       allow read: if isSignedIn() || resource.data.audienceMode == 'public';

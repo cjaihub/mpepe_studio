@@ -328,6 +328,7 @@ export { lsHeartbeat, lsSweepOrphanLives } from './liveStudio/lifecycle';
 export { lsFun } from './liveStudio/fun';
 export { lsGift } from './liveStudio/gifts';
 export { lsDestinations, lsBroadcast, lsRecordingDecision } from './liveStudio/broadcast';
+export { lsSchedule, lsScheduleTick, lsScheduleReminderCount } from './liveStudio/schedule';
 export { lsSetLayout } from './liveStudio/layout';
 export { lsRequestJoin, lsCancelRequest, lsRespondRequest, lsModerate, lsLeaveStage } from './liveStudio/roles';
 export { lsSetTable, lsPlayback } from './liveStudio/table';

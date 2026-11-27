@@ -33,6 +33,7 @@ import {
 } from 'livekit-server-sdk';
 import { Paths } from './contracts';
 import { optionalSecret } from '../optionalSecrets';
+import { scheduledIngestUrls } from './schedule';
 import {
   LIVEKIT_API_KEY,
   LIVEKIT_API_SECRET,
@@ -150,28 +151,35 @@ export const lsBroadcast = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
   if (existing.exists && existing.get('status') === 'active') {
     return { ok: true, recording: publicRecording(existing.data() ?? {}) };
   }
-  const record = data.record !== false;
+  let record = data.record !== false;
   const frame = parseFrame(data.frame);
   const targets = data.restream === false ? [] : (await destinationsOf(uid)).filter((d) => d.enabled);
-  if (!record && !targets.length) {
+  // A scheduled live also feeds the YouTube event created for it.
+  const streamDoc = await db().doc(`${Paths.streams}/${streamId}`).get();
+  const scheduled = await scheduledIngestUrls(streamDoc.get('scheduleId') as string | undefined).catch(() => []);
+  if (!record && !targets.length && !scheduled.length) {
     throw new HttpsError('failed-precondition', 'Turn on recording or add a platform in Live destinations.');
   }
 
   const path = recordingPath(state.hostId, streamId);
   const outputs: { file?: EncodedFileOutput; stream?: StreamOutput } = {};
-  if (record) {
-    const key = await recordingKey();
-    if (!key) {
-      throw new HttpsError('failed-precondition', 'Recording storage is not configured yet.');
-    }
+  const urls = [...targets.map(ingestUrl), ...scheduled];
+  const key = record ? await recordingKey() : null;
+  if (record && !key) {
+    // Without storage, still restream; say so only when there is nothing else to do.
+    if (!urls.length) throw new HttpsError('failed-precondition', 'Recording storage is not configured yet.');
+    console.warn(`[liveStudio] ${RECORDING_KEY_SECRET} missing: restreaming ${streamId} without recording`);
+    record = false;
+  }
+  if (record && key) {
     outputs.file = new EncodedFileOutput({
       fileType: EncodedFileType.MP4,
       filepath: path,
       output: { case: 'gcp', value: new GCPUpload({ credentials: key, bucket: recordingBucket() }) },
     });
   }
-  if (targets.length) {
-    outputs.stream = new StreamOutput({ protocol: StreamProtocol.RTMP, urls: targets.map(ingestUrl) });
+  if (urls.length) {
+    outputs.stream = new StreamOutput({ protocol: StreamProtocol.RTMP, urls });
   }
 
   let egressId: string;
@@ -190,7 +198,7 @@ export const lsBroadcast = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
     throw new HttpsError('unavailable', 'Could not start recording / restream. Try again.');
   }
 
-  const platforms = targets.map((t) => t.platform);
+  const platforms = [...targets.map((t) => t.platform as string), ...(scheduled.length ? ['youtube_scheduled'] : [])];
   await recRef(streamId).set({
     streamId,
     hostId: state.hostId,
@@ -243,6 +251,40 @@ export async function onEgressEnded(info: {
     },
     { merge: true },
   );
+  // Every finished recording is saved to the host's library straight away;
+  // the host can still delete it (lsRecordingDecision keep:false).
+  if (ok && doc.get('record') === true && doc.get('path') && !doc.get('decision')) {
+    await keepRecording(String(doc.get('hostId')), String(doc.get('streamId') ?? doc.id), {
+      path: String(doc.get('path')),
+      durationMs: f?.duration ? Math.round(Number(f.duration) / 1_000_000) : null,
+      sizeBytes: f?.size ? Number(f.size) : null,
+      frame: (doc.get('frame') as string) ?? 'portrait',
+    });
+    await doc.ref.set({ decision: 'kept', autoKept: true }, { merge: true });
+  }
+}
+
+/** Writes the host's library entry for a recording. */
+async function keepRecording(
+  uid: string,
+  streamId: string,
+  r: { path: string; durationMs: number | null; sizeBytes: number | null; frame: string },
+): Promise<void> {
+  const stream = await db().doc(`${Paths.streams}/${streamId}`).get();
+  await db().doc(`users/${uid}/live_recordings/${streamId}`).set(
+    {
+      streamId,
+      title: (stream.get('title') as string) ?? 'Live',
+      category: (stream.get('category') as string) ?? null,
+      coverUrl: (stream.get('coverUrl') as string) ?? null,
+      storagePath: r.path,
+      durationMs: r.durationMs,
+      sizeBytes: r.sizeBytes,
+      frame: r.frame,
+      savedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  );
 }
 
 export const lsRecordingDecision = onCall(async (req) => {
@@ -255,15 +297,11 @@ export const lsRecordingDecision = onCall(async (req) => {
   const path = snap.get('path') as string | null;
   if (!path) throw new HttpsError('failed-precondition', 'This live was not recorded.');
   if (data.keep) {
-    const title = ((await db().doc(`${Paths.streams}/${streamId}`).get()).get('title') as string) ?? 'Live';
-    await db().doc(`users/${uid}/live_recordings/${streamId}`).set({
-      streamId,
-      title,
-      storagePath: path,
+    await keepRecording(uid, streamId, {
+      path,
       durationMs: snap.get('durationMs') ?? null,
       sizeBytes: snap.get('sizeBytes') ?? null,
       frame: snap.get('frame') ?? 'portrait',
-      savedAt: FieldValue.serverTimestamp(),
     });
     await snap.ref.set({ decision: 'kept' }, { merge: true });
     return { ok: true, kept: true, storagePath: path };

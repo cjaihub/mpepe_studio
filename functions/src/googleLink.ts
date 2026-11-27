@@ -101,6 +101,28 @@ async function refreshTokenFor(uid: string, sub: string): Promise<{ token: strin
   return { token: await decrypt(enc, uid), scopes: (snap.get('scopes') as string[] | undefined) ?? [] };
 }
 
+/**
+ * Server-side Google client for [service] on behalf of [uid], or null when no
+ * linked Google account has it on. For YouTube the account that owns the
+ * active channel wins. Used by scheduled lives (YouTube broadcasts).
+ */
+export async function googleAuthForService(uid: string, service: string): Promise<{ auth: OAuth2Client; sub: string } | null> {
+  const accounts = await user(uid).collection('google_accounts').get();
+  const subs = accounts.docs.filter((d) => d.get(`services.${service}.status`) === 'connected').map((d) => d.id);
+  if (!subs.length) return null;
+  if (service === 'youtube' && subs.length > 1) {
+    const yt = await user(uid).collection('youtube_accounts').get();
+    const active = yt.docs.find((d) => ((d.get('channels') as Array<{ isActive?: boolean }> | undefined) ?? []).some((c) => c.isActive));
+    if (active && subs.includes(active.id)) subs.unshift(active.id);
+  }
+  const sub = subs[0];
+  const stored = await refreshTokenFor(uid, sub).catch(() => null);
+  if (!stored) return null;
+  const auth = await client();
+  auth.setCredentials({ refresh_token: stored.token });
+  return { auth, sub };
+}
+
 /** Marks every service on the account as needing a reconnect (Google said invalid_grant). */
 async function markNeedsReconnect(uid: string, sub: string): Promise<void> {
   const acc = await accountRef(uid, sub).get();
