@@ -366,3 +366,4 @@ export {
   supportSessionSendMessage,
   pollSupportSession,
 } from './supportTickets';
+export { deleteMyAccount } from './accountDeletion';

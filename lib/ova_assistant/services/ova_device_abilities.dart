@@ -92,7 +92,7 @@ class OvaDeviceAbilities {
       context,
       Permission.contacts,
       title: 'Allow contacts',
-      why: 'Ova reads your contacts only to find the number of the person you name. Nothing is uploaded.',
+      why: 'Ova looks through your contacts on this phone only to find the person you name. Only that contact is sent to the AI to answer you. Your contact list is never uploaded.',
     );
     if (!granted) return OvaToolResult.fail('Contacts permission was not given, so I could not look up "$name".', icon: Icons.contacts_rounded);
     try {

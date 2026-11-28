@@ -2516,7 +2516,12 @@ Future<void> runOvaInternalUrl(WidgetRef ref, String url) async {
     case 'ova://dnd_access':
       await hub.openDndAccess();
     case 'ova://notification_access':
-      await hub.openNotificationAccess();
+      // Go through the abilities screen so people read what Ova will see
+      // before Android's "Notification access" page (Play disclosure rule).
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx != null && navCtx.mounted) {
+        GoRouter.of(navCtx).push('/ova/abilities');
+      }
   }
 }
 

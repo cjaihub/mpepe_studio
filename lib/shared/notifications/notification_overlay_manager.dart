@@ -449,7 +449,9 @@ class _NotificationOverlayManagerState extends ConsumerState<NotificationOverlay
             return;
           }
           if (actionId == 'link_apps') {
-            ref.read(ovaDeviceHubProvider).openNotificationAccess();
+            // Show what Ova will read first (abilities screen), then Android's page.
+            final ctx = rootNavigatorKey.currentContext;
+            if (ctx != null && ctx.mounted) GoRouter.of(ctx).push('/ova/abilities');
             return;
           }
           if (navCtx != null && navCtx.mounted) {
