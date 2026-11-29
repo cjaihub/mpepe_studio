@@ -10,7 +10,7 @@ Checked 2026-11-28 against the app on `feat/settings-autosave-reels-theme-nav-ic
 - **No ads, no ad networks** in the app.
 - **Sign-in codes** use Google's "allow this one message" prompt. The app never asks for SMS permission.
 - **No background location.** Live location in chat runs only while the person has it on, and shows a notification.
-- **Public pages are live**: https://oneova.web.app/privacy, /terms, /deletion, /child-safety. The deletion page also explains how to delete without the app (web or email).
+- **Public pages are live**: https://oneova.site/privacy, /terms, /deletion, /child-safety. The deletion page also explains how to delete without the app (web or email).
 - **Notice screens** (what Ova will see, and why) appear before contacts, notification reading and screen control in the Ova abilities and setup screens.
 
 ## 2. Fixed in code (branch `claude/play-org-compliance`)
@@ -37,7 +37,7 @@ Checked 2026-11-28 against the app on `feat/settings-autosave-reels-theme-nav-ic
 ### Policy → App content (fill in each item)
 | Item | What to answer |
 |---|---|
-| Privacy policy | `https://oneova.web.app/privacy` |
+| Privacy policy | `https://oneova.site/privacy` |
 | App access | Give the reviewer a test login (email + password, and the PIN if one is asked). Say where the wallet and Ova are. |
 | Ads | **No, my app does not contain ads** |
 | Advertising ID | **No** (removed in this build. Upload the new build first, or Play will still see the permission in the old one) |
@@ -45,7 +45,7 @@ Checked 2026-11-28 against the app on `feat/settings-autosave-reels-theme-nav-ic
 | Target audience | **18 and over** is the simplest and matches the money features and ID checks. Your Terms say 13+, so choosing 13–17 means extra teen-safety reviews and an age check in sign-up. Decide which you want. |
 | Financial features | Choose **Mobile payments and digital wallets** (top-ups by M-Pesa, MTN, Airtel or card through Flutterwave/Paystack, transfers, withdrawals to mobile money or bank). Add **identity check (KYC)**. Don't choose "none". Have the business licence or payment-partner documents ready if Play asks. |
 | Government apps / News / Health / COVID | No |
-| Account deletion | In-app: Settings → Privacy & Security → Delete Account. Web link: `https://oneova.web.app/deletion` |
+| Account deletion | In-app: Settings → Privacy & Security → Delete Account. Web link: `https://oneova.site/deletion` |
 | Data safety | See the table below |
 
 ### Sensitive permission forms (Play asks for each one, usually with a short screen video)

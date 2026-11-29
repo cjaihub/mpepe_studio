@@ -2,7 +2,7 @@
  * Delete my account (Settings → Privacy & Security → Delete Account).
  *
  * Google Play requires that "delete account" really removes the account and
- * its data, and our public page (oneova.web.app/deletion.html) promises the
+ * its data, and our public page (oneova.site/deletion) promises the
  * same. Before this, the app only flagged `users/{uid}` and removed the login,
  * so posts, media and settings stayed behind.
  *
