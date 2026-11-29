@@ -367,3 +367,4 @@ export {
   pollSupportSession,
 } from './supportTickets';
 export { deleteMyAccount } from './accountDeletion';
+export { setBirthDate, getAgeStatus, createParentCode, acceptParentCode, updateTeenSettings } from './teen/teenAccounts';

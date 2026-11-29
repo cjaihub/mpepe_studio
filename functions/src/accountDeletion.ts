@@ -28,7 +28,7 @@ import { requireAccount, limit } from './guard/protect';
 const db = () => getFirestore();
 
 /** Docs whose id is the user's uid. */
-const BY_ID = ['user_settings', 'social_connections', 'algorithmic_state', 'security_state', 'ova_context', 'creators', 'biz_shops'];
+const BY_ID = ['user_settings', 'social_connections', 'algorithmic_state', 'security_state', 'ova_context', 'creators', 'biz_shops', 'age_profiles', 'teen_settings', 'parent_links'];
 
 /** Top-level docs the person owns, found by an owner field. */
 const BY_FIELD: Array<[string, string]> = [
@@ -43,6 +43,7 @@ const BY_FIELD: Array<[string, string]> = [
   ['relationships', 'followingId'],
   ['notifications', 'recipientId'],
   ['registered_computers', 'userId'],
+  ['parent_links', 'parentUid'],
 ];
 
 /** Storage folders that only hold the person's own uploads. */

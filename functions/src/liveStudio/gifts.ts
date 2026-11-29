@@ -12,8 +12,10 @@ import { LIVEKIT_SECRETS, broadcast, db, isBlocked, loadState, rateLimit, requir
 import { displayNameOf, avatarOf } from './social_logic';
 import { GIFT_CATALOG, GiftError, RecentGift, giftId, giftPrice, parseGift, pushRecent } from './gift_logic';
 import { ledgerOutbox } from '../ledger/outbox';
+import { requireCapability, ageBandOf } from '../teen/ageGuard';
 
 export const lsGift = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
+  await requireCapability(req, 'coins'); // teen accounts: see teen/age_logic.ts
   const uid = requireUid(req);
   const data = (req.data && typeof req.data === 'object' ? req.data : {}) as Record<string, unknown>;
   const streamId = requireString(data.streamId, 'streamId', 128);
@@ -27,6 +29,7 @@ export const lsGift = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
   const state = await loadState(streamId);
   requireLive(state);
   if (uid === state.hostId) throw new HttpsError('failed-precondition', 'You cannot send gifts to your own live.');
+  if (await ageBandOf(state.hostId) !== 'adult') throw new HttpsError('failed-precondition', 'This host can’t receive gifts.');
   if (await isBlocked(streamId, uid)) throw new HttpsError('permission-denied', 'You are blocked from this live.');
   await rateLimit(streamId, uid, 'gift', 10, 10_000);
 

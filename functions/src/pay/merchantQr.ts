@@ -20,6 +20,7 @@ import { toMajor, toMinor } from '../payments/provider';
 import { PAY_QR_PREFIX, QR_ONE_TIME_TTL_MS, currencyFor, qrCodeFrom, qrProblem } from './payLogic';
 import { payRuntime } from './payConfig';
 import { countryOf } from './intents';
+import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 export const qrRef = (code: string) => db().doc(`pay_qr/${code}`);
@@ -68,6 +69,7 @@ export function viewOf(code: string, q: FirebaseFirestore.DocumentData, m: { nam
 }
 
 export const payQrCreate = onCall(async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = me(req);
   await limit(uid, 'pay_qr_create', 30, 3600_000);
   const rt = await payRuntime();

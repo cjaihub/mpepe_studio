@@ -455,6 +455,14 @@ service cloud.firestore {
               request.resource.data.get('safety', null) == resource.data.get('safety', null));
     }
 
+    // Teen accounts (functions/src/teen): a 13–15 teen's profile stays
+    // private; only updateTeenSettings (asked by a linked parent) changes it.
+    function keepsTeenPrivate() {
+      return request.auth.token.get('ageBand', '') != 'teen13' ||
+             (request.resource.data.get('isPrivate', true) == true &&
+              request.resource.data.get('privateAccount', true) == true);
+    }
+
     // ─── Users ───────────────────────────────────────────────────────────────
     match /users/{uid} {
       // Profiles are visible to signed-in users only. Contact details move to
@@ -463,7 +471,7 @@ service cloud.firestore {
       // through the accountLookup function, never through this collection.
       allow read: if isSignedIn();
       allow create: if isOwner(uid) && keepsPasswordFieldsOut() && keepsPrivilegesOnCreate() && keepsGuardFieldsOnCreate() && keepsVerificationOnCreate();
-      allow update: if isOwner(uid) && keepsPasswordFieldsOut() && keepsPrivilegesOnUpdate() && keepsGuardFieldsOnUpdate();
+      allow update: if isOwner(uid) && keepsPasswordFieldsOut() && keepsPrivilegesOnUpdate() && keepsGuardFieldsOnUpdate() && keepsTeenPrivate();
       allow create, update: if isAdmin() && keepsPasswordFieldsOut();
       allow delete: if isOwner(uid) || isAdmin();
       // Follow / unfollow bumps the other user's follower counters by ±1.
@@ -1102,6 +1110,21 @@ service cloud.firestore {
                data[field] == null ||
                (data[field] is list && data[field].size() <= maxSize);
       }
+      // Teen accounts: a 13–17 teen can only be added to a new direct chat
+      // by someone they follow (accepted) or by their linked parent.
+      function teenAllowsChat(data) {
+        let others = data.get('participants', []).removeAll([request.auth.uid]);
+        return isRoomCategory(data.get('category', '')) || others.size() != 1 || teenAcceptsFrom(others[0]);
+      }
+      function teenAcceptsFrom(other) {
+        let age = /databases/$(database)/documents/age_profiles/$(other);
+        let rel = /databases/$(database)/documents/relationships/$(other + '_' + request.auth.uid);
+        let link = /databases/$(database)/documents/parent_links/$(other);
+        return !exists(age) ||
+               !(get(age).data.get('band', '') in ['teen13', 'teen16']) ||
+               (exists(rel) && get(rel).data.get('status', '') == 'accepted') ||
+               (exists(link) && get(link).data.get('parentUid', '') == request.auth.uid);
+      }
       function isValidChatDoc(data) {
         return data.keys().size() <= 60 &&
                data.get('participants', []) is list &&
@@ -1173,6 +1196,7 @@ service cloud.firestore {
       allow create: if isSignedIn() && !isSuspended() &&
                        isValidChatDoc(request.resource.data) &&
                        hasParticipant(request.resource.data) &&
+                       teenAllowsChat(request.resource.data) &&
                        (!isRoomCategory(request.resource.data.get('category', '')) ||
                         (request.resource.data.get('ownerId', '') == request.auth.uid &&
                          // Rooms start with only the owner; channels also
@@ -2479,6 +2503,19 @@ service cloud.firestore {
                          (isSupportTicketOwner() && isValidSupportMessageCreate('user'));
         allow update, delete: if false;
       }
+    }
+
+    // ─── Teen accounts (written only by functions/src/teen) ──────────────────
+    // age_profiles, parent_codes and age_blocks stay deny-all (catch-all).
+    match /teen_settings/{teenUid} {
+      allow read: if isSignedIn() &&
+                     (request.auth.uid == teenUid || resource.data.get('parentUid', '') == request.auth.uid);
+      allow write: if false;
+    }
+    match /parent_links/{teenUid} {
+      allow read: if isSignedIn() &&
+                     (request.auth.uid == teenUid || resource.data.get('parentUid', '') == request.auth.uid);
+      allow write: if false;
     }
 
     // ─── Deny everything else ────────────────────────────────────────────────

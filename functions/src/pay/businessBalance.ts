@@ -10,10 +10,12 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { limit } from '../guard/protect';
 import { toMajor } from '../payments/provider';
 import { bucketOf, businessBalanceRef, ledgerRef, writeLedger } from './ledger';
+import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 
 export const payMoveToPersonal = onCall(async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
   await limit(uid, 'pay_move_personal', 20, 3600_000);

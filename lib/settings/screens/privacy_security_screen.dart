@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:oneova/auth/age/age_gate.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -61,6 +62,13 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
   Future<void> _handlePrivateAccountToggle(bool isPrivate, Map<String, dynamic> privacySettings) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+    // Teen accounts: a 13–15 teen's profile stays private (firestore.rules
+    // keepsTeenPrivate); a linked parent can change it in Family & teen safety.
+    if (!isPrivate && AgeGate.instance.isYoungTeen) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Your account stays private for now. A linked parent can change this in Family & teen safety.')));
+      return;
+    }
 
     final confirmed = await showDialog<bool>(
       context: context,

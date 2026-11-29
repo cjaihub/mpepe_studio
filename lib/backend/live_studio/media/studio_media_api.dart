@@ -53,7 +53,8 @@ class StudioMediaApi {
       String? category,
       String? coverUrl,
       String? audienceMode,
-      bool? allowGuestRequests}) async {
+      bool? allowGuestRequests,
+      String? contentRating}) async {
     final game = gameTitle?.trim();
     final r = await _call.call(StudioCallables.start, {
       'title': title,
@@ -64,6 +65,8 @@ class StudioMediaApi {
       'coverUrl': ?coverUrl,
       'audienceMode': ?audienceMode,
       'allowGuestRequests': ?allowGuestRequests,
+      // '18+' marks an adults-only live; the server ignores it for teen hosts.
+      'contentRating': ?contentRating,
     });
     return StudioStartResult(
       streamId: r['streamId'] is String ? r['streamId'] as String : '',

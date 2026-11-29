@@ -33,6 +33,7 @@ import {
 import { balanceRef, bucketOf, ledgerRef, writeLedger } from './ledger';
 import { payRuntime, returnUrl } from './payConfig';
 import { applyOrderPaid, orderCurrency, orderMinor } from '../commerce/orderEscrow';
+import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 const intentRef = (id: string) => db().doc(`pay_intents/${id}`);
@@ -101,6 +102,7 @@ export const payMethods = onCall(async (req) => {
 // ───────────────────────────── Create ─────────────────────────────
 
 export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = me(req);
   const purpose = String(req.data?.purpose ?? '') as IntentPurpose;
   if (purpose !== 'order' && purpose !== 'topup' && purpose !== 'merchant') throw new HttpsError('invalid-argument', 'Unknown payment.');

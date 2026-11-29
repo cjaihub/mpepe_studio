@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../../../auth/age/age_gate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/live_models.dart';
 import '../../notifications/services/follower_alert_service.dart';
@@ -299,7 +300,10 @@ class LiveService {
         .where('status', isEqualTo: 'live')
         .limit(100)
         .snapshots()
-        .map((s) => mapActiveLiveStreams(s.docs.map((d) => {...d.data(), 'id': d.id})));
+        .map((s) => mapActiveLiveStreams(s.docs
+            // Teen accounts: 18+ lives are only listed for adults.
+            .where((d) => AgeGate.instance.canSeeMature || d.data()['mature'] != true)
+            .map((d) => {...d.data(), 'id': d.id})));
   }
 
   /// Live sessions from raw stream docs, most watched first, capped at 50.

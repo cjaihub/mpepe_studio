@@ -459,6 +459,15 @@ class _MainSettingsScreenState extends ConsumerState<MainSettingsScreen> {
                       ),
                       _buildSettingsTile(
                         context,
+                        icon: Icons.family_restroom_outlined,
+                        title: 'Family & teen safety',
+                        subtitle: 'Teen protections and parent linking',
+                        route: '/settings/family',
+                        categoryKey: 'privacy',
+                        healthReport: healthReport,
+                      ),
+                      _buildSettingsTile(
+                        context,
                         icon: Icons.gavel_rounded,
                         title: 'Rules, Docs & Legal',
                         subtitle: 'Features, Community rules, Terms, Privacy & African laws',

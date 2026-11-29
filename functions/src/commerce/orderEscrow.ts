@@ -36,6 +36,7 @@ import { payRuntime } from '../pay/payConfig';
 import { storedUsdRate } from './fx';
 import { countShare } from './shareLinks';
 import { validShareCode } from './shareLogic';
+import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 
@@ -232,6 +233,7 @@ export const quoteDelivery = onCall(async (req) => {
 
 /** Creates the priced order. The app then pays it with Oneova Pay (payCreate, purpose "order"). */
 export const createOrderCheckout = onCall(async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const me = uid(req);
   const productId = String(req.data?.productId ?? '');
   const qty = Math.min(Math.max(Math.floor(num(req.data?.quantity) ?? 1), 1), 20);
