@@ -450,6 +450,15 @@ class _MainSettingsScreenState extends ConsumerState<MainSettingsScreen> {
                       ),
                       _buildSettingsTile(
                         context,
+                        icon: Icons.admin_panel_settings_rounded,
+                        title: 'App permissions',
+                        subtitle: 'Camera, microphone, notifications, location & more',
+                        route: '/settings/permissions',
+                        categoryKey: 'privacy',
+                        healthReport: healthReport,
+                      ),
+                      _buildSettingsTile(
+                        context,
                         icon: Icons.gavel_rounded,
                         title: 'Rules, Docs & Legal',
                         subtitle: 'Features, Community rules, Terms, Privacy & African laws',

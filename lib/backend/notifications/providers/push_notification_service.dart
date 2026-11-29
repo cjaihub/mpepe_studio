@@ -14,6 +14,7 @@ import '../services/rich_notification_renderer.dart';
 import '../../calling/services/callkit_service.dart';
 import '../../../shared/router.dart';
 import '../../../auth/services/app_lifecycle_observer.dart';
+import '../../../shared/permissions/oneova_permissions.dart';
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -78,11 +79,8 @@ class PushNotificationService {
     FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
     // 1. Request OS Permissions
-    NotificationSettings settings = await _messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    // Asked once per person on this phone; later launches only read the answer.
+    NotificationSettings settings = await OneovaPermissions.instance.notificationsOnce(_messaging);
 
     if (settings.authorizationStatus == AuthorizationStatus.authorized) {
       debugPrint('[PushNotificationService] User granted permission');

@@ -19,6 +19,7 @@ import '../../shared/audio/speech_hub.dart';
 import '../../shared/theme/app_theme.dart';
 import 'oneova_gif_picker_sheet.dart';
 import 'reel_palette.dart';
+import '../../shared/permissions/oneova_permissions.dart';
 
 enum _BarMode { idle, transcribing, recording }
 
@@ -229,7 +230,7 @@ class _ReelCommentBarState extends ConsumerState<ReelCommentBar> with SingleTick
   }
 
   Future<bool> _ensureMic() async {
-    final status = await Permission.microphone.request();
+    final status = await OneovaPermissions.instance.request(AppPermission.microphone);
     if (status.isGranted) return true;
     if (!mounted) return false;
     _snack(

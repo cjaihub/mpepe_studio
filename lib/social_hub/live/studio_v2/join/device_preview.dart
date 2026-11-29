@@ -11,6 +11,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../../../looks/live/live_look_presets.dart';
+import '../../../../shared/permissions/oneova_permissions.dart';
 import '../../../../looks/live/live_looks_controller.dart';
 
 enum StudioDevicePermission { granted, denied, permanentlyDenied }
@@ -64,11 +65,10 @@ class LiveKitDevicePreview implements StudioDevicePreview {
 
   @override
   Future<StudioDevicePermissions> requestPermissions() async {
-    final r = await [Permission.camera, Permission.microphone].request();
-    return StudioDevicePermissions(
-      camera: _map(r[Permission.camera] ?? PermissionStatus.denied),
-      microphone: _map(r[Permission.microphone] ?? PermissionStatus.denied),
-    );
+    // Through the shared helper so Settings → App permissions knows the answers.
+    final cam = await OneovaPermissions.instance.request(AppPermission.camera);
+    final mic = await OneovaPermissions.instance.request(AppPermission.microphone);
+    return StudioDevicePermissions(camera: _map(cam), microphone: _map(mic));
   }
 
   @override

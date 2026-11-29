@@ -12,6 +12,7 @@ import '../services/oneova_language_service.dart';
 import '../theme/app_theme.dart';
 import 'oneova_language_action_sheet.dart';
 import 'oneova_smart_status_banner.dart';
+import '../permissions/oneova_permissions.dart';
 
 /// Oneova Voice Typing Button
 ///
@@ -113,7 +114,7 @@ class OneovaVoiceTypingButtonState extends State<OneovaVoiceTypingButton>
   }
 
   Future<bool> _ensureMicPermission() async {
-    final status = await Permission.microphone.request();
+    final status = await OneovaPermissions.instance.request(AppPermission.microphone);
     if (status.isGranted) return true;
     _toast(
       status.isPermanentlyDenied

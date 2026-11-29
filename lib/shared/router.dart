@@ -140,6 +140,7 @@ import '../feed/providers/oneova_focus_mode_provider.dart';
 import '../wishes/feedback_sheet.dart';
 import '../settings/screens/personalization_screen.dart';
 import '../voice/my_voice_wizard_screen.dart';
+import '../settings/screens/app_permissions_screen.dart';
 
 export '../backend/social/services/video_playback_manager.dart'
     show mainFeedRouteObserver, homeBranchRouteObserver;
@@ -967,6 +968,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/reels',
         redirect: _requireAuth,
         builder: (context, state) => const ReelsPlaybackSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/permissions',
+        redirect: _requireAuth,
+        builder: (context, state) => const AppPermissionsScreen(),
       ),
       GoRoute(
         path: '/settings/calls',
