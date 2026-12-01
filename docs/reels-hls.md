@@ -55,7 +55,16 @@ Safety:
 
 On the server, setting `REELS_HLS_MODE=off` in `functions/.env.mpepe-2b4bd` stops new conversions.
 
-## Deploy plan (needs your OK, nothing is deployed yet)
+## Live since 2026-12-02
+
+- Job `reels-transcode` (us-central1), bucket `gs://mpepe-2b4bd-reels`, account `reels-worker`.
+- Functions `reelsHlsOnCreate` and `reelsHlsOnDelete` (europe-west1, next to the database).
+- Firestore rules with the `hls` lock.
+- Test: reel `ujkh5UcXLZhziqNc0eM8` (8 s, 9.7 MB MP4) converted in about a minute. Its first 360p chunk is 129 KB.
+- Deploy from a worktree needs `functions/.env.mpepe-2b4bd` with the `REELS_*` lines (it is not in git).
+- `gcloud` must run as an account with access to the project (`syinfoc@gmail.com` works on this Mac).
+
+## Deploy plan (done 2026-12-02, kept for redeploys)
 
 1. **Job and bucket**: run `packages/reels_worker/deploy.sh`. It creates the public bucket `gs://mpepe-2b4bd-reels`, the `reels-worker` service account and the `reels-transcode` job, and lets Cloud Functions start it.
 2. **Functions and rules only**:
