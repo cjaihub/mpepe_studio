@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../coins/gift_catalog.dart';
 import '../contracts/studio_contracts.dart';
 import '../contracts/studio_ports.dart';
 import '../session/studio_session_controller.dart';
@@ -279,29 +280,10 @@ class StudioViewPrefsController extends Notifier<StudioViewPrefs> {
 final studioViewPrefsProvider =
     NotifierProvider<StudioViewPrefsController, StudioViewPrefs>(StudioViewPrefsController.new);
 
-// ─── Gifts (server: functions/src/liveStudio/gifts.ts) ───────────────────────
-
-/// Mirror of GIFT_CATALOG (prices are enforced server-side).
-enum StudioGift {
-  rose('rose', 'Rose', 1),
-  heart('heart', 'Heart', 5),
-  star('star', 'Star', 10),
-  crown('crown', 'Crown', 50),
-  rocket('rocket', 'Rocket', 100),
-  diamond('diamond', 'Diamond', 500);
-
-  const StudioGift(this.wire, this.label, this.coins);
-  final String wire;
-  final String label;
-  final int coins;
-
-  static StudioGift? fromWire(Object? v) {
-    for (final g in values) {
-      if (g.wire == v) return g;
-    }
-    return null;
-  }
-}
+// ─── Gifts (server: functions/src/liveStudio/gifts.ts, battles.ts) ───────────
+//
+// One catalog for the whole app: lib/backend/coins/gift_catalog.dart (17
+// gifts, same ids as the server's GIFT_CATALOG; the server sets the price).
 
 @immutable
 class StudioRecentGift {
@@ -313,52 +295,99 @@ class StudioRecentGift {
     required this.gift,
     required this.qty,
     required this.atMs,
+    this.toUid,
+    this.toName,
   });
   final String id;
   final String uid;
   final String name;
   final String avatarUrl;
-  final StudioGift gift;
+  final GiftType gift;
   final int qty;
+  final int atMs;
+
+  /// Set when the gift went to a guest on stage instead of the host.
+  final String? toUid;
+  final String? toName;
+
+  int get coins => gift.coins * qty;
+}
+
+/// "Thank you" the host sent to a gifter (shown on everyone's screen).
+@immutable
+class StudioGiftThanks {
+  const StudioGiftThanks({required this.id, required this.uid, required this.name, required this.avatarUrl, required this.atMs});
+  final String id;
+  final String uid;
+  final String name;
+  final String avatarUrl;
   final int atMs;
 }
 
-/// Recent gifts, newest first (`studio/gifts.recent`).
-final studioGiftFeedProvider = StreamProvider.autoDispose.family<List<StudioRecentGift>, String>((ref, streamId) {
+@immutable
+class StudioGiftFeed {
+  const StudioGiftFeed({this.recent = const [], this.thanks = const []});
+  final List<StudioRecentGift> recent;
+  final List<StudioGiftThanks> thanks;
+}
+
+StudioGiftFeed parseGiftFeed(Map<String, dynamic>? d) {
+  final recent = <StudioRecentGift>[];
+  for (final r in (d?['recent'] as List? ?? const [])) {
+    if (r is! Map) continue;
+    final id = r['giftId'];
+    if (id is! String || !giftCatalog.any((g) => g.id == id)) continue;
+    recent.add(StudioRecentGift(
+      id: _str(r['id']),
+      uid: _str(r['uid']),
+      name: _str(r['name']),
+      avatarUrl: _str(r['avatarUrl']),
+      gift: giftById(id),
+      qty: _int(r['qty']).clamp(1, 99),
+      atMs: _int(r['atMs']),
+      toUid: r['toUid'] is String ? r['toUid'] as String : null,
+      toName: r['toName'] is String ? r['toName'] as String : null,
+    ));
+  }
+  final thanks = <StudioGiftThanks>[
+    for (final t in (d?['thanks'] as List? ?? const []))
+      if (t is Map)
+        StudioGiftThanks(id: _str(t['id']), uid: _str(t['uid']), name: _str(t['name']), avatarUrl: _str(t['avatarUrl']), atMs: _int(t['atMs'])),
+  ];
+  return StudioGiftFeed(recent: recent, thanks: thanks);
+}
+
+/// Recent gifts (newest first) and host thank-yous (`studio/gifts`).
+final studioGiftDocProvider = StreamProvider.autoDispose.family<StudioGiftFeed, String>((ref, streamId) {
   final db = ref.watch(studioFirestoreProvider);
-  return db.doc('${StudioPaths.streams}/$streamId/studio/gifts').snapshots().map((d) {
-    final out = <StudioRecentGift>[];
-    for (final r in (d.data()?['recent'] as List? ?? const [])) {
-      if (r is! Map) continue;
-      final g = StudioGift.fromWire(r['giftId']);
-      if (g == null) continue;
-      out.add(StudioRecentGift(
-        id: _str(r['id']),
-        uid: _str(r['uid']),
-        name: _str(r['name']),
-        avatarUrl: _str(r['avatarUrl']),
-        gift: g,
-        qty: _int(r['qty']),
-        atMs: _int(r['atMs']),
-      ));
-    }
-    return out;
-  });
+  return db.doc('${StudioPaths.streams}/$streamId/studio/gifts').snapshots().map((d) => parseGiftFeed(d.data()));
 });
 
-/// Top gifters of a live: (name, avatarUrl, coins), most coins first.
-final studioTopGiftersProvider =
-    StreamProvider.autoDispose.family<List<({String name, String avatarUrl, int coins})>, String>((ref, streamId) {
+/// Recent gifts, newest first.
+final studioGiftFeedProvider = Provider.autoDispose.family<AsyncValue<List<StudioRecentGift>>, String>(
+  (ref, streamId) => ref.watch(studioGiftDocProvider(streamId)).whenData((f) => f.recent),
+);
+
+typedef StudioGifter = ({String uid, String name, String avatarUrl, int coins});
+
+/// Top gifters of a live, most coins first.
+final studioTopGiftersProvider = StreamProvider.autoDispose.family<List<StudioGifter>, String>((ref, streamId) {
   final db = ref.watch(studioFirestoreProvider);
   return db
       .collection('${StudioPaths.streams}/$streamId/studio_gift_totals')
       .orderBy('coins', descending: true)
-      .limit(5)
+      .limit(10)
       .snapshots()
       .map((q) => [
             for (final d in q.docs)
-              (name: _str(d.data()['name']), avatarUrl: _str(d.data()['avatarUrl']), coins: _int(d.data()['coins'])),
+              (uid: d.id, name: _str(d.data()['name']), avatarUrl: _str(d.data()['avatarUrl']), coins: _int(d.data()['coins'])),
           ]);
+});
+
+/// uid → place (1–3) of this live's top three gifters, for the chat crowns.
+final studioTopThreeProvider = Provider.autoDispose.family<Map<String, int>, String>((ref, streamId) {
+  final top = ref.watch(studioTopGiftersProvider(streamId)).value ?? const [];
+  return {for (final (i, g) in top.take(3).indexed) g.uid: i + 1};
 });
 
 /// My coin balance (`wallets/{uid}.balanceCoins`, server-written).
@@ -368,15 +397,189 @@ final studioMyCoinsProvider = StreamProvider.autoDispose<int>((ref) {
   return ref.watch(studioFirestoreProvider).doc('wallets/$uid').snapshots().map((d) => _int(d.data()?['balanceCoins']));
 });
 
+@immutable
+class StudioGiftGoal {
+  const StudioGiftGoal({required this.title, required this.target, required this.progress, this.reached = false});
+  final String title;
+  final int target;
+  final int progress;
+  final bool reached;
+  double get fraction => target <= 0 ? 0 : (progress / target).clamp(0.0, 1.0);
+
+  static StudioGiftGoal? fromJson(Object? v) {
+    if (v is! Map || v['title'] is! String) return null;
+    final target = _int(v['target']);
+    if (target <= 0) return null;
+    return StudioGiftGoal(title: v['title'] as String, target: target, progress: _int(v['progress']), reached: v['reachedAtMs'] != null);
+  }
+}
+
+@immutable
+class StudioGiftDeal {
+  const StudioGiftDeal({required this.gift, required this.percentOff, required this.validDays});
+  final GiftType gift;
+  final int percentOff;
+  final int validDays;
+
+  static StudioGiftDeal? fromJson(Object? v) {
+    if (v is! Map || v['giftId'] is! String) return null;
+    final pct = _int(v['percentOff']);
+    if (pct <= 0) return null;
+    return StudioGiftDeal(gift: giftById(v['giftId'] as String), percentOff: pct, validDays: _int(v['validDays']).clamp(1, 30));
+  }
+}
+
+/// Gift goal, Sell Live gift deal and battle id from the stream doc.
+typedef StudioGiftExtras = ({StudioGiftGoal? goal, StudioGiftDeal? deal, String? battleId, String hostId, bool isShop});
+
+final studioGiftExtrasProvider = StreamProvider.autoDispose.family<StudioGiftExtras, String>((ref, streamId) {
+  return ref.watch(studioFirestoreProvider).doc('${StudioPaths.streams}/$streamId').snapshots().map((d) {
+    final m = d.data();
+    final b = m?['battleId'];
+    return (
+      goal: StudioGiftGoal.fromJson(m?['giftGoal']),
+      deal: StudioGiftDeal.fromJson(m?['giftDeal']),
+      battleId: b is String && b.isNotEmpty ? b : null,
+      hostId: _str(m?['hostId']),
+      isShop: m?['liveKind'] == 'shop',
+    );
+  });
+});
+
+enum StudioBattleStatus { invited, on, done, declined, cancelled }
+
+@immutable
+class StudioBattleSide {
+  const StudioBattleSide({required this.uid, required this.streamId, required this.name, required this.avatarUrl, required this.score});
+  final String uid;
+  final String streamId;
+  final String name;
+  final String avatarUrl;
+  final int score;
+
+  static StudioBattleSide fromJson(Object? v) {
+    final m = v is Map ? v : const {};
+    return StudioBattleSide(
+      uid: _str(m['uid']),
+      streamId: _str(m['streamId']),
+      name: _str(m['name']).isEmpty ? 'Host' : _str(m['name']),
+      avatarUrl: _str(m['avatarUrl']),
+      score: _int(m['score']),
+    );
+  }
+}
+
+@immutable
+class StudioBattle {
+  const StudioBattle({
+    required this.id,
+    required this.a,
+    required this.b,
+    required this.status,
+    required this.inviteEndsAtMs,
+    required this.endsAtMs,
+    this.winner,
+  });
+  final String id;
+  final StudioBattleSide a;
+  final StudioBattleSide b;
+  final StudioBattleStatus status;
+  final int inviteEndsAtMs;
+  final int endsAtMs;
+  final String? winner;
+
+  /// Mine first when I am one of the two lives.
+  (StudioBattleSide, StudioBattleSide) sidesFor(String streamId) => b.streamId == streamId ? (b, a) : (a, b);
+
+  static StudioBattle fromDoc(String id, Map<String, dynamic> d) => StudioBattle(
+        id: id,
+        a: StudioBattleSide.fromJson(d['a']),
+        b: StudioBattleSide.fromJson(d['b']),
+        status: StudioBattleStatus.values.firstWhere((s) => s.name == d['status'], orElse: () => StudioBattleStatus.cancelled),
+        inviteEndsAtMs: _int(d['inviteEndsAtMs']),
+        endsAtMs: _int(d['endsAtMs']),
+        winner: d['winner'] is String ? d['winner'] as String : null,
+      );
+}
+
+/// The battle this live is in (invited, on, or just finished), if any.
+final studioBattleProvider = StreamProvider.autoDispose.family<StudioBattle?, String>((ref, streamId) {
+  final id = ref.watch(studioGiftExtrasProvider(streamId).select((v) => v.value?.battleId));
+  if (id == null) return Stream.value(null);
+  return ref
+      .watch(studioFirestoreProvider)
+      .doc('live_battles/$id')
+      .snapshots()
+      .map((d) => d.exists ? StudioBattle.fromDoc(d.id, d.data()!) : null);
+});
+
+/// Other lives on air right now that the host could challenge.
+final studioBattleOpponentsProvider =
+    StreamProvider.autoDispose.family<List<({String streamId, String name, String avatarUrl, int viewers})>, String>((ref, streamId) {
+  final me = ref.watch(studioMyUidProvider);
+  return ref
+      .watch(studioFirestoreProvider)
+      .collection(StudioPaths.streams)
+      .where('status', isEqualTo: 'live')
+      .limit(30)
+      .snapshots()
+      .map((q) => [
+            for (final d in q.docs)
+              if (d.id != streamId && d.data()['hostId'] != me && (d.data()['audienceMode'] ?? 'public') == 'public')
+                (
+                  streamId: d.id,
+                  name: _str(d.data()['hostDisplayName']).isEmpty ? 'Host' : _str(d.data()['hostDisplayName']),
+                  avatarUrl: _str(d.data()['hostAvatarUrl']),
+                  viewers: _int(d.data()['viewerCount']),
+                ),
+          ]);
+});
+
+/// Result of one send.
+typedef StudioGiftSent = ({int balance, String? dealCode, int? dealPercent});
+
 class StudioGiftApi {
   const StudioGiftApi(this._call);
   final StudioCallPort _call;
 
-  /// Returns the new balance. Pass the same [requestId] when retrying one tap;
-  /// the server charges once.
-  Future<int> send(String streamId, StudioGift gift, {int qty = 1, String? requestId}) async {
-    final r = await _call.call('lsGift', {'streamId': streamId, 'giftId': gift.wire, 'qty': qty, 'requestId': requestId ?? const Uuid().v4()});
-    return _int(r['balanceCoins']);
+  /// Pass the same [requestId] when retrying one tap; the server charges once.
+  /// [toUid] = a co-host / guest on stage (null = the host).
+  Future<StudioGiftSent> send(String streamId, GiftType gift, {int qty = 1, String? toUid, String? requestId}) async {
+    final r = await _call.call('lsGift', {
+      'streamId': streamId,
+      'giftId': gift.id,
+      'qty': qty,
+      'toUid': ?toUid,
+      'requestId': requestId ?? const Uuid().v4(),
+    });
+    return (
+      balance: _int(r['balanceCoins']),
+      dealCode: r['dealCode'] is String ? r['dealCode'] as String : null,
+      dealPercent: r['dealPercent'] is num ? (r['dealPercent'] as num).toInt() : null,
+    );
+  }
+
+  Future<void> setGoal(String streamId, {required String title, required int target}) async {
+    await _call.call('lsGiftGoal', {'streamId': streamId, 'title': title, 'target': target});
+  }
+  Future<void> clearGoal(String streamId) async {
+    await _call.call('lsGiftGoal', {'streamId': streamId, 'clear': true});
+  }
+  Future<void> thank(String streamId, String toUid) async {
+    await _call.call('lsGiftThanks', {'streamId': streamId, 'toUid': toUid});
+  }
+  Future<void> setDeal(String streamId, {required GiftType gift, required int percentOff, int validDays = 7}) async {
+    await _call.call('lsGiftDeal', {'streamId': streamId, 'giftId': gift.id, 'percentOff': percentOff, 'validDays': validDays});
+  }
+  Future<void> clearDeal(String streamId) async {
+    await _call.call('lsGiftDeal', {'streamId': streamId, 'clear': true});
+  }
+
+  Future<void> inviteBattle(String streamId, String opponentStreamId) async {
+    await _call.call('lsBattle', {'op': 'invite', 'streamId': streamId, 'opponentStreamId': opponentStreamId});
+  }
+  Future<void> battle(String op, String battleId) async {
+    await _call.call('lsBattle', {'op': op, 'battleId': battleId});
   }
 }
 

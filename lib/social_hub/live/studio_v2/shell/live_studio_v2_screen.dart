@@ -32,6 +32,8 @@ import '../table/table.dart';
 import '../theme/live_studio_tokens.dart';
 import '../../../../backend/live_studio/fun/studio_fun.dart';
 import '../fun/fun_overlays.dart';
+import '../../hub/live_gift_summary.dart';
+import '../fun/gift_host_tools.dart';
 import '../fun/gifts_ui.dart';
 import '../fun/live_control_hub.dart';
 import '../fun/recording_decision_card.dart';
@@ -297,7 +299,12 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
         duration: isHost ? duration : null,
         viewers: isHost ? _peakViewers : null,
         loves: isHost ? counts.loves : null,
-        extra: isHost ? RecordingDecisionCard(streamId: _id) : null,
+        extra: isHost
+            ? Column(mainAxisSize: MainAxisSize.min, children: [
+                RecordingDecisionCard(streamId: _id),
+                LiveGiftSummaryCard(streamId: _id),
+              ])
+            : null,
       ),
     );
   }
@@ -638,6 +645,25 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
               child: SafeArea(child: StudioFunOverlay(streamId: _id, canManage: role.isManager, phone: phone)),
             ),
             Positioned.fill(child: SafeArea(child: StudioGiftOverlay(streamId: _id, phone: phone))),
+            // Gift battle (top) and gift goal (left, under the header).
+            if (!prefs.cleanView)
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: SafeArea(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: phone ? 56 : 66, right: 56),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                      StudioBattleBar(streamId: _id),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12, top: 6),
+                        child: StudioGiftGoalBar(streamId: _id),
+                      ),
+                    ]),
+                  ),
+                ),
+              ),
             // Interactive 8-Ball Pool arena linked to live stage with split camera portions
             Positioned.fill(
               child: Consumer(

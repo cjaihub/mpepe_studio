@@ -139,7 +139,7 @@ export async function scheduledIngestUrls(scheduleId: string | undefined | null)
 type Note = { title: string; body: string; deepLink: string; category: string; image?: string | null };
 
 /** One notification per person, idempotent per [key] (doc id). */
-async function notifyMany(uids: string[], key: string, actorId: string, note: Note): Promise<number> {
+export async function notifyMany(uids: string[], key: string, actorId: string, note: Note): Promise<number> {
   let batch: WriteBatch = db().batch();
   let n = 0;
   let sent = 0;

@@ -572,7 +572,12 @@ service cloud.firestore {
       // here and governed only by their dedicated blocks above.
       match /{sub}/{document=**} {
         allow read, write: if (isOwner(uid) || isAdmin()) &&
-                              !(sub in ['login_history', 'entitlements', 'secure_tokens', 'social_connections', 'google_accounts', 'models3d', 'model_providers']);
+                              !(sub in ['login_history', 'entitlements', 'secure_tokens', 'social_connections', 'google_accounts', 'models3d', 'model_providers', 'gift_codes']);
+      }
+      // Discount codes earned by gifting in a Sell Live (written by lsGift only).
+      match /gift_codes/{codeId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
       }
     }
 
@@ -1383,6 +1388,12 @@ service cloud.firestore {
     // ─── Live Streams ────────────────────────────────────────────────────────
     // Scheduled lives: cards are written by lsSchedule (server) only.
     // Viewers add / remove their own "Remind me" (reminders/{uid}).
+    // Gift battles between two live hosts (written by lsBattle / lsGift only).
+    match /live_battles/{battleId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
     match /live_schedules/{scheduleId} {
       allow read: if isSignedIn();
       allow write: if false;

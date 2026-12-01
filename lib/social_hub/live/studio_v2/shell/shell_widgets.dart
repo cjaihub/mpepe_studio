@@ -540,6 +540,7 @@ class CommentFeed extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final comments = ref.watch(studioCommentFeedProvider(streamId).select((s) => s.items));
     final gifts = ref.watch(studioGiftFeedProvider(streamId)).value ?? const <StudioRecentGift>[];
+    final top3 = ref.watch(studioTopThreeProvider(streamId));
     // Gifts appear in the comment stream too, in time order.
     final items = <Object>[...comments, ...gifts]
       ..sort((a, b) => _tsOf(a).compareTo(_tsOf(b)));
@@ -572,7 +573,7 @@ class CommentFeed extends ConsumerWidget {
                     ? _RiseIn(key: ValueKey('gift_${item.id}'), child: _GiftCommentRow(gift: item, tokens: tokens))
                     : _RiseIn(
                         key: ValueKey((item as StudioFeedItem).id),
-                        child: _CommentRow(item: item, tokens: tokens),
+                        child: _CommentRow(item: item, tokens: tokens, place: top3[item.comment.uid]),
                       ),
               ),
             );
@@ -584,6 +585,25 @@ class CommentFeed extends ConsumerWidget {
 }
 
 int _tsOf(Object o) => o is StudioRecentGift ? o.atMs : (o as StudioFeedItem).comment.ts;
+
+/// "Lv 7" next to a name in live chat (gifter level).
+class _LevelPill extends StatelessWidget {
+  const _LevelPill({required this.level});
+  final int level;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(right: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: level >= 10 ? const [LiveStudioAccent.pink, LiveStudioAccent.blue] : const [LiveStudioAccent.blue, LiveStudioAccent.blue],
+          ),
+          borderRadius: BorderRadius.circular(99),
+        ),
+        child: Text('Lv $level', style: LiveStudioType.s(9.5, FontWeight.w900, LiveStudioAccent.white)),
+      );
+}
 
 /// A gift shown inside the comment stream.
 class _GiftCommentRow extends StatelessWidget {
@@ -604,7 +624,10 @@ class _GiftCommentRow extends StatelessWidget {
           Flexible(
             child: Text.rich(TextSpan(children: [
               TextSpan(text: '${gift.name}  ', style: LiveStudioType.s(12, FontWeight.w600, tokens.textMedium, height: 18)),
-              TextSpan(text: 'sent ${gift.gift.label}', style: LiveStudioType.s(13, FontWeight.w700, tokens.textHigh, height: 18)),
+              TextSpan(
+                text: 'sent ${gift.gift.label}${gift.toName != null ? ' to ${gift.toName}' : ''}',
+                style: LiveStudioType.s(13, FontWeight.w700, tokens.textHigh, height: 18),
+              ),
               if (gift.qty > 1) TextSpan(text: ' ×${gift.qty}', style: LiveStudioType.s(13, FontWeight.w900, tokens.textHigh, height: 18)),
             ])),
           ),
@@ -615,9 +638,12 @@ class _GiftCommentRow extends StatelessWidget {
 }
 
 class _CommentRow extends StatelessWidget {
-  const _CommentRow({required this.item, required this.tokens});
+  const _CommentRow({required this.item, required this.tokens, this.place});
   final StudioFeedItem item;
   final LiveStudioTokens tokens;
+
+  /// 1–3 when the writer is one of this live's top three gifters.
+  final int? place;
 
   @override
   Widget build(BuildContext context) {
@@ -643,7 +669,19 @@ class _CommentRow extends StatelessWidget {
               padding: const EdgeInsets.only(top: 4),
               child: Text.rich(
                 TextSpan(children: [
-                  TextSpan(text: '${c.name}  ', style: LiveStudioType.s(12, FontWeight.w600, tokens.textMedium, height: 18)),
+                  if (place != null && !c.isSystem)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 3),
+                        child: Icon(Icons.workspace_premium_rounded,
+                            size: 14, color: place == 1 ? LiveStudioAccent.pink : place == 2 ? LiveStudioAccent.cyan : LiveStudioAccent.pinkLight),
+                      ),
+                    ),
+                  TextSpan(text: '${c.name} ', style: LiveStudioType.s(12, FontWeight.w600, tokens.textMedium, height: 18)),
+                  if (c.gifterLevel > 0 && !c.isSystem)
+                    WidgetSpan(alignment: PlaceholderAlignment.middle, child: _LevelPill(level: c.gifterLevel)),
+                  const TextSpan(text: ' '),
                   if (!(c.hasGif && c.text == 'GIF'))
                     if (c.isSystem)
                       TextSpan(

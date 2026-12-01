@@ -21,6 +21,7 @@ import '../../../../backend/live_studio/pool/studio_pool.dart';
 import '../../../../backend/live_studio/media/livekit_studio_room.dart';
 import '../../../../backend/live_studio/roles/roles.dart';
 import '../../../../backend/live_studio/session/studio_session_controller.dart';
+import 'gift_host_tools.dart';
 import 'gifts_ui.dart';
 import '../shell/shell_widgets.dart';
 import '../theme/live_studio_tokens.dart';
@@ -408,8 +409,12 @@ class _FunTabState extends ConsumerState<_FunTab> {
       _Card(
         icon: Icons.card_giftcard_rounded,
         title: 'Top gifters',
-        child: StudioTopGifters(streamId: id),
+        child: StudioTopGifters(streamId: id, canThank: true),
       ),
+      _Card(icon: Icons.flag_rounded, title: 'Gift goal', child: StudioGiftGoalEditor(streamId: id)),
+      if (ref.watch(studioGiftExtrasProvider(id)).value?.isShop ?? false)
+        _Card(icon: Icons.local_offer_rounded, title: 'Gift deal', child: StudioGiftDealEditor(streamId: id)),
+      _Card(icon: Icons.bolt_rounded, title: 'Gift battle', child: StudioBattlePicker(streamId: id)),
     ]);
   }
 }

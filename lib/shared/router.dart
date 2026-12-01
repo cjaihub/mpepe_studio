@@ -134,6 +134,7 @@ import '../social_hub/live/settings/live_destinations_screen.dart';
 import '../social_hub/live/settings/live_recordings_screen.dart';
 import '../social_hub/live/setup/live_setup_config.dart';
 import '../social_hub/live/setup/live_setup_wizard_screen.dart';
+import '../social_hub/live/hub/live_gift_summary.dart';
 import '../social_hub/live/hub/live_hub_screen.dart';
 import '../social_hub/live/hub/live_schedule_screen.dart';
 import '../social_hub/live/live_room_gate.dart';
@@ -838,6 +839,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       // Live page: on air now, go live (again), scheduled and recent lives.
       GoRoute(path: '/live', redirect: _requireAuth, builder: (context, state) => const LiveHubScreen()),
+      GoRoute(
+        path: '/live/summary/:streamId',
+        redirect: _requireAuth,
+        builder: (context, state) => LiveGiftSummaryScreen(streamId: state.pathParameters['streamId']!),
+      ),
       GoRoute(
         path: '/live/schedule/:id',
         redirect: _requireAuth,

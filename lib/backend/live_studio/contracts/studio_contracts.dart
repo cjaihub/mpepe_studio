@@ -914,6 +914,9 @@ class LiveStudioComment {
   final int gifW;
   final int gifH;
 
+  /// Gifter level of the writer when they wrote it (0 = no badge).
+  final int gifterLevel;
+
   const LiveStudioComment({
     required this.id,
     required this.uid,
@@ -925,6 +928,7 @@ class LiveStudioComment {
     this.gifUrl,
     this.gifW = 0,
     this.gifH = 0,
+    this.gifterLevel = 0,
   });
 
   bool get hasGif => gifUrl != null && gifUrl!.isNotEmpty;
@@ -942,6 +946,7 @@ class LiveStudioComment {
         gifUrl: j['gif'] is Map ? _str((j['gif'] as Map)['url']) : null,
         gifW: j['gif'] is Map ? _int((j['gif'] as Map)['w']) : 0,
         gifH: j['gif'] is Map ? _int((j['gif'] as Map)['h']) : 0,
+        gifterLevel: _int(j['gifterLevel']).clamp(0, 99),
       );
 
   Map<String, dynamic> toJson() => {
@@ -953,6 +958,7 @@ class LiveStudioComment {
         if (system != null) 'kind': system!.wire,
         'ts': ts,
         if (hasGif) 'gif': {'url': gifUrl, 'w': gifW, 'h': gifH},
+        if (gifterLevel > 0) 'gifterLevel': gifterLevel,
       };
 }
 

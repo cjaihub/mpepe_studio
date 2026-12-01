@@ -42,14 +42,9 @@ export const COIN_PACKS: Record<string, number> = {
   coins_17500: 19600,
 };
 
-/** Lifetime coins gifted needed for each level (index = level). */
-export const GIFTER_LEVELS = [0, 50, 200, 500, 1_000, 2_500, 5_000, 10_000, 25_000, 50_000, 100_000, 250_000, 500_000, 1_000_000];
+import { GIFTER_LEVELS, gifterLevel } from '../liveStudio/gift_logic';
 
-export function gifterLevel(lifetimeCoins: number): number {
-  let level = 0;
-  for (let i = 0; i < GIFTER_LEVELS.length; i++) if (lifetimeCoins >= GIFTER_LEVELS[i]) level = i;
-  return level;
-}
+export { GIFTER_LEVELS, gifterLevel };
 
 function publisher() {
   const auth = new google.auth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/androidpublisher'] });

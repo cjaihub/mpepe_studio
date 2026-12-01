@@ -326,7 +326,8 @@ export { lsStart, lsToken, lsEnd, lsTime, lsStateFull, lsSetOwnMedia } from './l
 export { lsSetSettings } from './liveStudio/settings';
 export { lsHeartbeat, lsSweepOrphanLives } from './liveStudio/lifecycle';
 export { lsFun } from './liveStudio/fun';
-export { lsGift } from './liveStudio/gifts';
+export { lsGift, lsGiftGoal, lsGiftThanks, lsGiftDeal, lsGiftWrapUp } from './liveStudio/gifts';
+export { lsBattle } from './liveStudio/battles';
 export { lsDestinations, lsBroadcast, lsRecordingDecision } from './liveStudio/broadcast';
 export { lsSchedule, lsScheduleTick, lsScheduleReminderCount } from './liveStudio/schedule';
 export { lsSetLayout } from './liveStudio/layout';

@@ -12,12 +12,11 @@ import '../../../backend/social/services/comment_service.dart';
 import '../../../backend/social/models/comment.dart' as model;
 import '../../../backend/user_service.dart';
 import 'emoji_keyboard_panel.dart';
-import 'gift_picker_modal.dart';
+import '../../coins/coin_screens.dart';
 import 'gif_picker_sheet.dart';
 import '../../../backend/giphy_service.dart';
 import 'package:oneova/shared/widgets/animated_loading_indicator.dart';
 import '../../../shared/widgets/oneova_voice_typing_button.dart';
-import '../../../shared/widgets/oneova_smart_status_banner.dart';
 
 class CommentsBottomSheet extends ConsumerStatefulWidget {
   final String postId;
@@ -1038,48 +1037,29 @@ class _CommentsBottomSheetState extends ConsumerState<CommentsBottomSheet> {
                               InkWell(
                                 borderRadius:
                                     BorderRadius.circular(AppRadius.sm),
-                                onTap: () {
-                                  final targetId = _resolvedAuthorId!;
-                                  GiftPickerModal.show(
+                                onTap: () async {
+                                  // Real coins (sendUserGift); the comment is
+                                  // posted only after the gift went through.
+                                  final sent = await UserGiftSheet.show(
                                     context,
-                                    targetUserId: targetId,
-                                    onSendGift: (gift) async {
-                                      final senderId =
-                                          FirebaseAuth
-                                              .instance
-                                              .currentUser
-                                              ?.uid ??
-                                          '';
-                                      if (senderId.isNotEmpty) {
-                                        final giftComment = model.Comment(
-                                          id: FirebaseFirestore.instance
-                                              .collection('posts')
-                                              .doc(widget.postId)
-                                              .collection('comments')
-                                              .doc()
-                                              .id,
-                                          postId: widget.postId,
-                                          authorId: senderId,
-                                          content:
-                                              '${gift.emoji} Sent ${gift.name} (${gift.coinCost} coins)',
-                                          createdAt: DateTime.now(),
-                                        );
-                                        await ref
-                                            .read(commentServiceProvider)
-                                            .addComment(giftComment);
-                                      }
-                                      if (!context.mounted) return;
-                                      OneovaSmartStatus.show(
-                                        context,
-                                        title:
-                                            'Sent ${gift.name} ${gift.emoji}',
-                                        subtitle:
-                                            '${gift.coinCost} coins delivered to creator',
-                                        source: 'Gifts',
-                                        kind: OneovaStatusKind.success,
-                                      );
-                                    },
+                                    toUid: _resolvedAuthorId!,
+                                    toName: 'the creator',
                                   );
+                                  final senderId = FirebaseAuth.instance.currentUser?.uid ?? '';
+                                  if (sent == null || senderId.isEmpty) return;
+                                  final giftComment = model.Comment(
+                                    id: FirebaseFirestore.instance
+                                        .collection('posts')
+                                        .doc(widget.postId)
+                                        .collection('comments')
+                                        .doc()
+                                        .id,
+                                    postId: widget.postId,
+                                    authorId: senderId,
+                                    content: 'Sent ${sent.qty > 1 ? '${sent.qty} × ' : 'a '}${sent.gift.label} 🎁',
+                                    createdAt: DateTime.now(),
+                                  );
+                                  await ref.read(commentServiceProvider).addComment(giftComment);
                                 },
                                 child: const Padding(
                                   padding: EdgeInsets.all(4),

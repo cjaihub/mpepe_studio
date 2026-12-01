@@ -67,6 +67,7 @@ import {
 } from './gif_logic';
 import { optionalSecret } from '../optionalSecrets';
 import { onEgressEnded } from './broadcast';
+import { gifterLevel } from './gift_logic';
 import { Paths, Limits, StudioRole, StudioState, StageMember, ReactionKind, StudioCounts, shareUrl, isManager } from './contracts';
 import {
   LIVEKIT_SECRETS,
@@ -258,12 +259,13 @@ export const lsComment = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
   if (clientId !== undefined && !isValidClientId(clientId)) throw new HttpsError('invalid-argument', 'Invalid clientId.');
 
   // One round trip for every precondition read.
-  const [stateSnap, blockSnap, memberSnap, muteSnap, userSnap] = await db().getAll(
+  const [stateSnap, blockSnap, memberSnap, muteSnap, userSnap, gifterSnap] = await db().getAll(
     db().doc(Paths.state(streamId)),
     db().doc(`${Paths.blocks(streamId)}/${uid}`),
     db().doc(`${Paths.members(streamId)}/${uid}`),
     muteRef(streamId, uid),
     db().doc(`users/${uid}`),
+    db().doc(`gifter_stats/${uid}`),
   );
   if (!stateSnap.exists) throw new HttpsError('not-found', 'This live does not exist.');
   const state = stateSnap.data() as StudioState;
@@ -303,6 +305,10 @@ export const lsComment = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
     text: text.text,
     ts: now,
     ...(gif ? { gif } : {}),
+    // Gifter level badge next to the name (0 = no badge).
+    ...(gifterLevel(Number(gifterSnap.get('lifetimeCoins') ?? 0)) > 0
+      ? { gifterLevel: gifterLevel(Number(gifterSnap.get('lifetimeCoins') ?? 0)) }
+      : {}),
   };
   try {
     await ref.create(comment);

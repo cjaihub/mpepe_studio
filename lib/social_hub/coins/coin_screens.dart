@@ -195,10 +195,12 @@ class UserGiftSheet extends ConsumerStatefulWidget {
   final String toUid;
   final String toName;
 
-  static Future<void> show(BuildContext context, {required String toUid, required String toName}) {
+  /// Returns what was sent, or null if nothing was.
+  static Future<({GiftType gift, int qty})?> show(BuildContext context, {required String toUid, required String toName}) {
     HapticFeedback.lightImpact();
-    return showModalBottomSheet(
+    return showModalBottomSheet<({GiftType gift, int qty})>(
       context: context,
+      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => UserGiftSheet(toUid: toUid, toName: toName),
     );
@@ -227,8 +229,9 @@ class _UserGiftSheetState extends ConsumerState<UserGiftSheet> {
       await ref.read(coinStoreServiceProvider).sendGift(toUid: widget.toUid, giftId: g.id, qty: _qty, message: _message.text);
       HapticFeedback.mediumImpact();
       if (!mounted) return;
-      Navigator.of(context).pop();
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).pop((gift: g, qty: _qty));
+      messenger.showSnackBar(SnackBar(
         content: Text('You sent ${widget.toName} ${_qty > 1 ? '$_qty × ' : 'a '}${g.label}'),
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.brandBlue,
