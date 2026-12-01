@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../../feed/services/reel_hls.dart';
 
 enum ContentType {
   short_video,
@@ -170,6 +171,13 @@ class Content {
   final ContentDestination? destination;
   final int destinationClicks;
 
+  /// Small 2-second chunks in several qualities, written by the server once
+  /// the reel has been converted. Null (or not ready) means play [mediaUrl].
+  final ReelHls? hls;
+
+  /// Converted and safe to play in chunks.
+  bool get hasHls => hls?.isReady ?? false;
+
   Content({
     required this.id,
     required this.authorId,
@@ -201,6 +209,7 @@ class Content {
     required this.createdAt,
     this.destination,
     this.destinationClicks = 0,
+    this.hls,
   });
 
   factory Content.fromFirestore(DocumentSnapshot doc) {
@@ -266,6 +275,7 @@ class Content {
       destinationClicks: (data['destinationClicks'] as num?)?.toInt() ?? 0,
       permissions: CreatorPermissions.fromMap(data['permissions']),
       attribution: ContentAttribution.fromMap(data['attribution']),
+      hls: ReelHls.fromMap(data['hls']),
     );
   }
 

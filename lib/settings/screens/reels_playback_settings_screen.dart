@@ -61,6 +61,18 @@ class ReelsPlaybackSettingsScreen extends ConsumerWidget {
                   ),
                 ],
               ),
+              SettingsSection(
+                label: 'Data',
+                children: [
+                  SettingsSwitchTile(
+                    icon: Icons.data_saver_on_rounded,
+                    title: 'Data saver',
+                    subtitle: 'Lower quality and less loading ahead',
+                    value: data['dataSaver'] as bool? ?? false,
+                    onChanged: (v) => write('dataSaver', v, 'Data saver'),
+                  ),
+                ],
+              ),
             ],
           );
         }),

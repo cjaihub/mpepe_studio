@@ -38,6 +38,11 @@ class _PlayerSlot {
   /// Content currently loaded into this slot, or null when the slot is free.
   String? contentId;
   String? mediaUrl;
+
+  /// The post in this slot, and whether it plays from converted chunks
+  /// (HLS through ReelSegmentCache) instead of the MP4 at [mediaUrl].
+  Content? content;
+  bool usingHls = false;
   Duration watchTime = Duration.zero;
   int generation = 0;
   bool isRecovering = false;
@@ -204,13 +209,13 @@ class VideoPlaybackManager {
         if (state.buffering) {
           _stallTicks++;
           if (_stallTicks >= 3) {
-            _recoverStalledSlot(slot);
+            _recoverStalledSlot(slot, fromError: false);
           }
         } else if (state.position == _lastStallPosition &&
             state.duration > Duration.zero) {
           _stallTicks++;
           if (_stallTicks >= 4) {
-            _recoverStalledSlot(slot);
+            _recoverStalledSlot(slot, fromError: false);
           }
         } else {
           _stallTicks = 0;
@@ -222,7 +227,7 @@ class VideoPlaybackManager {
     });
   }
 
-  Future<void> _recoverStalledSlot(_PlayerSlot slot) async {
+  Future<void> _recoverStalledSlot(_PlayerSlot slot, {required bool fromError}) async {
     final id = slot.contentId;
     final url = slot.mediaUrl;
     if (id == null ||
@@ -238,11 +243,28 @@ class VideoPlaybackManager {
     try {
       final pos = slot.player.state.position;
       await slot.player.stop();
-      await _prefetcher.evictCorruptVideo(url);
+      // Converted reel: a stall steps down one quality (same reel, lighter
+      // chunks); an error, or a stall already at the lowest quality after an
+      // error, falls back to the original MP4.
+      var source = url;
+      final content = slot.content;
+      if (slot.usingHls && content != null) {
+        final lower = fromError ? null : _prefetcher.lowerHlsPlaybackUrl(content);
+        if (lower != null) {
+          source = lower;
+        } else if (!fromError) {
+          source = _prefetcher.hlsPlaybackUrl(content) ?? url;
+        } else {
+          _prefetcher.markHlsFailed(id);
+        }
+        slot.usingHls = source != url;
+      } else {
+        await _prefetcher.evictCorruptVideo(url);
+      }
       if (slot.contentId == id) {
         final canPlay = _activeContentId == id && !isSilenced;
         slot.player.setVolume(canPlay ? (_isMuted ? 0.0 : 100.0) : 0.0);
-        await slot.player.open(Media(url), play: canPlay);
+        await slot.player.open(Media(source), play: canPlay);
         if (pos > Duration.zero && slot.contentId == id) {
           await slot.player.seek(pos);
         }
@@ -507,12 +529,15 @@ class VideoPlaybackManager {
     player.stream.error.listen((err) {
       final url = slot.mediaUrl;
       if (url != null) {
-        unawaited(_prefetcher.evictCorruptVideo(url));
+        if (!slot.usingHls) unawaited(_prefetcher.evictCorruptVideo(url));
         if (slot.contentId != null &&
             slot.contentId == _activeContentId &&
             !isSilenced &&
             !slot.isRecovering) {
-          _recoverStalledSlot(slot);
+          _recoverStalledSlot(slot, fromError: true);
+        } else if (slot.usingHls && slot.contentId != null) {
+          // A reel loading in the background failed: next time, use its MP4.
+          _prefetcher.markHlsFailed(slot.contentId!);
         }
       }
     });
@@ -530,6 +555,8 @@ class VideoPlaybackManager {
     slot.generation++;
     slot.contentId = contentId;
     slot.mediaUrl = audioUrl;
+    slot.content = null;
+    slot.usingHls = false;
     slot.watchTime = Duration.zero;
     slot.frameReady.value = false;
     final player = slot.player;
@@ -565,6 +592,8 @@ class VideoPlaybackManager {
     final gen = ++slot.generation;
     slot.contentId = content.id;
     slot.mediaUrl = content.mediaUrl;
+    slot.content = content;
+    slot.usingHls = false;
     slot.watchTime = Duration.zero;
     slot.frameReady.value = false;
     final player = slot.player;
@@ -587,6 +616,15 @@ class VideoPlaybackManager {
         slot.frameReady.value = true;
       }
       slotsRevision.value++;
+    }
+
+    // Converted reel: play its 2-second chunks through the local chunk cache
+    // (first chunks were fetched ahead, so it starts at once).
+    final hls = _prefetcher.hlsPlaybackUrl(content);
+    if (hls != null) {
+      slot.usingHls = true;
+      unawaited(openMedia(hls));
+      return;
     }
 
     final local = _prefetcher.localVideoFor(content.mediaUrl);
@@ -613,6 +651,8 @@ class VideoPlaybackManager {
 
     slot.contentId = null;
     slot.mediaUrl = null;
+    slot.content = null;
+    slot.usingHls = false;
     slot.watchTime = Duration.zero;
     slot.frameReady.value = false;
     slot.generation++;

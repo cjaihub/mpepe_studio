@@ -147,6 +147,7 @@ class AccountSettingsSchema {
         'autoScroll': false,
         'loopVideos': true,
         'likeHaptics': true,
+        'dataSaver': false,
       },
       'calls': {
         'allowVideo': false,
