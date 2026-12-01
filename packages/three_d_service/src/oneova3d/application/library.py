@@ -16,7 +16,8 @@ Spec: `docs/shops3d/live-scan/contract.md` section 5.
 
 Ports defined here: `LibraryStore` (three_d_library docs), `LibraryProducts` (products/{id} and
 biz_shops/{uid}.consents), `LibraryFiles` (library-owned file copies) and `Embedder` (SigLIP).
-Google Cloud adapters live in `infrastructure/library_gcp.py`; in-memory fakes for tests and local dev are at the bottom.
+Google Cloud adapters live in `infrastructure/library_gcp.py`; in-memory fakes for tests and local dev are
+at the bottom.
 """
 
 from __future__ import annotations
