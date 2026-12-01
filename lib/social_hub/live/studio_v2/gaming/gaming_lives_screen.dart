@@ -62,7 +62,7 @@ final gamingLivesProvider = StreamProvider.autoDispose<List<GamingLive>>((ref) {
       .map((q) => [
             for (final d in q.docs)
               // Teen accounts: 18+ lives are only listed for adults.
-              if (AgeGate.instance.canSeeMature || d.data()['mature'] != true) GamingLive.fromDoc(d.id, d.data())
+              if (d.data()['mature'] != true || AgeGate.instance.canSeeMature) GamingLive.fromDoc(d.id, d.data())
           ]);
 });
 

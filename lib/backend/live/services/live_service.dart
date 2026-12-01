@@ -302,7 +302,7 @@ class LiveService {
         .snapshots()
         .map((s) => mapActiveLiveStreams(s.docs
             // Teen accounts: 18+ lives are only listed for adults.
-            .where((d) => AgeGate.instance.canSeeMature || d.data()['mature'] != true)
+            .where((d) => d.data()['mature'] != true || AgeGate.instance.canSeeMature)
             .map((d) => {...d.data(), 'id': d.id})));
   }
 
