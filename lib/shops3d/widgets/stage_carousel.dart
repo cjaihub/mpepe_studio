@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../models/shop_models.dart';
 import 'stage_chrome.dart';
+import 'stage_side_models.dart';
 import 'stage_style.dart';
 
 /// The shop's products on the stage as a carousel: the current one big on
@@ -32,6 +33,7 @@ class StageCarousel extends StatefulWidget {
     this.onTurnEnd,
     this.topInset = 0,
     this.sideLift = 0,
+    this.sideModels = false,
   });
 
   final List<ShopProduct> products;
@@ -64,6 +66,10 @@ class StageCarousel extends StatefulWidget {
   /// further back, and clear what sits under the stage's edges).
   final double sideLift;
 
+  /// Draw the side products as small spinning 3D (one shared web view) once
+  /// the carousel settles; off = their photos.
+  final bool sideModels;
+
   /// Height the carousel needs for a given turntable width.
   static double heightFor(double tableWidth) => tableWidth * 0.92 + StageTurntable.heightFor(tableWidth) * 0.78;
 
@@ -78,6 +84,10 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
   late double _page = widget.index.toDouble();
   late final AnimationController _snap = AnimationController.unbounded(vsync: this)..addListener(_onSnap);
   bool _dragging = false;
+
+  // Side model files on screen / that failed (those keep their photo).
+  final Set<String> _sideReady = {};
+  final Set<String> _sideFailed = {};
 
   int get _count => widget.products.length;
   bool get _settled => !_dragging && !_snap.isAnimating && (_page - _page.roundToDouble()).abs() < 0.001;
@@ -125,6 +135,56 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
         final modelH = math.max(60.0, box.maxHeight - tableH * 0.78 - widget.topInset);
         // Sides are scaled down, so lifting them never pushes them off the top.
         final centreX = width / 2;
+        final bodyH = modelH + tableH * 0.78;
+        final settledOn = _page.round();
+
+        // The small 3D side products, drawn together in one shared view.
+        SideModelSlot? sideSlot(int i) {
+          if (!widget.sideModels || i < 0 || i >= _count) return null;
+          final p = widget.products[i];
+          final src = sideModelUrl(p);
+          if (src == null || _sideFailed.contains(src)) return null;
+          const s = StageCarousel.sideScale;
+          final cx = centreX + (i - settledOn) * spacing;
+          final bottom = widget.sideLift + tableH * 0.5 * s;
+          final h = modelH * s;
+          return SideModelSlot(
+            product: p,
+            rect: Rect.fromLTWH(cx - tableW * s / 2, box.maxHeight - bottom - h, tableW * s, h),
+          );
+        }
+
+        final leftSlot = sideSlot(settledOn - 1);
+        final rightSlot = sideSlot(settledOn + 1);
+        final sideView = leftSlot == null && rightSlot == null
+            ? null
+            : Positioned.fill(
+                child: Visibility(
+                  visible: _settled,
+                  maintainState: true,
+                  child: DelayedGate(
+                    delay: const Duration(milliseconds: 900),
+                    child: StageSideModels(
+                      left: leftSlot,
+                      right: rightSlot,
+                      style: widget.style,
+                      onReady: (src) {
+                        if (mounted && _sideReady.add(src)) setState(() {});
+                      },
+                      onFailed: (src) {
+                        if (mounted && _sideFailed.add(src)) setState(() {});
+                      },
+                    ),
+                  ),
+                ),
+              );
+        bool drawnBySide(ShopProduct p) {
+          final src = sideModelUrl(p);
+          return _settled &&
+              src != null &&
+              _sideReady.contains(src) &&
+              (leftSlot?.product.id == p.id || rightSlot?.product.id == p.id);
+        }
 
         // Draw far items first so the centre one sits in front.
         final visible = <int>[
@@ -144,7 +204,7 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
 
           final body = SizedBox(
             width: tableW,
-            height: modelH + tableH * 0.78,
+            height: bodyH,
             child: Stack(
               clipBehavior: Clip.none,
               alignment: Alignment.bottomCenter,
@@ -163,7 +223,10 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
                   right: 0,
                   bottom: tableH * 0.5,
                   height: modelH,
-                  child: live ? widget.centre(p) : IgnorePointer(child: widget.side(p)),
+                  child: live
+                      ? widget.centre(p)
+                      // The shared side view draws this one in 3D; keep its photo out of the way.
+                      : (!isCentre && drawnBySide(p) ? const SizedBox.shrink() : IgnorePointer(child: widget.side(p))),
                 ),
                 // The centre platform turns the centre model.
                 if (isCentre && p.has3d && widget.onTurnUpdate != null)
@@ -234,7 +297,17 @@ class _StageCarouselState extends State<StageCarousel> with SingleTickerProvider
                   final target = v.abs() > 350 ? (v < 0 ? _page.floor() + 1 : _page.ceil() - 1) : _page.round();
                   _animateTo(target);
                 },
-          child: Stack(clipBehavior: Clip.none, children: [for (final i in visible) slot(i)]),
+          // Side platforms, then the side models standing on them, then the centre in front.
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              for (final i in visible)
+                if (i != settledOn) slot(i),
+              ?sideView,
+              for (final i in visible)
+                if (i == settledOn) slot(i),
+            ],
+          ),
         );
       },
     );
