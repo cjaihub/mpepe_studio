@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show BuildContext;
 import 'package:flutter_callkit_incoming/entities/entities.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
@@ -12,6 +13,7 @@ import '../../../firebase_options.dart';
 import '../../../shared/theme/app_theme.dart';
 import '../models/call_participant.dart';
 import '../providers/call_signaling_service.dart';
+import '../../../shared/permissions/oneova_permissions.dart';
 
 /// Push payload `type` values sent by functions/src/calls.ts.
 class CallPushType {
@@ -161,20 +163,19 @@ class CallKitService {
     }
   }
 
-  /// Asks for POST_NOTIFICATIONS and (Android 14+) full-screen intent access,
-  /// without which incoming calls only show as a heads-up notification.
-  static Future<void> requestPermissions() async {
+  /// Asks (once per person on this phone) for notifications and, on Android 14+,
+  /// full-screen call alerts, without which incoming calls only show as a
+  /// heads-up notification. It never reopens Android Settings on every launch:
+  /// after the first time, Settings → App permissions offers it.
+  static Future<void> requestPermissions({BuildContext? context}) async {
     if (kIsWeb) return;
     try {
-      await FlutterCallkitIncoming.requestNotificationPermission({
-        'title': 'Notification permission',
-        'rationaleMessagePermission': 'Oneova needs notifications to ring you for calls.',
-        'postNotificationMessageRequired':
-            'Allow notifications in Settings so Oneova can ring you for calls.',
-      });
-      if (defaultTargetPlatform == TargetPlatform.android) {
-        final canFullScreen = await FlutterCallkitIncoming.canUseFullScreenIntent();
-        if (!canFullScreen) await FlutterCallkitIncoming.requestFullIntentPermission();
+      final perms = OneovaPermissions.instance;
+      if (await perms.mayAutoAsk(AppPermission.notifications)) {
+        await perms.notificationsOnce(FirebaseMessaging.instance);
+      }
+      if (defaultTargetPlatform == TargetPlatform.android && context != null && context.mounted) {
+        await perms.fullScreenCallsOnce(context);
       }
     } catch (e) {
       debugPrint('[CallKit] permission request failed: $e');

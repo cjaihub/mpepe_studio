@@ -18,6 +18,7 @@ import '../shared/audio/mic_coordinator.dart';
 import '../shared/audio/speech_hub.dart';
 import '../shared/theme/app_theme.dart';
 import 'analytics/creator_analytics_service.dart';
+import '../shared/permissions/oneova_permissions.dart';
 
 /// Analytics for the person's Oneova posts and their linked accounts, in one
 /// scrollable view: KPIs, trend, platform comparison, top content, audience.
@@ -70,7 +71,7 @@ class _AnalyticsCommandCenterState extends ConsumerState<AnalyticsCommandCenter>
     HapticFeedback.lightImpact();
     PermissionStatus? mic;
     try {
-      mic = await Permission.microphone.request();
+      mic = await OneovaPermissions.instance.request(AppPermission.microphone);
     } catch (_) {}
     if (!mounted) return;
     if (mic != null && !mic.isGranted) {

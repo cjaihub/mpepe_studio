@@ -3,6 +3,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../auth/security/login_security.dart';
+import '../auth/age/age_gate.dart';
+import '../auth/age/birthday_screen.dart';
+import '../auth/age/adults_only_screen.dart';
+import '../settings/screens/family_safety_screen.dart';
 import '../backend/user_service.dart';
 import '../shared/theme/app_theme.dart';
 import 'package:go_router/go_router.dart';
@@ -144,6 +148,7 @@ import '../feed/providers/oneova_focus_mode_provider.dart';
 import '../wishes/feedback_sheet.dart';
 import '../settings/screens/personalization_screen.dart';
 import '../voice/my_voice_wizard_screen.dart';
+import '../settings/screens/app_permissions_screen.dart';
 
 export '../backend/social/services/video_playback_manager.dart'
     show mainFeedRouteObserver, homeBranchRouteObserver;
@@ -402,7 +407,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       OvaPopupObserver(),
       mainFeedRouteObserver,
     ],
-    refreshListenable: LoginSecurity.instance,
+    refreshListenable: Listenable.merge([LoginSecurity.instance, AgeGate.instance]),
     errorBuilder: (context, state) => Scaffold(
       backgroundColor: context.bg,
       body: Center(
@@ -451,6 +456,16 @@ final routerProvider = Provider<GoRouter>((ref) {
           debugPrint('[Router global redirect] ${state.uri.path} -> $gate (sign-in gate)');
           return gate;
         }
+      }
+
+      // Teen accounts: ask for a birthday once before using the app.
+      if (!isAuthRoute && !_isDesktopAgentPlatform && AgeGate.instance.needsAnswer) {
+        return BirthdayScreen.route;
+      }
+      // Wallet, coins, gifts and payouts are 18+ (server checks the same).
+      if (user != null && !user.isAnonymous && AgeGate.instance.loaded &&
+          !AgeGate.instance.canUseMoney && AdultsOnlyScreen.isAdultPath(state.uri.path)) {
+        return AdultsOnlyScreen.route;
       }
       
       if (isDesktopDebug && state.uri.path == '/auth/main_login') {
@@ -565,6 +580,19 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/auth/locked',
         builder: (context, state) => const WorkspaceLockedScreen(),
+      ),
+      GoRoute(
+        path: AdultsOnlyScreen.route,
+        builder: (context, state) => const AdultsOnlyScreen(),
+      ),
+      GoRoute(
+        path: FamilySafetyScreen.route,
+        redirect: _requireAuth,
+        builder: (context, state) => const FamilySafetyScreen(),
+      ),
+      GoRoute(
+        path: BirthdayScreen.route,
+        builder: (context, state) => const BirthdayScreen(),
       ),
       GoRoute(
         path: '/auth/main_login',
@@ -988,6 +1016,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/settings/reels',
         redirect: _requireAuth,
         builder: (context, state) => const ReelsPlaybackSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/settings/permissions',
+        redirect: _requireAuth,
+        builder: (context, state) => const AppPermissionsScreen(),
       ),
       GoRoute(
         path: '/settings/calls',

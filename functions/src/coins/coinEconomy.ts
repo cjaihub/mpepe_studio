@@ -26,6 +26,7 @@ import { GIFT_CATALOG, HOST_SHARE, parseGift, giftPrice, giftId, GiftError } fro
 import { splitRemixCoins } from '../remix_logic';
 import { creditWithDebt } from './clawbackLogic';
 import { ledgerOutbox } from '../ledger/outbox';
+import { requireCapability, ageBandOf } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 const PACKAGE = 'com.oneova.app';
@@ -52,6 +53,7 @@ function publisher() {
 }
 
 export const verifyCoinPurchase = onCall({ timeoutSeconds: 60 }, async (req) => {
+  await requireCapability(req, 'coins'); // teen accounts: see teen/age_logic.ts
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
   const productId = String(req.data?.productId ?? '');
@@ -117,6 +119,7 @@ export const verifyCoinPurchase = onCall({ timeoutSeconds: 60 }, async (req) => 
  * HOST_SHARE of the coins as pendingCoins, like live gifts.
  */
 export const sendUserGift = onCall(async (req) => {
+  await requireCapability(req, 'coins'); // teen accounts: see teen/age_logic.ts
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
   const toUid = String(req.data?.toUid ?? '');
@@ -128,6 +131,7 @@ export const sendUserGift = onCall(async (req) => {
     if (e instanceof GiftError) throw new HttpsError('invalid-argument', e.message);
     throw e;
   }
+  if (await ageBandOf(toUid) !== 'adult') throw new HttpsError('failed-precondition', 'This person can’t receive gifts.');
   const [blocked, receiver] = await Promise.all([
     db().doc(`relationships/${toUid}_${uid}`).get(),
     db().doc(`users/${toUid}`).get(),

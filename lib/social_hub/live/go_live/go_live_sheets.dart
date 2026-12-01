@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:oneova/auth/age/age_gate.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -208,6 +209,8 @@ class GoLiveSheets {
                   onChanged: (v) =>
                       set(s, cfg.copyWith(viewerJoinRequests: v)),
                 ),
+                // Teen accounts: only adults can mark a live as 18+.
+                if (AgeGate.instance.canSeeMature)
                 _SwitchTile(
                   icon: Icons.eighteen_up_rating_outlined,
                   title: 'Mature content (18+)',

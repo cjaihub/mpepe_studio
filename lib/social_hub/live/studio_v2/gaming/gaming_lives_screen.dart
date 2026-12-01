@@ -5,6 +5,7 @@
 // Needs the composite index (liveKind ASC, status ASC, createdAt DESC).
 
 import 'package:flutter/material.dart';
+import 'package:oneova/auth/age/age_gate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -58,7 +59,11 @@ final gamingLivesProvider = StreamProvider.autoDispose<List<GamingLive>>((ref) {
       .orderBy('createdAt', descending: true)
       .limit(kGamingLivesLimit)
       .snapshots()
-      .map((q) => [for (final d in q.docs) GamingLive.fromDoc(d.id, d.data())]);
+      .map((q) => [
+            for (final d in q.docs)
+              // Teen accounts: 18+ lives are only listed for adults.
+              if (AgeGate.instance.canSeeMature || d.data()['mature'] != true) GamingLive.fromDoc(d.id, d.data())
+          ]);
 });
 
 class GamingLivesScreen extends ConsumerWidget {

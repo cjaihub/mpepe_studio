@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'auth/age/teen_time_guard.dart';
 import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -255,6 +256,11 @@ class _OneOvaAppState extends ConsumerState<OneOvaApp> with WidgetsBindingObserv
   }
 
   Widget _buildOverlays(Widget? child) {
+    // Teen accounts: daily time limit and quiet hours (auth/age/teen_time_guard.dart).
+    return TeenTimeGuard(child: _buildAppOverlays(child));
+  }
+
+  Widget _buildAppOverlays(Widget? child) {
     return OneovaTouchGlowOverlay(
       child: OvaAssistantGlobalWrapper(
         child: CallOverlayManager(

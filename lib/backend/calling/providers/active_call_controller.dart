@@ -20,6 +20,7 @@ import '../../social/services/video_playback_manager.dart';
 import 'call_media_service.dart';
 import 'call_signaling_service.dart';
 import 'webrtc_connection_manager.dart';
+import '../../../shared/permissions/oneova_permissions.dart';
 
 /// Where the current call is in its life.
 enum CallPhase { idle, outgoing, incoming, connecting, connected, reconnecting, ended }
@@ -765,9 +766,9 @@ class ActiveCallController extends Notifier<ActiveCallState> {
   Future<void> _askBluetooth() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return;
     try {
-      final status = await Permission.bluetoothConnect.status;
-      if (status.isDenied) {
-        final after = await Permission.bluetoothConnect.request();
+      // Only the first call on this phone asks; later calls just use the answer.
+      if (await OneovaPermissions.instance.mayAutoAsk(AppPermission.bluetooth)) {
+        final after = await OneovaPermissions.instance.request(AppPermission.bluetooth);
         if (after.isGranted && ref.read(callMediaServiceProvider).localStream != null) {
           unawaited(_media.refreshOutputs());
         }

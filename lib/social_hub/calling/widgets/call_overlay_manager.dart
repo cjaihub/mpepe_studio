@@ -109,7 +109,9 @@ class _CallOverlayManagerState extends ConsumerState<CallOverlayManager> {
     } catch (e) {
       debugPrint('[CallHost] push init: $e');
     }
-    await CallKitService.requestPermissions();
+    // First sign-in on this phone only; later launches just read the answers.
+    final ctx = rootNavigatorKey.currentContext;
+    await CallKitService.requestPermissions(context: ctx != null && ctx.mounted ? ctx : null);
     await CallKitService.registerVoipToken();
   }
 

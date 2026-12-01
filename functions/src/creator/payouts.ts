@@ -36,6 +36,7 @@ import {
   Provider, Rail, WithdrawalStatus, canMove, diamondsToUsd, fraudReasons, isAfrica,
   normalizeMsisdn, payoutFeeUsd, railsFor, roundLocal,
 } from './payoutLogic';
+import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 const FLW = 'https://api.flutterwave.com/v3';
@@ -234,6 +235,7 @@ async function verifiedKyc(uid: string) {
 }
 
 export const savePayoutMethod = onCall(async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = me(req);
   const kyc = await verifiedKyc(uid);
   const rail = String(req.data?.rail ?? '') as Rail;
@@ -453,6 +455,7 @@ export const payoutReconcile = onSchedule('every 15 minutes', async () => {
 });
 
 export const requestWithdrawal = onCall({ timeoutSeconds: 60 }, async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = me(req);
   const key = String(req.data?.idempotencyKey ?? '');
   if (key.length < 8 || key.length > 80) throw new HttpsError('invalid-argument', 'Missing request id.');

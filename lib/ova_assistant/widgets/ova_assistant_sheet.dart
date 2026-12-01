@@ -41,6 +41,7 @@ import '../media/ova_brand_voice_sheet.dart';
 import '../services/ova_tool_registry.dart';
 import 'ova_live_map_card.dart';
 import '../../shared/widgets/live_recording_waveform.dart';
+import '../../shared/permissions/oneova_permissions.dart';
 
 /// Ova, the Oneova assistant. Opens as a compact bottom sheet; the same
 /// panel is used full screen at `/hub/ova_assistant`.
@@ -414,7 +415,7 @@ class _OvaAssistantPanelState extends ConsumerState<OvaAssistantPanel> {
 
     PermissionStatus? mic;
     try {
-      mic = await Permission.microphone.request();
+      mic = await OneovaPermissions.instance.request(AppPermission.microphone);
     } catch (_) {
       mic = null;
     }
@@ -2516,7 +2517,12 @@ Future<void> runOvaInternalUrl(WidgetRef ref, String url) async {
     case 'ova://dnd_access':
       await hub.openDndAccess();
     case 'ova://notification_access':
-      await hub.openNotificationAccess();
+      // Go through the abilities screen so people read what Ova will see
+      // before Android's "Notification access" page (Play disclosure rule).
+      final navCtx = rootNavigatorKey.currentContext;
+      if (navCtx != null && navCtx.mounted) {
+        GoRouter.of(navCtx).push('/ova/abilities');
+      }
   }
 }
 

@@ -428,7 +428,8 @@ class MessagingRepository {
 
     // 3. Create a new document in `chats`
     final newChatRef = _firestore.collection('chats').doc();
-    await newChatRef.set({
+    try {
+      await newChatRef.set({
       'participants': [currentUserId, targetUserId],
       'createdAt': FieldValue.serverTimestamp(),
       'lastMessage': '',
@@ -446,6 +447,14 @@ class MessagingRepository {
       'isOnline': false,
       'isStarred': false,
     });
+    } on FirebaseException catch (e) {
+      // Teen accounts (firestore.rules teenAllowsChat): teens only get new
+      // messages from people they follow.
+      if (e.code == 'permission-denied') {
+        throw StateError('This person can only get messages from people they follow.');
+      }
+      rethrow;
+    }
 
     return newChatRef.id;
   }

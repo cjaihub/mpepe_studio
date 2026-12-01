@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 
 import '../desktop_agent/desktop_firebase_rest_client.dart';
 import '../shared/audio/mic_coordinator.dart';
+import '../shared/permissions/oneova_permissions.dart';
 
 class OvaWisprResult {
   final String rawTranscript;
@@ -66,7 +67,7 @@ class OvaWisprFlowService {
       }
     }
     try {
-      final status = await Permission.microphone.request();
+      final status = await OneovaPermissions.instance.request(AppPermission.microphone);
       if (status.isGranted) return true;
     } catch (_) {}
     try {

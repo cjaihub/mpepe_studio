@@ -14,6 +14,7 @@ import '../shared/theme/app_theme.dart';
 import 'models/omnichannel_upload_task.dart';
 import 'services/ai_upload_assistant.dart';
 import 'services/omnichannel_upload_engine.dart';
+import '../shared/permissions/oneova_permissions.dart';
 
 class AiVoiceManagerScreen extends ConsumerStatefulWidget {
   const AiVoiceManagerScreen({super.key});
@@ -49,7 +50,7 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
 
   Future<void> _startListening() async {
     if (_isListening || _isProcessing) return;
-    final perm = await Permission.microphone.request();
+    final perm = await OneovaPermissions.instance.request(AppPermission.microphone);
     if (!mounted) return;
     if (!perm.isGranted) {
       setState(() {

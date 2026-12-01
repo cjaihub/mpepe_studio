@@ -23,6 +23,7 @@ import { adapterFor, payoutsConfigured } from '../creator/payouts';
 import { balanceKind, balancePayoutFee, ownerAccount } from './payLogic';
 import { balanceRefOf, bucketOf, ledgerRef, writeLedger } from './ledger';
 import { payRuntime } from './payConfig';
+import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
 const payoutRef = (id: string) => db().doc(`pay_payouts/${id}`);
@@ -121,6 +122,7 @@ async function dispatch(id: string): Promise<void> {
 }
 
 export const payWithdraw = onCall({ timeoutSeconds: 60 }, async (req) => {
+  await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = me(req);
   const key = String(req.data?.idempotencyKey ?? '');
   if (!/^[A-Za-z0-9_-]{8,64}$/.test(key)) throw new HttpsError('invalid-argument', 'Missing request id.');

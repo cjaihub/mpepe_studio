@@ -155,6 +155,15 @@ class SettingsSearchEngine {
       keywords: ['shield', 'e2ee', 'encryption', 'fingerprint', 'safety number', 'keys', 'crypto'],
     ),
     const SettingsSearchItem(
+      id: 'sec_app_permissions',
+      title: 'App permissions',
+      subtitle: 'See and change camera, microphone, notifications, location and contacts access',
+      category: 'Privacy & Security',
+      route: '/settings/permissions',
+      icon: Icons.admin_panel_settings_rounded,
+      keywords: ['permission', 'permissions', 'camera', 'microphone', 'mic', 'location', 'contacts', 'allow', 'access'],
+    ),
+    const SettingsSearchItem(
       id: 'sec_2fa',
       title: 'Two-Factor Authentication (2FA)',
       subtitle: 'Arm your creator account with secondary verification code requirement',

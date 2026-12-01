@@ -47,6 +47,7 @@ import {
   tokenDecision,
   wireState,
 } from './media_logic';
+import { requireCapability, ageBandOf } from '../teen/ageGuard';
 
 const SOURCE: Record<PublishSource, TrackSource> = {
   camera: TrackSource.CAMERA,
@@ -82,6 +83,7 @@ function streamIdArg(data: unknown): string {
 
 /** Host starts a v2 live. Returns `{streamId, token, url, role}`. */
 export const lsStart = onCall({ secrets: LIVEKIT_SECRETS, memory: '512MiB' }, async (req) => {
+  await requireCapability(req, 'goLive'); // teen accounts: see teen/age_logic.ts
   const uid = requireUid(req);
   const data = (req.data ?? {}) as {
     title?: unknown;
@@ -92,8 +94,11 @@ export const lsStart = onCall({ secrets: LIVEKIT_SECRETS, memory: '512MiB' }, as
     coverUrl?: unknown;
     audienceMode?: unknown;
     allowGuestRequests?: unknown;
+    contentRating?: unknown;
   };
   const title = requireString(data.title, 'title', 200);
+  // 18+ lives: only adults can host them, and only adults can watch them.
+  const mature = /18/.test(String(data.contentRating ?? '')) && (await ageBandOf(uid, req.auth?.token as Record<string, unknown>)) === 'adult';
   let start;
   try {
     start = parseStartKind(data);
@@ -133,6 +138,8 @@ export const lsStart = onCall({ secrets: LIVEKIT_SECRETS, memory: '512MiB' }, as
     ...buildStreamDoc({ streamId, hostId: uid, title, profile, kind, gameTitle }),
     audienceMode: extras.audienceMode,
     allowGuestRequests: extras.allowGuestRequests,
+    mature,
+    contentRating: mature ? '18+' : 'all_ages',
     ...(extras.category && kind !== 'gaming' ? { category: extras.category } : {}),
     ...(extras.coverUrl ? { coverUrl: extras.coverUrl, thumbnailUrl: extras.coverUrl } : {}),
     createdAt: FieldValue.serverTimestamp(),
@@ -173,6 +180,9 @@ export const lsToken = onCall({ secrets: LIVEKIT_SECRETS, memory: '512MiB' }, as
   if (role === 'viewer' && uid !== state.hostId) {
     // Followers-only lives (setup wizard → audienceMode): viewers must follow the host.
     const stream = await db().doc(`${Paths.streams}/${streamId}`).get();
+    if (stream.get('mature') === true && (await ageBandOf(uid, req.auth?.token as Record<string, unknown>)) !== 'adult') {
+      throw new HttpsError('permission-denied', 'This live is for people aged 18 and over.');
+    }
     if (stream.get('audienceMode') === 'followers') {
       const rel = await db().doc(`relationships/${followDocId(uid, state.hostId)}`).get();
       if (!rel.exists || !isAcceptedFollow(rel.get('status'))) {

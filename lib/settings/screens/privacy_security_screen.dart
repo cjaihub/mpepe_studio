@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:oneova/auth/age/age_gate.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -60,6 +62,13 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
   Future<void> _handlePrivateAccountToggle(bool isPrivate, Map<String, dynamic> privacySettings) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
+    // Teen accounts: a 13–15 teen's profile stays private (firestore.rules
+    // keepsTeenPrivate); a linked parent can change it in Family & teen safety.
+    if (!isPrivate && AgeGate.instance.isYoungTeen) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Your account stays private for now. A linked parent can change this in Family & teen safety.')));
+      return;
+    }
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -397,7 +406,9 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'This action is irreversible. All your posts, studio creations, messages, and followers will be permanently erased.',
+                  'This cannot be undone. Your profile, posts, Studio projects, media, followers and settings will be erased. '
+                  'Unused coins are lost. If you still have money or earnings in Oneova, withdraw it first. '
+                  'We keep only the payment records the law requires.',
                   style: GoogleFonts.inter(fontSize: 12.5, color: context.textSecondary, height: 1.4),
                 ),
                 const SizedBox(height: 14),
@@ -443,27 +454,44 @@ class _PrivacySecurityScreenState extends ConsumerState<PrivacySecurityScreen> {
       ),
     );
 
-    if (confirmed == true && mounted) {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        try {
-          await FirebaseFirestore.instance.collection('users').doc(user.uid).update({
-            'isDeleted': true,
-            'deletedAt': FieldValue.serverTimestamp(),
-          });
-          await user.delete();
-          if (mounted) context.go('/splash');
-        } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('Please re-login before deleting your account: $e'),
-                backgroundColor: AppColors.brandPink,
-              ),
-            );
-          }
-        }
-      }
+    if (confirmed != true || !mounted) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    // Prove it is the owner (fingerprint, face or the phone's PIN) when the phone can.
+    final bio = ref.read(oneovaBiometricsServiceProvider);
+    if (await bio.isDeviceSupported()) {
+      final check = await bio.authenticateWithDetails(reason: 'Confirm it is you to delete your Oneova account', biometricOnly: false);
+      if (!check.isSuccess) return;
+    }
+    if (!mounted) return;
+
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('Deleting your account…'), duration: Duration(seconds: 30)));
+    try {
+      // The server erases the profile, posts, media and settings, keeps only the
+      // money records the law requires, then removes the sign-in account.
+      await FirebaseFunctions.instance
+          .httpsCallable('deleteMyAccount', options: HttpsCallableOptions(timeout: const Duration(minutes: 9)))
+          .call<Map<String, dynamic>>();
+      messenger.hideCurrentSnackBar();
+      await FirebaseAuth.instance.signOut().catchError((_) {});
+      if (mounted) context.go('/splash');
+    } on FirebaseFunctionsException catch (e) {
+      messenger.hideCurrentSnackBar();
+      if (!mounted) return;
+      messenger.showSnackBar(SnackBar(
+        content: Text(e.message ?? 'Could not delete your account. Please try again.'),
+        backgroundColor: AppColors.brandPink,
+        duration: const Duration(seconds: 8),
+      ));
+    } catch (_) {
+      messenger.hideCurrentSnackBar();
+      if (!mounted) return;
+      messenger.showSnackBar(const SnackBar(
+        content: Text('Could not delete your account. Check your connection and try again.'),
+        backgroundColor: AppColors.brandPink,
+      ));
     }
   }
 

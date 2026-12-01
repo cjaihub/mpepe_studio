@@ -104,7 +104,11 @@ class _OvaTriggerSettingsScreenState extends ConsumerState<OvaTriggerSettingsScr
         title: Text('Turn on Oneova Ova',
             style: GoogleFonts.inter(fontSize: 15, fontWeight: FontWeight.w700, color: ctx.textPrimary)),
         content: Text(
-          'The Ova handle and the button shortcut run as an Android accessibility service.\n\n'
+          'The Ova handle and the button shortcut run as an Android accessibility service. '
+          'With it on, Ova can read the text on your screen and tap, scroll and type in other apps, '
+          'only when you ask it to. Password fields are never read. '
+          'The screen text you ask about is sent to the AI service only to answer you, and is not used for ads. '
+          'You can turn it off any time in Settings.\n\n'
           'In the next screen open "Installed apps" (or "Downloaded apps"), tap Oneova Ova and turn it on.',
           style: GoogleFonts.inter(fontSize: 12.5, height: 1.4, color: ctx.textSecondary),
         ),

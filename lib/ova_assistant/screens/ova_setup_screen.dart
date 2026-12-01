@@ -65,6 +65,7 @@ class _OvaSetupScreenState extends ConsumerState<OvaSetupScreen> with WidgetsBin
           'Oneova uses Android Accessibility only when you ask Ova to act. '
           'Ova can read the text on your screen and tap, scroll, type and navigate apps for you. '
           'Password fields are never read, and sensitive actions need your fingerprint or PIN. '
+          'The screen text you ask about is sent to the AI service only to answer you, and is not used for ads. '
           'You can turn this off any time in Settings.',
           style: GoogleFonts.inter(fontSize: 12.5, height: 1.35, color: ctx.textSecondary),
         ),
