@@ -3,9 +3,10 @@
  * Kept apart from the callables so importing it registers nothing.
  */
 import { HttpsError, CallableRequest } from 'firebase-functions/v2/https';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue } from 'firebase-admin/firestore';
+import * as logger from 'firebase-functions/logger';
 import { requireAccount } from '../guard/protect';
-import { AgeBand, Capability, allowed, isTeen } from './age_logic';
+import { AgeBand, Capability, allowed, isTeen, giftReceiverStep } from './age_logic';
 
 const db = () => getFirestore();
 
@@ -36,6 +37,36 @@ export async function requireCapability(request: CallableRequest<unknown>, cap: 
   if (band == null) throw new HttpsError('failed-precondition', 'Add your birth date in the app first.', { reason: 'age_required' });
   if (!allowed(band, cap)) throw new HttpsError('permission-denied', CAP_MESSAGES[cap], { reason: 'age_restricted', cap });
   return uid;
+}
+
+/**
+ * Before a gift is charged: can `toUid` receive it? (giftReceiverStep in
+ * age_logic.ts). If they haven't added a birthday yet the gift is not sent,
+ * the sender keeps their coins, and the receiver gets one note a day asking
+ * for their birthday so the next gift reaches them.
+ */
+export async function checkGiftReceiver(toUid: string, senderUid: string): Promise<void> {
+  const step = giftReceiverStep(await ageBandOf(toUid));
+  if (step === 'deliver') return;
+  if (step === 'ask_birthday') {
+    const day = new Date().toISOString().slice(0, 10);
+    await db().collection('notifications').doc(`age_gift_ask_${toUid}_${day}`).set({
+      userId: toUid,
+      actorId: senderUid,
+      category: 'system',
+      priority: 'high',
+      title: 'Someone wants to send you a gift',
+      body: 'Add your birthday in Oneova to start receiving gifts. Update the app if you don’t see the question.',
+      deepLink: '/auth/birthday',
+      payload: { route: '/auth/birthday' },
+      isRead: false,
+      createdAt: FieldValue.serverTimestamp(),
+    }).catch((e) => logger.warn('gift birthday note failed', e?.message ?? e));
+    throw new HttpsError('failed-precondition',
+      'They haven’t added their birthday yet, so they can’t get gifts. We’ve asked them to add it. Your coins weren’t used.',
+      { reason: 'receiver_age_required' });
+  }
+  throw new HttpsError('failed-precondition', 'This person can’t receive gifts.', { reason: 'receiver_cannot_receive' });
 }
 
 /** True when `teenUid` follows `otherUid` (used for teen message rules). */

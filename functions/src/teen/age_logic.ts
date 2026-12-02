@@ -94,3 +94,40 @@ export function parentCode(rand: () => number = Math.random): string {
 }
 
 export const PARENT_CODE_TTL_MS = 24 * 3600 * 1000;
+
+/**
+ * A Google Play coin purchase that has been paid. What happens depends on the
+ * buyer's age, so money is never kept for coins we won't give:
+ *   credit            18+: add the coins and finish the purchase.
+ *   wait_for_birthday no birthday yet: keep the purchase open (not finished)
+ *                     and ask for the birthday. 18+ → coins are added;
+ *                     under 18 → refunded. If they never answer, Google Play
+ *                     refunds an unfinished purchase on its own after 3 days.
+ *   refund            under 18: refund it through Google Play straight away.
+ */
+export type CoinPurchaseStep = 'credit' | 'wait_for_birthday' | 'refund';
+
+export function coinPurchaseStep(band: AgeBand | null | undefined): CoinPurchaseStep {
+  if (band === 'adult') return 'credit';
+  if (band == null) return 'wait_for_birthday';
+  return 'refund';
+}
+
+/** Google Play refunds a purchase nobody finishes within this many days. */
+export const PLAY_UNFINISHED_REFUND_DAYS = 3;
+
+/**
+ * Someone tries to send a gift. What happens depends on the receiver's age:
+ *   deliver        18+: the gift goes through.
+ *   ask_birthday   no birthday yet: the gift is NOT sent and the sender keeps
+ *                  their coins; the receiver gets a note asking for their
+ *                  birthday so the next gift reaches them.
+ *   cannot_receive under 18: the gift is not sent, the sender keeps their coins.
+ */
+export type GiftReceiverStep = 'deliver' | 'ask_birthday' | 'cannot_receive';
+
+export function giftReceiverStep(band: AgeBand | null | undefined): GiftReceiverStep {
+  if (band === 'adult') return 'deliver';
+  if (band == null) return 'ask_birthday';
+  return 'cannot_receive';
+}

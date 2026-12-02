@@ -95,7 +95,12 @@ class _BirthdayScreenState extends State<BirthdayScreen> {
         if (mounted) setState(() => _blocked = true);
         return;
       }
-      context.go('/hub/home');
+      // Opened from a screen (e.g. buying coins): go back there.
+      if (context.canPop()) {
+        context.pop(band);
+      } else {
+        context.go('/hub/home');
+      }
     } on FirebaseFunctionsException catch (e) {
       setState(() => _error = e.message ?? 'Something went wrong. Try again.');
     } catch (_) {

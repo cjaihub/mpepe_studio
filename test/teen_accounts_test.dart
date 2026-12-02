@@ -4,6 +4,15 @@ import 'package:oneova/auth/age/age_gate.dart';
 import 'package:oneova/auth/age/teen_time_guard.dart';
 
 void main() {
+  test('coins: the birthday is asked before Google Play takes money', () {
+    // No birthday yet: ask first, never open the purchase sheet.
+    expect(coinBuyStep(null), CoinBuyStep.askBirthday);
+    expect(coinBuyStep(AgeBand.adult), CoinBuyStep.buy);
+    expect(coinBuyStep(AgeBand.teen16), CoinBuyStep.notAllowed);
+    expect(coinBuyStep(AgeBand.teen13), CoinBuyStep.notAllowed);
+    expect(coinBuyStep(AgeBand.under13), CoinBuyStep.notAllowed);
+  });
+
   test('age band names from the server token claim', () {
     expect(ageBandFrom('teen13'), AgeBand.teen13);
     expect(ageBandFrom('teen16'), AgeBand.teen16);

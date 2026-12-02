@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:intl/intl.dart';
 
+import '../../auth/age/coin_age_check.dart';
 import '../../backend/coins/coin_store_service.dart';
 import '../../shared/theme/app_theme.dart';
 import 'money_widgets.dart';
@@ -57,6 +58,8 @@ class _CoinShopScreenState extends ConsumerState<CoinShopScreen> {
 
   Future<void> _buy(ProductDetails p) async {
     HapticFeedback.selectionClick();
+    // 18+ only: ask for the birthday before Google Play takes any money.
+    if (!await ensureCanBuyCoins(context) || !mounted) return;
     setState(() => _buying = p.id);
     try {
       await ref.read(coinStoreServiceProvider).buy(p);
