@@ -58,9 +58,15 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⛔ blocked (says why)
   - The "Open Gemini…" button is now "Start voice".
   - Old names (ONEROVA, ONEOVA, MPEPE Studio) in AI prompts are fixed.
 
+  Deployed 2 Dec 2026, 05:31 EAT (with the user's OK): `ovaAgentExecuteTurn`, `chatAssist`, `shopChatSend`,
+  `supportAgentTurn`, `aiGateway` and `processAiCommand` are all updated, with no new errors. The app-side
+  prompts reach phones in the next build after 50.
+
   Left:
-  - Deploy the 6 changed functions (`ovaAgentExecuteTurn`, `chatAssist`, `shopChatSend`, support chat,
-    `aiGateway`, upload manager), with your OK.
+  - ⛔ Server AI is down (found while checking this deploy, and it started before it): the main model
+    `google/gemini-2.5-flash` is no longer served by OpenRouter, and the backup Vertex model
+    `gemini-1.5-flash` is not available to the project, so text AI falls back to canned replies. The model
+    names are in `functions/src/vertexAi.ts`. The founder answer can only be checked live once this is fixed.
   - The AI settings and voice-model screens still show provider and model names. They move to the web
     admin in the Step 1 clean-up.
 
