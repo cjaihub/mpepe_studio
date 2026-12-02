@@ -968,7 +968,7 @@ class _DesktopAgentScreenState extends ConsumerState<DesktopAgentScreen> {
       agentNotifier.recordLiveActionEvent(
         category: isWispr ? 'wispr' : 'keyboard',
         summary:
-            '${isWispr ? "Wispr Flow" : "Typed"} (${text.length} chars) → $_activeWindow',
+            '${isWispr ? "Ova Flow" : "Typed"} (${text.length} chars) → $_activeWindow',
         originOverride: 'mobile',
       );
     } else if (command == 'mouse_left_down') {

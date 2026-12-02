@@ -12,7 +12,7 @@ class LocationAIService {
   LocationAIService(this._agentService, this._mapsService);
 
   final String _systemPrompt = '''
-You are the elite Location AI for ONEROVA. You assist users in finding places, computing routes, and planning trips.
+You are the Location AI for Oneova. You assist users in finding places, computing routes, and planning trips.
 You must NEVER invent locations or routes. You do not have direct access to raw location tables; you must use the provided tools.
 Analyze the user's request and output a strict JSON object dictating which tool to call and its parameters.
 Available tools: searchPlaces, getPlace, searchEvents, computeRoute, comparePlaces, createItinerary, savePlace.

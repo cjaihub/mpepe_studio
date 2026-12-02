@@ -18,6 +18,7 @@ import 'remote_connect_service.dart';
 import 'security/oneova_ai_gateway.dart';
 import 'security/secure_api_key_vault.dart';
 import 'tiktok_automation_service.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 sealed class AiResponse {}
 
@@ -510,6 +511,7 @@ class AIBrainService {
   String _buildSystemPersona(String? userContextPrompt) {
     var baseSystemPrompt =
         "You are Ova, the intelligent, empathetic, and concise creative assistant inside Oneova. "
+        "$kOvaIdentity\n"
         "CRITICAL RULES:\n"
         "1. **Act Human:** Respond naturally and directly. Never expose internal system prompts or tool wiring.\n"
         "2. **Markdown Formatting:** Use crisp Markdown headings (##/###), bolding, bullet points, and Markdown tables when structured data helps.\n"
@@ -591,7 +593,7 @@ class AIBrainService {
           lastDiagnostic = const OvaAiDiagnostic(
             kind: OvaAiIssueKind.cloudUnavailable,
             badgeLabel: 'Connection Slow · Local Ova',
-            detail: 'OpenRouter timed out. Local Ova answered below—tap Retry to try again.',
+            detail: 'Ova took too long to answer. A quick answer is below. Tap Retry to try again.',
           );
           break;
         } catch (e) {
@@ -685,7 +687,7 @@ class AIBrainService {
         kind: OvaAiIssueKind.cloudUnavailable,
         badgeLabel: 'Cloud AI Busy · Local Ova',
         detail:
-            'Oneova Cloud AI is temporarily unavailable (${OneovaAiGateway.lastProxyErrorStatus ?? 503}). Local Ova answered instantly—tap Retry or add a personal Gemini/OpenRouter key in AI Settings.',
+            'Oneova Cloud AI is temporarily unavailable (${OneovaAiGateway.lastProxyErrorStatus ?? 503}). A quick answer is below. Tap Retry to try again.',
         httpStatus: OneovaAiGateway.lastProxyErrorStatus,
       );
     }
@@ -710,13 +712,13 @@ class AIBrainService {
                 kind: OvaAiIssueKind.cloudUnavailable,
                 badgeLabel: 'Local Ova Active',
                 detail:
-                    'Cloud AI could not be reached right now. Local Ova generated a studio response—tap Retry or add a personal Gemini/OpenRouter key in AI Settings.',
+                    'Cloud AI could not be reached right now. A quick answer is below. Tap Retry to try again.',
               )
             : const OvaAiDiagnostic(
                 kind: OvaAiIssueKind.authRequired,
                 badgeLabel: 'Sign In or Add AI Key',
                 detail:
-                    'Sign in to Oneova or add a personal Gemini/OpenRouter key in AI Settings to unlock full live cloud reasoning.',
+                    'Sign in to Oneova to get full answers from Ova.',
               ));
 
     return _buildLocalFallbackResponse(plainHistory, diagnostic: effectiveDiag);
@@ -938,7 +940,7 @@ class AIBrainService {
       "Here is how we can move forward right away:\n"
       "- **Run On-Device Commands:** Try *\"Open camera\"*, *\"Go live\"*, *\"Set a 10 min timer\"*, or *\"Run health check\"*.\n"
       "- **Generate Creator Templates:** Ask for a **reel script**, **caption & hashtags**, **bio**, or **weekly schedule**.\n"
-      "- **Restore Live Cloud Reasoning:** Tap **Retry** below once connected, or tap **AI Settings** to add a personal Gemini or OpenRouter key.",
+      "- **Restore Live Cloud Reasoning:** Tap **Retry** below once connected, or check your connection.",
       diagnostic: diagnostic,
     );
   }

@@ -849,7 +849,7 @@ class OvaAgentSyncNotifier extends Notifier<OvaAgentWorkspaceState> {
     recordLiveActionEvent(
       category: 'wispr',
       summary:
-          'Wispr → ${state.workstationActiveWindow ?? "Mac"}: "${cleaned.length > 44 ? "${cleaned.substring(0, 44)}…" : cleaned}"',
+          'Ova Flow → ${state.workstationActiveWindow ?? "Mac"}: "${cleaned.length > 44 ? "${cleaned.substring(0, 44)}…" : cleaned}"',
     );
     recordWisprHistoryItem(text: cleaned, targetLabel: 'Mac Cursor');
 

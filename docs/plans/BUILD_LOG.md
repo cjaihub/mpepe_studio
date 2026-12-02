@@ -48,6 +48,22 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⛔ blocked (says why)
   first, issues and Fix on tap), slim profile row. Me sidebar: plain row icons, stats on one text line,
   borderless quick actions, unread as pink dots. All routes, health dots and live hints kept.
 
+- 🔨 A5. Ova knows who built Oneova: one shared founder text (`functions/src/ovaIdentity.ts` and
+  `lib/ova_assistant/ova_identity.dart`, kept identical by `test/ova/ova_identity_test.dart`) goes into
+  every Ova conversation prompt: Ova Agent, Ova chat and voice, screen help, shop assistant, Oneova ID guide,
+  map, media, support and the AI gateway. Ova says CJ Josh (Aboul Tuyizere) created Oneova and never
+  credits features to other companies. Changes in the same step:
+  - The "Ova Wispr Flow" dictation mode is now "Ova Flow".
+  - Error messages no longer say "add your Gemini/OpenRouter key".
+  - The "Open Gemini…" button is now "Start voice".
+  - Old names (ONEROVA, ONEOVA, MPEPE Studio) in AI prompts are fixed.
+
+  Left:
+  - Deploy the 6 changed functions (`ovaAgentExecuteTurn`, `chatAssist`, `shopChatSend`, support chat,
+    `aiGateway`, upload manager), with your OK.
+  - The AI settings and voice-model screens still show provider and model names. They move to the web
+    admin in the Step 1 clean-up.
+
 ## Stage B: Compact UI everywhere (one area per release, each checked in light and dark)
 - 🔨 B1. Business portal and shop tools (next).
 - ⏳ B2. Chats: bubble padding 10–12, inline small previews for links, payments, gifts and reels;

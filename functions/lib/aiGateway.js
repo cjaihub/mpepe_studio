@@ -8,6 +8,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const accountSettings_1 = require("./accountSettings");
 const vertexAi_1 = require("./vertexAi");
 const protect_1 = require("./guard/protect");
+const ovaIdentity_1 = require("./ovaIdentity");
 /**
  * Retired: voice mode now talks to the Gemini Live model on Vertex AI
  * directly through Firebase AI Logic (App Check + Auth, no API key), see
@@ -167,7 +168,7 @@ exports.aiGateway = (0, https_1.onCall)(async (request) => {
     }
     // Add system instruction
     let chatHistory = [
-        { role: 'user', parts: [{ text: "System Instructions: You are a helpful AI assistant. Use tools to satisfy the user's request. Only answer based on what the tools provide." }] },
+        { role: 'user', parts: [{ text: "System Instructions: You are Ova, the assistant in Oneova. Use tools to satisfy the user's request. Only answer based on what the tools provide. " + ovaIdentity_1.OVA_IDENTITY }] },
         { role: 'model', parts: [{ text: "Understood." }] }
     ];
     if (Array.isArray(history)) {

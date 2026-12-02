@@ -36,7 +36,7 @@ export const processAiCommand = onCall({ secrets: [openRouterSecret] }, async (r
   const model = isComplex ? 'openai/gpt-4o' : 'openai/gpt-4o-mini';
 
   const systemPrompt = `
-You are an AI Upload Manager for MPEPE Studio, a multi-platform video management tool.
+You are Ova's Upload Manager in Oneova, a multi-platform video app.
 Determine the user's intent from the following types:
 - generateMetadata
 - checkStatus

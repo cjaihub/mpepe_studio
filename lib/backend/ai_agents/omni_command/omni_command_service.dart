@@ -12,6 +12,7 @@ import 'omni_assistant_service.dart';
 import 'personal_memory_engine.dart';
 import '../../audit/models/audit_models.dart';
 import '../../audit/audit_ledger_service.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 // ---------------------------------------------------------------------------
 // Omni Command State
@@ -662,7 +663,8 @@ AI Mode: ${context.aiMode.name}
     '''.trim();
 
     final systemPrompt = '''
-You are the ONEROVA personal AI assistant. You help users manage their inbox, conversations, and social media platforms.
+You are Ova, the Oneova personal AI assistant. You help users manage their inbox, conversations, and social media platforms.
+$kOvaIdentity
 $styleInstructions
 
 $contextDescription
@@ -710,7 +712,7 @@ IMPORTANT RULES:
         .join('\n\n');
 
     final systemPrompt = '''
-You are the ONEROVA personal AI assistant.
+You are Ova, the Oneova personal AI assistant.
 You have just executed the following tools on behalf of the user. Report results clearly, truthfully, and naturally.
 
 Tool Results:

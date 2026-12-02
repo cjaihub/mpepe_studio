@@ -1,6 +1,6 @@
 /**
  * Oneova Advanced Multi-Agent Orchestrator, Full Computer-Use Engine, Shared
- * Account Backend Bridge & Wispr Voice Dictation Engine (`ovaAgentExecuteTurn`).
+ * Account Backend Bridge & Ova Flow Voice Dictation Engine (`ovaAgentExecuteTurn`).
  *
  * Powers the executive Agent Studio across Oneova Mobile and Oneova Desktop
  * (`OneOva.app`) with:
@@ -9,7 +9,7 @@
  *    that execute live whether a workstation is online or offline.
  * 2. Multi-step autonomous computer-use (`fullComputerAccess` or supervised HITL)
  *    for macOS mouse, keyboard, AppleScript, window, clipboard, shell & NLE tools.
- * 3. Wispr-Flow-style multimodal audio transcription + context-aware AI voice tidy.
+ * 3. Ova Flow multimodal audio transcription + context-aware AI voice tidy.
  * 4. Real-time thinking traces, dynamic checklists, specialist sub-agents & artifacts.
  */
 import * as crypto from 'crypto';
@@ -18,6 +18,7 @@ import { defineSecret } from 'firebase-functions/params';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
 import { generateVertexContent } from './vertexAi';
 import { limit } from './guard/protect';
+import { OVA_IDENTITY } from './ovaIdentity';
 
 const openRouterSecret = defineSecret('OPENROUTER_API_KEY');
 
@@ -152,13 +153,13 @@ function buildWisprSystemPrompt(params: {
           : 'Produce crisp, publication-grade prose with clean punctuation, capitalization, and smart list formatting when items are enumerated.';
 
   if (commandInstruction && commandInstruction.trim().length > 0) {
-    return `You are Ova Wispr Flow, an instant voice-to-text transformation engine.
+    return `You are Ova Flow, Oneova's instant voice-to-text transformation engine.
 ${appHint}
 Apply this voice command to the provided text/speech: "${commandInstruction.trim()}".
 Output ONLY the resulting text ready to paste at the user's cursor—no commentary, no quotes, no markdown wrapper unless requested.`;
   }
 
-  return `You are Ova Wispr Flow, an executive AI dictation & speech-polishing engine.
+  return `You are Ova Flow, Oneova's executive AI dictation & speech-polishing engine.
 ${appHint}
 ${styleGuide}
 
@@ -200,6 +201,7 @@ function buildSystemInstruction(params: {
       : '- No persistent memories yet. Use "save_memory" to remember user preferences, tools, paths, and habits.';
 
   return `You are Ova Agent, Oneova's autonomous cross-device AI intelligence, app-data operator & real-time computer controller.
+${OVA_IDENTITY}
 
 SHARED ONEOVA ACCOUNT SNAPSHOT (Live across Mobile & Computer):
 ${JSON.stringify(params.accountSummary)}
@@ -1169,7 +1171,7 @@ export const ovaAgentExecuteTurn = onCall(
     const deviceId = String(data.deviceId ?? '').trim().slice(0, 200);
 
     // -------------------------------------------------------------------------
-    // MODE A: Wispr Flow Multimodal Audio Transcription + AI Auto-Polish
+    // MODE A: Ova Flow Multimodal Audio Transcription + AI Auto-Polish
     // -------------------------------------------------------------------------
     if (mode === 'wispr_transcribe_and_tidy' || mode === 'wispr_tidy') {
       await verifyCallerAndQuota(callerUid, deviceId, 'ova_wispr_flow', 180);
@@ -1197,7 +1199,7 @@ export const ovaAgentExecuteTurn = onCall(
 
         const transcribePrompt = commandInstruction
           ? `Listen to the spoken audio and apply the transformation instruction ("${commandInstruction}"). If there is only silence or background noise, return an empty string.`
-          : 'Transcribe this spoken audio accurately in the language spoken, applying the Ova Wispr Flow cleanup rules (remove filler words, apply spoken self-corrections, add crisp punctuation). If there is no intelligible speech or only silence, return an empty string.';
+          : 'Transcribe this spoken audio accurately in the language spoken, applying the Ova Flow cleanup rules (remove filler words, apply spoken self-corrections, add crisp punctuation). If there is no intelligible speech or only silence, return an empty string.';
 
         const vertexResp = await generateVertexContent({
           contents: [
@@ -1246,7 +1248,7 @@ export const ovaAgentExecuteTurn = onCall(
           polishedText: out || rawText,
         };
       } catch (vertexErr: any) {
-        console.warn('[ovaAgentExecuteTurn] Wispr Vertex fallback check:', vertexErr?.message ?? vertexErr);
+        console.warn('[ovaAgentExecuteTurn] Ova Flow Vertex fallback check:', vertexErr?.message ?? vertexErr);
         const orKey = openRouterSecret.value();
         if (orKey) {
           try {
@@ -1256,7 +1258,7 @@ export const ovaAgentExecuteTurn = onCall(
                 'Content-Type': 'application/json',
                 Authorization: `Bearer ${orKey}`,
                 'HTTP-Referer': 'https://mpepe-2b4bd.web.app',
-                'X-Title': 'Oneova Wispr Flow',
+                'X-Title': 'Oneova Ova Flow',
               },
               body: JSON.stringify({
                 model: 'google/gemini-2.5-flash',
@@ -1279,7 +1281,7 @@ export const ovaAgentExecuteTurn = onCall(
               }
             }
           } catch (orErr) {
-            console.warn('[ovaAgentExecuteTurn] Wispr OpenRouter fallback error:', orErr);
+            console.warn('[ovaAgentExecuteTurn] Ova Flow OpenRouter fallback error:', orErr);
           }
         }
         return {

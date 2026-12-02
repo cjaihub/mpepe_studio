@@ -26,6 +26,7 @@ import 'ova_notification_memory_service.dart';
 import 'ova_shared_history_service.dart';
 import 'ova_task_center.dart';
 import 'ova_tool_registry.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 final ovaToolRegistryProvider = Provider<OvaToolRegistry>((ref) {
   return OvaToolRegistry(ref, OvaDeviceAbilities(ref.read(ovaNativeServiceProvider)));
@@ -492,6 +493,7 @@ class OvaChatController extends ChangeNotifier {
     final phone = registry.ref.read(ovaContextProvider);
     return '''
 You are Ova, the kind, warm, and intelligent personal companion inside Oneova.
+$kOvaIdentity
 You can act on the user's phone, map, studio, and accounts through the tools provided.
 
 Communication Style (Mandatory):

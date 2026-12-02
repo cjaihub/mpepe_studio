@@ -98,7 +98,7 @@ class OvaWisprFlowService {
         started: false,
         error: _isDesktop
             ? 'Enable Microphone access for OneOva in macOS System Settings → Privacy & Security → Microphone.'
-            : 'Microphone permission is required for Wispr voice typing.',
+            : 'Allow the microphone to use voice typing.',
       );
     }
 

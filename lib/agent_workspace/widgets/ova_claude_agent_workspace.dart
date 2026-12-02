@@ -427,7 +427,7 @@ class _OvaClaudeAgentWorkspaceState
               SnackBar(
                 content: Text(
                   ok
-                      ? 'Wispr typed into ${wsState.workstationActiveWindow ?? "Mac"}: "${text.length > 48 ? "${text.substring(0, 48)}…" : text}"'
+                      ? 'Ova Flow typed into ${wsState.workstationActiveWindow ?? "Mac"}: "${text.length > 48 ? "${text.substring(0, 48)}…" : text}"'
                       : 'Mac offline — placed polished speech in composer instead.',
                   style: GoogleFonts.inter(fontSize: 12),
                 ),
@@ -461,7 +461,7 @@ class _OvaClaudeAgentWorkspaceState
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            'Wispr transcription notice: $e',
+            'Voice typing notice: $e',
             style: GoogleFonts.inter(fontSize: 12),
           ),
           behavior: SnackBarBehavior.floating,
@@ -2680,8 +2680,8 @@ class _OvaClaudeAgentWorkspaceState
                         const SizedBox(width: 6),
                         Text(
                           _wisprProcessing
-                              ? 'Wispr AI polishing…'
-                              : 'Wispr ${state.wisprTarget.shortLabel} • ${_recordingSeconds}s',
+                              ? 'Polishing…'
+                              : 'Ova Flow ${state.wisprTarget.shortLabel} • ${_recordingSeconds}s',
                           style: GoogleFonts.inter(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -2931,8 +2931,8 @@ class _OvaClaudeAgentWorkspaceState
                         contentPadding:
                             const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
                         hintText: state.workstationOnline
-                            ? 'Chat naturally, click Mic for Wispr voice, or type / for full Mac commands…'
-                            : 'Ask Ova Agent, click Mic for Wispr voice typing, or type / for workflows…',
+                            ? 'Chat naturally, tap the mic to talk, or type / for full Mac commands…'
+                            : 'Ask Ova Agent, tap the mic for voice typing, or type / for workflows…',
                         hintStyle: GoogleFonts.inter(
                           fontSize: 12.5,
                           color: context.textMuted,
@@ -3019,7 +3019,7 @@ class _OvaClaudeAgentWorkspaceState
 
                 // Wispr Output Target Selector (Composer | Auto-Send | Mac Cursor)
                 PopupMenuButton<OvaWisprTarget>(
-                  tooltip: 'Wispr Mic Output Target',
+                  tooltip: 'Where voice typing goes',
                   color: context.surface,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.md),
@@ -3104,7 +3104,7 @@ class _OvaClaudeAgentWorkspaceState
                 // 1-Tap Wispr AI Polish on typed composer text
                 if (hasDraft) ...[
                   Tooltip(
-                    message: 'Wispr AI Polish draft',
+                    message: 'Polished draft',
                     child: InkWell(
                       borderRadius: BorderRadius.circular(AppRadius.full),
                       onTap: _polishingDraft ? null : _polishDraftInComposer,
@@ -3155,7 +3155,7 @@ class _OvaClaudeAgentWorkspaceState
                 Tooltip(
                   message: _wisprRecording
                       ? 'Stop & commit (${state.wisprTarget.label})'
-                      : 'Wispr Voice Mic (${state.wisprTarget.label})',
+                      : 'Voice typing (${state.wisprTarget.label})',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(AppRadius.full),
                     onTap: _toggleWisprMic,

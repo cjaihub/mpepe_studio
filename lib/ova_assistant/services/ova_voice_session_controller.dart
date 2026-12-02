@@ -38,6 +38,7 @@ import 'ova_task_center.dart';
 import 'ova_tool_registry.dart';
 import '../../backend/ai_agents/omni_command/omni_assistant_service.dart';
 import '../../shared/permissions/oneova_permissions.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 /// Natural Vertex Live voices available across Ova Voice, Overlay Voice, and Calls.
 const List<({String id, String label, String tone})> kOvaVertexVoices = [
@@ -481,6 +482,7 @@ abstract class OvaVoiceSessionBaseNotifier extends Notifier<OvaVoiceSessionState
 
     return '''
 You are Ova, the warm, kind, and intelligent real-time voice companion inside Oneova (${_workspace.label} workspace).
+$kOvaIdentity
 You share the exact same memory, tools, and conversation thread as the user's text chat.
 
 How to communicate:

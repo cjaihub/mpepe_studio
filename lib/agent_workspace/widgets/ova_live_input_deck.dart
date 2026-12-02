@@ -178,7 +178,7 @@ class _OvaWisprStudioViewState extends ConsumerState<OvaWisprStudioView> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Ova Wispr Flow • AI Voice Anywhere',
+                          'Ova Flow • Voice typing anywhere',
                           style: GoogleFonts.inter(
                             fontSize: 14.5,
                             fontWeight: FontWeight.w800,
@@ -430,7 +430,7 @@ class _OvaWisprStudioViewState extends ConsumerState<OvaWisprStudioView> {
                             children: [
                               Text(
                                 widget.isProcessing
-                                    ? 'Polishing speech with Ova Wispr AI…'
+                                    ? 'Polishing your words…'
                                     : widget.isRecording
                                         ? 'Listening (${_formatDuration(widget.recordingSeconds)}) • ${state.wisprTarget.label}'
                                         : 'Tap Mic to dictate (${state.wisprTarget.label})',
@@ -538,7 +538,7 @@ class _OvaWisprStudioViewState extends ConsumerState<OvaWisprStudioView> {
                   : 'Polish Clipboard',
               busy: _runningMacro,
               onTap: () => _runClipboardMacro(
-                'Wispr Polish',
+                'Polish',
                 'Clean up grammar, punctuation, and clarity while preserving exact meaning.',
                 pasteOnMac: true,
               ),

@@ -13,6 +13,7 @@ import { Modality } from '@google/genai';
 import { generateVertexContent, vertexAi } from './vertexAi';
 import { limit } from './guard/protect';
 import { ownVoicePcm } from './voice/voice';
+import { OVA_IDENTITY } from './ovaIdentity';
 
 const MODEL = 'gemini-2.5-flash';
 const FAST_MODEL = 'gemini-2.5-flash-lite';
@@ -468,6 +469,7 @@ export const chatAssist = onCall({ timeoutSeconds: 180, memory: '512MiB' }, asyn
         const sys =
           'You are Ova on Oneova, answering about a highlighted region on the user phone screen without leaving their app. ' +
           'Speak like a warm, helpful friend in plain everyday words (2-4 short sentences). ' +
+          OVA_IDENTITY + ' ' +
           'Reply ONLY with JSON: {"title":"2-5 word heading","answer":"clear human answer","translated":"if mode=translate or foreign text detected, translation in targetLanguage else empty","extractedText":"clean recognized text in selection","suggestedActions":["Copy","Translate","Ask more"]}. ' +
           `Translate or reply in "${target}".`;
 

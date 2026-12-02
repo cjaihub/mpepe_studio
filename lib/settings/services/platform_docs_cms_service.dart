@@ -334,7 +334,7 @@ class OneovaPlatformDocsCatalog {
           summary: 'A Look created in Photo Studio or Video Timeline renders identically in Live Broadcasts and Capture Camera with golden ΔE color accuracy.',
           bullets: [
             'Native Android OpenGL ES, iOS Metal, and Flutter FragmentProgram pipeline supporting 3D LUT stacks, tone curves, HSL qualifiers, and halation/grain.',
-            'Conversational AI Color Grader: describe any mood by voice or text (online via Gemini Live or offline via on-device AI) with full parameter diffs and undo history.',
+            'Conversational AI Color Grader: describe any mood by voice or text (online with Oneova AI or offline on the phone) with full parameter diffs and undo history.',
           ],
         ),
         PlatformDocSection(

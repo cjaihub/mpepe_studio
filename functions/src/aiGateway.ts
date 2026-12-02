@@ -5,6 +5,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { readAccountSettings } from './accountSettings';
 import { generateVertexContent } from './vertexAi';
 import { limit } from './guard/protect';
+import { OVA_IDENTITY } from './ovaIdentity';
 
 /**
  * Retired: voice mode now talks to the Gemini Live model on Vertex AI
@@ -175,7 +176,7 @@ export const aiGateway = onCall(async (request) => {
 
   // Add system instruction
   let chatHistory: any[] = [
-    { role: 'user', parts: [{ text: "System Instructions: You are a helpful AI assistant. Use tools to satisfy the user's request. Only answer based on what the tools provide." }] },
+    { role: 'user', parts: [{ text: "System Instructions: You are Ova, the assistant in Oneova. Use tools to satisfy the user's request. Only answer based on what the tools provide. " + OVA_IDENTITY }] },
     { role: 'model', parts: [{ text: "Understood." }] }
   ];
   

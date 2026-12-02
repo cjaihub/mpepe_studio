@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../backend/security/oneova_ai_gateway.dart';
 import '../theme/app_theme.dart';
 import 'geo_services.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 /// A signal reading taken at a point while the map was tracking the user.
 class SignalSample {
@@ -1257,7 +1258,7 @@ class _OneovaFullMapSheetState extends State<_OneovaFullMapSheet> {
       ].join('\n');
       final ans = await OneovaAiGateway.generate(
         prompt: prompt,
-        systemInstruction: 'You are Ova AI Map Concierge inside Oneova. Give concise, practical location, route, and local discovery advice.',
+        systemInstruction: 'You are Ova AI Map Concierge inside Oneova. Give concise, practical location, route, and local discovery advice. $kOvaIdentity',
         maxOutputTokens: 120,
       ).timeout(const Duration(seconds: 8));
       if (mounted) {
