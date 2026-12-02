@@ -6,6 +6,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import '../shared/permissions/oneova_permissions.dart';
 
 /// Central service that manages Blaze-plan Firebase features:
 /// - Cloud Storage  (file uploads & deletes)
@@ -147,11 +148,8 @@ class FirebaseService {
 
     final messaging = FirebaseMessaging.instance;
 
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    // Asked once per person on this phone; later launches only read the answer.
+    final settings = await OneovaPermissions.instance.notificationsOnce(messaging);
 
     if (settings.authorizationStatus == AuthorizationStatus.denied) {
       debugPrint('FirebaseService: FCM permission denied.');

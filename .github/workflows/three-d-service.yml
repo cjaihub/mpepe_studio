@@ -1,0 +1,49 @@
+name: AI 3D (3D Shops)
+
+on:
+  pull_request:
+    paths:
+      - "packages/three_d_service/**"
+      - "packages/three_d_model_server/**"
+      - "functions/src/shops3d/**"
+      - "lib/shops3d/**"
+      - "test/shops3d/**"
+      - ".github/workflows/three-d-service.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  service:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: packages/three_d_service}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12", cache: pip}
+      - run: pip install -e ".[dev]"
+      - run: ruff check src tests
+      - run: pytest -q
+      - run: python -c "import ast; ast.parse(open('../three_d_model_server/server.py').read())"
+
+  functions:
+    runs-on: ubuntu-latest
+    defaults: {run: {working-directory: functions}}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "22", cache: npm, cache-dependency-path: functions/package-lock.json}
+      - run: npm ci
+      - run: npm run build
+      - run: node --test "lib/shops3d/__tests__/**/*.test.js"
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: {channel: stable, cache: true}
+      - run: touch .env   # gitignored asset declared in pubspec
+      - run: flutter pub get
+      - run: flutter analyze lib/shops3d test/shops3d
+      - run: flutter test test/shops3d

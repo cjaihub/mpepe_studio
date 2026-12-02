@@ -1,6 +1,11 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
+import '../shared/audio/cloud_dictation.dart';
+import '../shared/audio/mic_coordinator.dart';
+import '../shared/audio/ova_vertex_audio_engine.dart';
+import '../shared/audio/speech_hub.dart';
 import 'ai_brain_service.dart';
 
 enum VoiceState { idle, listening, processing, speaking }
@@ -38,89 +43,144 @@ class VoiceAssistantState {
 }
 
 class VoiceAssistantService extends Notifier<VoiceAssistantState> {
-  final FlutterTts _tts = FlutterTts();
-  final stt.SpeechToText _stt = stt.SpeechToText();
+  final SpeechHub _speech = SpeechHub.instance;
+  MicLease? _micLease;
+  CloudDictation? _cloud;
+  bool _usingCloud = false;
 
   @override
   VoiceAssistantState build() {
-    _initTTS();
-    return VoiceAssistantState();
-  }
-
-  Future<void> _initTTS() async {
-    await _tts.setSharedInstance(true);
-    await _tts.setIosAudioCategory(IosTextToSpeechAudioCategory.playback,
-        [
-          IosTextToSpeechAudioCategoryOptions.allowBluetooth,
-          IosTextToSpeechAudioCategoryOptions.allowBluetoothA2DP,
-          IosTextToSpeechAudioCategoryOptions.mixWithOthers
-        ]);
-    
-    _tts.setStartHandler(() {
-      state = state.copyWith(state: VoiceState.speaking);
+    ref.onDispose(() {
+      unawaited(_speech.cancel(this));
+      unawaited(_cloud?.dispose());
+      unawaited(_micLease?.release());
+      _micLease = null;
+      unawaited(OvaVertexAudioEngine.instance.stop());
     });
-
-    _tts.setCompletionHandler(() {
-      state = state.copyWith(state: VoiceState.idle, currentText: '');
-      if (state.isContinuous) {
-        startListening(continuous: true);
-      }
-    });
-
-    _tts.setErrorHandler((msg) {
-      print("TTS Error: $msg");
-      state = state.copyWith(state: VoiceState.idle, isContinuous: false);
-    });
+    return VoiceAssistantState(currentVoice: 'Aoede');
   }
 
   Future<List<Map<String, String>>> getAvailableVoices() async {
-    try {
-      final voices = await _tts.getVoices;
-      List<Map<String, String>> voiceList = [];
-      for (var v in voices) {
-        voiceList.add({
-          "name": v["name"].toString(),
-          "locale": v["locale"].toString(),
-        });
-      }
-      return voiceList;
-    } catch (e) {
-      print("Error getting voices: $e");
-      return [];
-    }
+    return OvaVertexAudioEngine.allowedVoices
+        .map((v) => {'name': v, 'locale': 'en-US'})
+        .toList();
   }
 
   Future<void> setVoice(Map<String, String> voice) async {
-    await _tts.setVoice({"name": voice["name"]!, "locale": voice["locale"]!});
-    state = state.copyWith(currentVoice: voice["name"]);
+    final chosen = voice['name'] ?? 'Aoede';
+    state = state.copyWith(
+      currentVoice: OvaVertexAudioEngine.allowedVoices.contains(chosen)
+          ? chosen
+          : 'Aoede',
+    );
+  }
+
+  Future<void> _releaseMic() async {
+    final lease = _micLease;
+    _micLease = null;
+    await lease?.release();
   }
 
   Future<void> startListening({bool continuous = false}) async {
-    bool available = await _stt.initialize(
+    final got = await MicCoordinator.instance.acquire(
+      MicUser.assistant,
+      onPreempted: () async {
+        _usingCloud = false;
+        await _speech.cancel(this);
+        await _cloud?.cancel();
+        _micLease = null;
+        if (ref.mounted) {
+          state = state.copyWith(state: VoiceState.idle, isContinuous: false);
+        }
+      },
+      onInterruption: (i) {
+        if (i == MicInterruption.heldByOtherApp && ref.mounted && state.state == VoiceState.listening) {
+          unawaited(stopListening(force: true));
+        }
+      },
+    );
+    if (got is MicBusy) {
+      state = state.copyWith(state: VoiceState.idle, isContinuous: false);
+      return;
+    }
+    _micLease = got as MicLease;
+    _usingCloud = false;
+
+    state = state.copyWith(state: VoiceState.listening, currentText: '', soundLevel: 0.0, isContinuous: continuous);
+    await OvaVertexAudioEngine.instance.stop(); // Stop any ongoing speech
+
+    final started = await _speech.listen(
+      owner: this,
+      options: stt.SpeechListenOptions(partialResults: true, cancelOnError: true),
       onStatus: (status) {
-        if (status == 'done' || status == 'notListening') {
+        if (_usingCloud || !ref.mounted) return;
+        if (status == 'done' || status == 'notListening' || status == 'preempted') {
           if (state.state == VoiceState.listening) {
-            _processVoiceInput();
+            unawaited(_finishListeningAndProcess());
           }
         }
       },
       onError: (val) {
-        print('STT Error: $val');
-        state = state.copyWith(state: VoiceState.idle, isContinuous: false);
+        debugPrint('STT Error: $val');
+        if (_usingCloud || !ref.mounted) return;
+        if (val.errorMsg == 'error_no_match' || val.errorMsg == 'error_speech_timeout') {
+          unawaited(_finishListeningAndProcess());
+        } else {
+          unawaited(_startCloudFallback());
+        }
+      },
+      onResult: (val) {
+        if (_usingCloud || !ref.mounted) return;
+        state = state.copyWith(currentText: val.recognizedWords);
+      },
+      onSoundLevel: (level) {
+        if (_usingCloud || !ref.mounted) return;
+        state = state.copyWith(soundLevel: level);
       },
     );
+    if (!started && ref.mounted && state.state == VoiceState.listening) {
+      await _startCloudFallback();
+    }
+  }
 
-    if (available) {
-      state = state.copyWith(state: VoiceState.listening, currentText: '', soundLevel: 0.0, isContinuous: continuous);
-      _tts.stop(); // Stop any ongoing speech
-      _stt.listen(
-        onResult: (val) {
-          state = state.copyWith(currentText: val.recognizedWords);
-        },
-        onSoundLevelChange: (level) {
-          state = state.copyWith(soundLevel: level);
+  Future<void> _startCloudFallback() async {
+    if (_usingCloud || !ref.mounted || state.state != VoiceState.listening) return;
+    await _speech.cancel(this);
+    _usingCloud = true;
+    _cloud ??= CloudDictation();
+    final ok = await _cloud!.start(
+      autoStopOnSilence: true,
+      onLevel: (level) {
+        if (ref.mounted && _usingCloud) {
+          state = state.copyWith(soundLevel: level * 10.0);
         }
-      );
+      },
+      onSilenceCommit: () => unawaited(_finishListeningAndProcess()),
+    );
+    if (!ok) {
+      _usingCloud = false;
+      await _releaseMic();
+      if (ref.mounted) {
+        state = state.copyWith(state: VoiceState.idle, isContinuous: false);
+      }
+    }
+  }
+
+  Future<void> _finishListeningAndProcess() async {
+    final wasCloud = _usingCloud;
+    _usingCloud = false;
+    await _speech.stop(this);
+    if (wasCloud) {
+      try {
+        final text = (await _cloud?.stopAndTranscribe() ?? '').trim();
+        if (ref.mounted && text.isNotEmpty) {
+          state = state.copyWith(currentText: text);
+        }
+      } catch (_) {}
+    }
+    await _releaseMic();
+    if (ref.mounted) {
+      await _processVoiceInput();
     }
   }
 
@@ -128,8 +188,13 @@ class VoiceAssistantService extends Notifier<VoiceAssistantState> {
     if (force) {
       state = state.copyWith(isContinuous: false);
     }
-    await _stt.stop();
-    // processVoiceInput is called from status handler 'done'
+    if (state.state == VoiceState.listening) {
+      await _finishListeningAndProcess();
+    } else {
+      await _speech.stop(this);
+      await _cloud?.cancel();
+      await _releaseMic();
+    }
   }
 
   Future<void> _processVoiceInput() async {
@@ -154,7 +219,15 @@ class VoiceAssistantService extends Notifier<VoiceAssistantState> {
     );
 
     if (response is AiTextResponse) {
-      await speak(response.text);
+      final spoken = response.isDegraded
+          ? response.text
+              .split('\n')
+              .map((l) => l.trim())
+              .where((l) => l.isNotEmpty && !l.startsWith('#') && !l.startsWith('|'))
+              .take(2)
+              .join(' ')
+          : response.text;
+      await speak(spoken.isEmpty ? 'Local Ova is ready.' : spoken);
     } else {
       state = state.copyWith(state: VoiceState.idle);
     }
@@ -162,16 +235,25 @@ class VoiceAssistantService extends Notifier<VoiceAssistantState> {
 
   Future<void> speak(String text) async {
     state = state.copyWith(state: VoiceState.speaking, currentText: text);
-    // basic sanitization to avoid reading markdown symbols awkwardly
-    final cleanText = text.replaceAll(RegExp(r'[*#_`]'), '');
-    await _tts.speak(cleanText);
+    final voice = state.currentVoice.isEmpty ? 'Aoede' : state.currentVoice;
+    await OvaVertexAudioEngine.instance.speak(
+      text,
+      voiceName: voice,
+      onComplete: () {
+        if (!ref.mounted) return;
+        state = state.copyWith(state: VoiceState.idle, currentText: '');
+        if (state.isContinuous) {
+          unawaited(startListening(continuous: true));
+        }
+      },
+    );
   }
 
   Future<void> stopSpeaking({bool force = false}) async {
     if (force) {
       state = state.copyWith(isContinuous: false);
     }
-    await _tts.stop();
+    await OvaVertexAudioEngine.instance.stop();
     state = state.copyWith(state: VoiceState.idle);
   }
 }

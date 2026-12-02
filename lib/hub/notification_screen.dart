@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
+import '../shared/navigation/oneova_nav.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import '../../backend/notification_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/widgets/studio_background.dart';
@@ -56,7 +56,7 @@ class NotificationScreen extends ConsumerWidget {
             children: [
               IconButton(
                 icon: Icon(Icons.arrow_back, color: Theme.of(context).colorScheme.onSurface),
-                onPressed: () => context.pop(),
+                onPressed: () => OneovaNav.back(context),
               ),
               Text('Alerts & Notifications', style: AppTheme.h1Style.copyWith(fontSize: 20)),
             ],
@@ -170,9 +170,16 @@ class _NotificationCard extends ConsumerWidget {
                     child: Container(
                       width: 10,
                       height: 10,
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
+                      decoration: BoxDecoration(
+                        color: AppColors.brandPink,
                         shape: BoxShape.circle,
+                        border: Border.all(color: Theme.of(context).colorScheme.surface, width: 1.5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.brandPink.withValues(alpha: 0.5),
+                            blurRadius: 4,
+                          ),
+                        ],
                       ),
                     ),
                   ),

@@ -1,5 +1,231 @@
 rules_version = '2';
 
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - displayName: string
+//   - email: string
+//   - photoUrl: string
+//   - status: string (e.g. 'active')
+//   - role: string (e.g. 'admin', 'user')
+//   - Subcollections:
+//     - notifications/{notificationId}: notification payload sent to user
+//     - youtube_accounts/{accountId}: linked YouTube accounts
+//     - chat_prefs/{chatId}: owner-only chat prefs (aiEnabled, highlights, hidden, clearedBefore, background)
+//     - {document=**}: other subcollections (settings, preferences, etc.)
+//
+// Collection: posts
+// Document ID: {postId}
+// Fields:
+//   - authorId: string (immutable owner UID)
+//   - caption/description: string
+//   - videoUrl/mediaUrl: string
+//   - commentCount, reactionCount, likeCount, viewCount, saveCount, repostCount: number
+//   - createdAt: timestamp
+//   - Subcollections:
+//     - comments/{commentId}: comment document
+//       - authorId: string
+//       - content: string
+//       - createdAt: timestamp
+//       - reactionCount: number
+//
+// Collection: stories
+// Document ID: {storyId}
+// Fields:
+//   - authorId: string (creator UID)
+//   - mediaUrl: string
+//   - mediaType: string
+//   - reactions: map
+//   - viewers: list
+//   - createdAt, expiresAt: timestamp
+//
+// Collection: content
+// Document ID: {contentId}
+// Engagement collections:
+//   - content_likes, content_saves, content_reposts, content_views, reactions, social_events
+//
+// Collection: live_streams
+// Document ID: {streamId}
+// Fields:
+//   - id: string
+//   - hostId: string (creator UID, immutable)
+//   - hostDisplayName: string
+//   - hostAvatarUrl: string
+//   - title: string (max 200 chars)
+//   - category: string
+//   - type: string ('singleHost', 'coHost', 'multiGuest', 'interactiveRoom', 'eventStage', 'screenShare')
+//   - status: string ('live', 'ended', 'abandoned', etc.)
+//   - stageScene: string
+//   - stageConfig: map
+//   - endpoint: map
+//   - aiModerator: map
+//   - viewerCount: number
+//   - totalLikes: number
+//   - totalComments: number
+//   - chatSettings: map
+//   - coHostIds: list
+//   - moderatorIds: list
+//   - pinnedCommentId: string (optional)
+//   - recordingEnabled: bool
+//   - liveCaptionsEnabled: bool
+//   - liveTranslationEnabled: bool
+//   - audienceMode: string ('public', etc.)
+//   - resolution: string
+//   - frameRate: number
+//   - isMultiPlatform: bool
+//   - linkedPlatforms: list
+//   - inputSourceMode: string
+//   - beautyConfig: map
+//   - mediaDeskConfig: map
+//   - legalCompliance: map
+//   - allowGuestRequests: bool
+//   - createdAt: timestamp (immutable)
+//   - endedAt: timestamp (optional)
+// Subcollections:
+//   - comments/{commentId}: chat messages and gifts
+//   - participants/{participantId}: active audience and stage speakers
+//   - reactions/{reactionId}: hearts and stream reactions
+//   - guest_requests/{requestId}: requests to join stage
+//
+// Collection: platform_cms_docs
+// Document ID: {docId} (slug <= 80 chars, immutable via id == docId)
+// Fields:
+//   - id: string (required, == docId, 1..80 chars, immutable)
+//   - docType: string (required, 'feature' | 'policy' | 'regulation')
+//   - category: string (required, 1..80 chars)
+//   - policyTab: string (optional, <= 80 chars)
+//   - title: string (required, 1..160 chars)
+//   - badge: string (required, 1..40 chars)
+//   - isAccentBadge: bool (required)
+//   - inShort: string (required, 1..800 chars)
+//   - readTime: string (optional, <= 40 chars)
+//   - version: string (optional, <= 40 chars)
+//   - effectiveDate: string (optional, <= 80 chars)
+//   - order: int | number (optional, -100000..1000000)
+//   - isPublished: bool (required; controls public read visibility)
+//   - sections: list<map> (required, <= 40 items)
+//   - htmlOverride: string (optional, <= 80000 chars)
+//   - updatedAt: timestamp (required)
+//   - updatedByUid: string (required, == request.auth.uid)
+//   - updatedByName: string (optional, <= 120 chars)
+//   - changeNote: string (optional, <= 1000 chars)
+// Subcollections:
+//   - revisions/{revId}: immutable admin-only audit & rollback snapshot
+//     - actorUid: string (required, == request.auth.uid)
+//     - createdAt: timestamp (required)
+//     - version, actorName, changeNote: optional bounded strings
+//     - snapshot: optional map (<= 25 keys)
+//
+// Collection: look_packs
+// Document ID: {packId}
+// Fields:
+//   - creatorId: string (creator UID, immutable)
+//   - priceCoins: int (coins >= 0)
+//   - title: string
+//   - description: string
+//   - coverUrl: string
+//   - createdAt: timestamp
+//
+// Collection: wallets
+// Document ID: {uid} (Firebase Auth UID)
+// Fields:
+//   - balanceCoins: int / number
+//   - pendingCoins: int / number
+//   - updatedAt: timestamp
+// Subcollections:
+//   - ledger/{entryId}: immutable double-entry ledger records (server-only)
+//     - amount: int / number
+//     - type: string
+//     - referenceId: string
+//     - createdAt: timestamp
+//
+// Collection: pack_entitlements
+// Document ID: {entitlementId}
+// Fields:
+//   - userId: string (buyer UID, immutable)
+//   - packId: string
+//   - grantedAt: timestamp
+//
+// Collection: withdrawal_requests
+// Document ID: {requestId}
+// Fields:
+//   - userId: string (creator UID, immutable)
+//   - status: string ('pending', 'approved', 'rejected')
+//   - amountCoins: int / number
+//   - createdAt: timestamp
+//
+// Collection: registered_computers
+// Document ID: {deviceId} (1..256 chars)
+// Fields:
+//   - owner_uid: string (required, 1..128 chars, == request.auth.uid on create, immutable on update)
+//   - agent_uid: string (optional, <= 256 chars; authorized Desktop Agent Firebase Auth UID, mutable only by owner_uid)
+//   - computer_name: string (optional, <= 256 chars)
+//   - status: string (optional, <= 100 chars)
+//   - desktop_connected, is_locked, is_sleeping, requires_passkey: bool (optional)
+//   - active_window: string (optional, <= 1000 chars)
+//   - current_app: string (optional, <= 500 chars)
+//   - os: string (optional, <= 200 chars)
+//   - software, system_info, active_session: map (optional, bounded keys)
+//   - last_seen, last_unlocked: timestamp (optional)
+// Subcollections:
+//   - commands/{commandId}: remote-control commands (owner_uid or paired agent_uid)
+//   - {sub}/{rest=**}: webrtc_signaling, telemetry, etc. (owner_uid or paired agent_uid)
+//
+// Collection: chats
+// Document ID: {chatId}
+// Fields:
+//   - participants: list<string> (1..5000 UIDs; members of the chat/room/channel)
+//   - ownerId: string (optional; required == creator UID for 'room', 'vip_room', 'channel', immutable)
+//   - category: string (optional; 'direct' | 'group' | 'room' | 'vip_room' | 'channel')
+//   - title, description, accessNote, lastMessage, pinnedMessageId: optional bounded strings
+//   - pinnedMessageIds, tags, typingUsers, recordingUsers, pinnedUsers, archivedUsers, mutedUsers: optional bounded lists/maps
+//   - unreadCounts, readWatermarks, deliveredWatermarks, typingAt: optional per-uid maps
+//   - lastMessageTime, createdAt: optional timestamps
+// Subcollections:
+//   - joinRequests/{requesterId}: VIP room access requests (doc id == requester UID)
+//   - messages/{messageId}: chat messages (senderId == auth.uid; immutable senderId/timestamp/mediaUrl/mediaType/safety;
+//     self-only readBy/deliveredTo/reactions updates; blocked 1:1 pairs denied create; sender/owner delete)
+//   - {sub}/{rest=**}: other chat subcollections (members only)
+//
+// Collection: support_tickets
+// Document ID: {ticketId} (auto-ID, server-created via submitSupportTicket)
+// Fields:
+//   - uid: string (authenticated non-anonymous UID or '', immutable)
+//   - trackingCode: string (e.g. 'OVA-123456', immutable)
+//   - pinHash: string (SHA-256 hex of trackingCode:accessPin, immutable)
+//   - category: string (immutable)
+//   - subject: string (immutable)
+//   - message: string (immutable)
+//   - contactEmail: string (immutable)
+//   - aiSummary: string (optional server AI diagnostics summary, immutable)
+//   - status: string ('open' | 'in_progress' | 'escalated_human' | 'resolved' | 'closed')
+//   - needsHuman: bool (optional)
+//   - adminReply: string (optional, <= 2000 chars)
+//   - repliedByUid: string (optional, <= 128 chars)
+//   - repliedByName: string (optional, <= 120 chars)
+//   - handledByUid: string (optional, <= 128 chars)
+//   - handledByName: string (optional, <= 120 chars)
+//   - lastMessageAt: timestamp (optional)
+//   - lastMessagePreview: string (optional, <= 300 chars)
+//   - unreadByAdmin: bool (optional)
+//   - unreadByUser: bool (optional)
+//   - createdAt: timestamp (immutable)
+//   - updatedAt: timestamp (required on update)
+// Subcollections:
+//   - messages/{messageId}: immutable live chat messages (admin or ticket owner; AI via Admin SDK)
+//     - senderRole: string ('user' | 'admin' | 'ai')
+//     - senderUid: string (== request.auth.uid on client create)
+//     - senderName: string (0..120 chars)
+//     - text: string (1..2000 chars)
+//     - actionTaken: string (optional, <= 200 chars)
+//     - createdAt: timestamp (== request.time on client create)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -8,47 +234,654 @@ service cloud.firestore {
       return request.auth != null;
     }
 
+    function isNonAnonymousSignedIn() {
+      return isSignedIn() &&
+             request.auth.token.get('firebase', {}).get('sign_in_provider', '') != 'anonymous';
+    }
+
     function isOwner(uid) {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isActiveUser() {
+    function isSuspended() {
       return isSignedIn() &&
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', '') == 'suspended';
+    }
+
+    function isActiveUser() {
+      return isSignedIn() && !isSuspended() &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('status', '') == 'active';
     }
 
     function isAdmin() {
       return isSignedIn() &&
-             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    // True when the update only touches the listed fields.
+    function onlyChanges(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Engagement counters any signed-in user may bump on someone else's
+    // post/content (likes, comments, views, saves, reposts, shares).
+    function isEngagementCounterUpdate() {
+      return onlyChanges(['commentCount', 'likeCount', 'reactionCount', 'viewCount',
+                          'saveCount', 'repostCount', 'shareCount', 'updatedAt',
+                          'viralVelocityScore', 'followerConversions',
+                          'completionCount', 'watchTimeMs']) &&
+             stepsByOne('commentCount') && stepsByOne('likeCount') &&
+             stepsByOne('reactionCount') && stepsByOne('viewCount') &&
+             stepsByOne('saveCount') && stepsByOne('repostCount') &&
+             stepsByOne('shareCount') && stepsByOne('completionCount');
+    }
+
+    // A comment like/unlike: only reactionCount + likerIds change, and the
+    // likerIds set gains or loses exactly the caller's uid.
+    function isOwnCommentLikeUpdate() {
+      let before = resource.data.get('likerIds', []).toSet();
+      let after = request.resource.data.get('likerIds', []).toSet();
+      return onlyChanges(['reactionCount', 'likerIds']) &&
+             after.difference(before).union(before.difference(after)).hasOnly([request.auth.uid]);
+    }
+
+    // Owner of the post/content a comment belongs to (either collection).
+    function isPostOwner(postId) {
+      return isSignedIn() && (
+        (exists(/databases/$(database)/documents/content/$(postId)) &&
+         get(/databases/$(database)/documents/content/$(postId)).data.get('authorId', '') == request.auth.uid) ||
+        (exists(/databases/$(database)/documents/posts/$(postId)) &&
+         get(/databases/$(database)/documents/posts/$(postId)).data.get('authorId', '') == request.auth.uid)
+      );
+    }
+
+    // Shared rule body for posts/{postId}/comments and content/{postId}/comments.
+    function canCreateComment() {
+      return isSignedIn() && !isSuspended() && !guardPaused('comments') &&
+             !request.resource.data.keys().hasAny(['safety']) &&
+             request.resource.data.authorId == request.auth.uid &&
+             request.resource.data.get('content', '') is string &&
+             request.resource.data.get('content', '').size() <= 5000;
+    }
+
+    function canUpdateComment(postId) {
+      return isSignedIn() && !isSuspended() && (
+        // Author edits their own comment (authorship is immutable; Ova Guard's
+        // hide/safety marks stay).
+        (resource.data.authorId == request.auth.uid &&
+         request.resource.data.authorId == resource.data.authorId &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['safety', 'isModerated'])) ||
+        // Anyone signed in may like / unlike, as themselves only.
+        isOwnCommentLikeUpdate() ||
+        // Post owner may pin or flag a creator reply.
+        (isPostOwner(postId) && onlyChanges(['isPinned', 'hasCreatorReply'])) ||
+        isAdmin()
+      );
+    }
+
+    // resource == null: deleteComment deletes both the posts/ and content/
+    // copy in one transaction, and only one of them usually exists.
+    function canDeleteComment(postId) {
+      return isSignedIn() &&
+             (resource == null || resource.data.authorId == request.auth.uid ||
+              isPostOwner(postId) || isAdmin());
+    }
+
+    // Generic ownership check for docs keyed by an owner field.
+    function ownsData(data) {
+      return isSignedIn() && (
+        data.get('ownerId', '') == request.auth.uid ||
+        data.get('userId', '') == request.auth.uid ||
+        data.get('uid', '') == request.auth.uid ||
+        data.get('createdBy', '') == request.auth.uid ||
+        data.get('authorId', '') == request.auth.uid
+      );
+    }
+
+    // Enforces user privacy: public accounts are readable by everyone,
+    // private accounts are readable by author, admin, or accepted followers.
+    function canReadAuthorContent(authorId) {
+      return !isSignedIn() ? (
+        !exists(/databases/$(database)/documents/users/$(authorId)) ||
+        !get(/databases/$(database)/documents/users/$(authorId)).data.get('isPrivate', false)
+      ) : (
+        request.auth.uid == authorId ||
+        isAdmin() ||
+        !exists(/databases/$(database)/documents/users/$(authorId)) ||
+        !get(/databases/$(database)/documents/users/$(authorId)).data.get('isPrivate', false) ||
+        (
+          exists(/databases/$(database)/documents/relationships/$(request.auth.uid + "_" + authorId)) &&
+          get(/databases/$(database)/documents/relationships/$(request.auth.uid + "_" + authorId)).data.get('status', '') == 'accepted'
+        )
+      );
+    }
+
+    function isStreamManager(streamId) {
+      return isSignedIn() &&
+             exists(/databases/$(database)/documents/live_streams/$(streamId)) && (
+               get(/databases/$(database)/documents/live_streams/$(streamId)).data.hostId == request.auth.uid ||
+               (('coHostIds' in get(/databases/$(database)/documents/live_streams/$(streamId)).data) &&
+                get(/databases/$(database)/documents/live_streams/$(streamId)).data.coHostIds is list &&
+                request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.coHostIds) ||
+               (('moderatorIds' in get(/databases/$(database)/documents/live_streams/$(streamId)).data) &&
+                get(/databases/$(database)/documents/live_streams/$(streamId)).data.moderatorIds is list &&
+                request.auth.uid in get(/databases/$(database)/documents/live_streams/$(streamId)).data.moderatorIds) ||
+               isAdmin()
+             );
+    }
+
+    // Clients may never add or change password material on a profile (old
+    // hashes are moved server-side to legacy_password_hashes, deny-all).
+    function keepsPasswordFieldsOut() {
+      return !request.resource.data.keys().hasAny(['passwordHash', 'password']) ||
+             (resource != null &&
+              request.resource.data.get('passwordHash', null) == resource.data.get('passwordHash', null) &&
+              request.resource.data.get('password', null) == resource.data.get('password', null));
+    }
+
+    // A counter field either stays put or moves by exactly one (follow/like
+    // toggles use FieldValue.increment(±1)); stops clients forging counts.
+    function stepsByOne(field) {
+      return !(field in request.resource.data.diff(resource.data).affectedKeys()) ||
+             (request.resource.data.get(field, 0) is number &&
+              request.resource.data.get(field, 0) - resource.data.get(field, 0) >= -1 &&
+              request.resource.data.get(field, 0) - resource.data.get(field, 0) <= 1);
+    }
+
+    // Owners may edit their profile but never grant themselves privileged roles
+    // ('admin', 'owner', 'founder') or lift their own suspension.
+    function isPrivilegedRoleValue(role) {
+      return role in ['admin', 'owner', 'founder'] ||
+             (role is string && role.trim().lower() in ['admin', 'owner', 'founder']);
+    }
+    function keepsPrivilegesOnCreate() {
+      return !isPrivilegedRoleValue(request.resource.data.get('role', 'user')) &&
+             request.resource.data.get('status', 'active') != 'suspended' &&
+             request.resource.data.get('isAdmin', false) == false;
+    }
+    function keepsPrivilegesOnUpdate() {
+      let prevRole = resource.data.get('role', 'user');
+      let nextRole = request.resource.data.get('role', 'user');
+      return (nextRole == prevRole || !isPrivilegedRoleValue(nextRole)) &&
+             (resource.data.get('status', '') != 'suspended' ||
+              request.resource.data.get('status', '') == 'suspended') &&
+             request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false);
+    }
+
+    // Notifications may only be sent as yourself and may only deep-link to an
+    // in-app path ('/...'), never an external URL.
+    function isSafeNotification() {
+      return request.resource.data.get('actorId', request.auth.uid) == request.auth.uid &&
+             (request.resource.data.get('deepLink', null) == null ||
+              (request.resource.data.deepLink is string &&
+               request.resource.data.deepLink.matches('^/[^/].*$') &&
+               request.resource.data.deepLink.size() <= 300));
+    }
+
+    // Ova Guard temporary pause (guard/actions.ts rate_limit), per scope:
+    // 'messaging', 'comments' or 'follows'. Lifted automatically when it ends.
+    function guardPaused(scope) {
+      let path = /databases/$(database)/documents/security_state/$(request.auth.uid);
+      return exists(path) &&
+             get(path).data.get('restrictions', {}).get(scope, null) is timestamp &&
+             get(path).data.get('restrictions', {}).get(scope, null) > request.time;
+    }
+
+    // Fields only Cloud Functions or admins set on a profile: the admin
+    // verification marker and Ova Guard's safety notes (an owner's full
+    // overwrite may drop `safety`, never write it).
+    function keepsGuardFieldsOnCreate() {
+      return !request.resource.data.keys().hasAny(['verifiedBy', 'safety']);
+    }
+    // Verified tick and Oneova ID levels: set only by the identity functions.
+    function keepsVerificationOnCreate() {
+      return request.resource.data.get('isVerified', false) == false &&
+             request.resource.data.get('verified', false) == false &&
+             request.resource.data.get('identityLevel', 0) == 0 &&
+             request.resource.data.get('businessLevel', 0) == 0;
+    }
+    function keepsVerificationOnUpdate() {
+      return request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false) &&
+             request.resource.data.get('verified', false) == resource.data.get('verified', false) &&
+             request.resource.data.get('identityLevel', 0) == resource.data.get('identityLevel', 0) &&
+             request.resource.data.get('businessLevel', 0) == resource.data.get('businessLevel', 0);
+    }
+    function keepsGuardFieldsOnUpdate() {
+      return keepsVerificationOnUpdate() &&
+             request.resource.data.get('verifiedBy', null) == resource.data.get('verifiedBy', null) &&
+             (!('safety' in request.resource.data) ||
+              request.resource.data.get('safety', null) == resource.data.get('safety', null));
+    }
+
+    // Teen accounts (functions/src/teen): a 13–15 teen's profile stays
+    // private; only updateTeenSettings (asked by a linked parent) changes it.
+    function keepsTeenPrivate() {
+      return request.auth.token.get('ageBand', '') != 'teen13' ||
+             (request.resource.data.get('isPrivate', true) == true &&
+              request.resource.data.get('privateAccount', true) == true);
     }
 
     // ─── Users ───────────────────────────────────────────────────────────────
     match /users/{uid} {
-      // Any signed-in user can read user profiles (for team directory)
+      // Profiles are visible to signed-in users only. Contact details move to
+      // users/{uid}/private/contact (owner-only, via the {sub} rule below)
+      // once GUARD_SPLIT_PRIVATE_FIELDS is on; lookups by phone/e-mail go
+      // through the accountLookup function, never through this collection.
       allow read: if isSignedIn();
-      // A user can create their own document (on signup)
-      allow create: if isOwner(uid);
-      // A user can update their own document; admins can update any
-      allow update: if isOwner(uid) || isAdmin();
-      // Only admins can delete user documents
-      allow delete: if isAdmin();
+      allow create: if isOwner(uid) && keepsPasswordFieldsOut() && keepsPrivilegesOnCreate() && keepsGuardFieldsOnCreate() && keepsVerificationOnCreate();
+      allow update: if isOwner(uid) && keepsPasswordFieldsOut() && keepsPrivilegesOnUpdate() && keepsGuardFieldsOnUpdate() && keepsTeenPrivate();
+      allow create, update: if isAdmin() && keepsPasswordFieldsOut();
+      allow delete: if isOwner(uid) || isAdmin();
+      // Follow / unfollow bumps the other user's follower counters by ±1.
+      allow update: if isSignedIn() && !isSuspended() &&
+                       onlyChanges(['followers', 'following', 'followersCount', 'followingCount', 'likeCount']) &&
+                       stepsByOne('followers') && stepsByOne('following') &&
+                       stepsByOne('followersCount') && stepsByOne('followingCount') &&
+                       stepsByOne('likeCount');
 
-      // Users can manage their own youtube_accounts subcollection
-      match /youtube_accounts/{accountId} {
+      // Subcollection: Activity notifications sent to this user
+      match /notifications/{notificationId} {
+        allow create: if isSignedIn() && !isSuspended() && isSafeNotification();
+        allow read, update, delete: if isOwner(uid) || isAdmin();
+      }
+
+      // Mirror of the user's own comments (comment_service). The owner of the
+      // commented post may remove the mirror when deleting the comment.
+      match /comments/{commentId} {
+        allow delete: if isSignedIn() && (resource == null || isPostOwner(resource.data.get('postId', '')));
+      }
+
+      // Collab invites written into the invited user's inbox by the owner
+      // of the content (doc id == contentId).
+      match /collab_invites/{contentId} {
+        allow create, update, delete: if isSignedIn() && !isSuspended() && isPostOwner(contentId);
+      }
+
+      // Subcollection: YouTube accounts
+      // Camera / Studio presets the user saved, and favourite presets
+      // (lib/looks/filters/oneova_presets.dart).
+      match /camera_presets/{presetId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && request.resource.data.keys().hasOnly(
+          ['id', 'name', 'filterId', 'intensity', 'adjust', 'beauty', 'createdAt', 'updatedAt']) &&
+          request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      }
+      match /preset_favourites/{presetId} {
         allow read, write: if isOwner(uid);
+      }
+      match /youtube_accounts/{accountId} {
+        allow read, write: if isOwner(uid) || isAdmin();
+      }
+
+      // Subcollection: GDPR Data export requests
+      match /data_exports/{exportId} {
+        allow read, create: if isOwner(uid) || isAdmin();
+        allow update, delete: if isAdmin();
+      }
+
+      // Sign-in log: owner reads, the owner's app only appends, nobody edits.
+      match /login_history/{entryId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow create: if isOwner(uid) &&
+          request.resource.data.keys().hasOnly(['deviceId', 'deviceModel', 'os', 'osVersion', 'appVersion',
+            'physical', 'success', 'method', 'failureCode', 'newDevice', 'clientAt', 'at', 'location',
+            'ipMasked', 'country', 'region', 'city', 'geoSource']) &&
+          request.resource.data.success is bool &&
+          request.resource.data.method is string && request.resource.data.method.size() <= 80 &&
+          request.resource.data.at == request.time;
+        allow update, delete: if false;
+      }
+
+      // Looks: owned packs are granted by Cloud Functions only.
+      match /entitlements/{packId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      // Server-only secrets (e.g. secure_tokens/gmail: the AES-256-GCM
+      // encrypted Gmail OAuth refresh token). Read and written only by Cloud
+      // Functions via the Admin SDK — no client access, not even owner/admin.
+      match /secure_tokens/{document=**} {
+        allow read, write: if false;
+      }
+
+      // Google services linked in Profile → Google services. Written only by
+      // googleLink.ts (tokens stay in secure_tokens); the owner reads status.
+      match /google_accounts/{sub} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      // Linked social accounts. Meta / TikTok flows write their own docs from
+      // the client; the gmail status doc (and anything beneath it) is written
+      // only by gmailConnect / gmailDisconnect, so clients may only read it.
+      match /social_connections/{connId}/{document=**} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if (isOwner(uid) || isAdmin()) && connId != 'gmail';
+      }
+
+      // Private 3D model library and linked 3D providers: only the owner
+      // reads them, only the model service (functions/src/models3d) writes.
+      match /models3d/{modelId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+      match /model_providers/{engine} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+
+      // Other user subcollections (settings, looks, lookFolders, liveSettings,
+      // liveProfiles, liveScenes, private data, etc.).
+      // login_history stays append-only; entitlements stay server-written.
+      // Rules are OR-ed, so secure_tokens and social_connections are excluded
+      // here and governed only by their dedicated blocks above.
+      match /{sub}/{document=**} {
+        allow read, write: if (isOwner(uid) || isAdmin()) &&
+                              !(sub in ['login_history', 'entitlements', 'secure_tokens', 'social_connections', 'google_accounts', 'models3d', 'model_providers', 'gift_codes']);
+      }
+      // Discount codes earned by gifting in a Sell Live (written by lsGift only).
+      match /gift_codes/{codeId} {
+        allow read: if isOwner(uid);
+        allow write: if false;
       }
     }
 
-    // ─── Notifications ───────────────────────────────────────────────────────
-    match /notifications/{notificationId} {
-      // Users can only read their own notifications
+    // ─── AR effects catalog (written only by Cloud Functions) ───────────────
+    // Public effects are listed; private ones are visible to their creator.
+    match /ar_effects/{effectId} {
+      allow read: if isSignedIn() &&
+        (resource.data.listed == true || resource.data.creatorUid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // ─── Looks catalog (published by Cloud Functions / admin tools) ─────────
+    match /lookCatalog/{lookId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /lookCategories/{catId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ─── Oneova Looks: Scale, Compute & Cost Rules (§4.5, §8, §10) ───────────
+    match /opsConfig/cloudSpend {
+      allow read: if isSignedIn();
+      allow write: if false; // server-only via budget alert function
+    }
+
+    match /computeJobs/{jobId} {
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
-      // Notifications can be created by any active user (server functions or the user themselves)
-      allow create: if isActiveUser();
-      // Users can update (mark as read) their own notifications
-      allow update: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow write: if false; // managed by Cloud Functions & workers
+    }
+
+    match /aiResultCache/{cacheKey} {
+      allow read, write: if false; // server-only cache
+    }
+
+    match /rateLimits/{limitId} {
+      allow read, write: if false; // server-only token bucket
+    }
+
+    match /publicLooks/{lookId} {
+      allow read: if isSignedIn();
+      allow write: if false; // server-only
+
+      match /shards/{shardId} {
+        allow read: if isSignedIn();
+        allow write: if false; // server-only sharded counter
+      }
+    }
+
+    match /aiSkillFeedback/{id} {
+      allow read, write: if false; // server-only feedback collection exported to BigQuery
+    }
+
+    // Legacy Gmail OAuth token location (now users/{uid}/secure_tokens/gmail).
+    // Server-only; the global deny already covers it, kept explicit for clarity.
+    match /gmail_tokens/{uid} {
+      allow read, write: if false;
+    }
+
+    // ─── Telemetry Events ────────────────────────────────────────────────────
+    match /telemetry_events/{eventId} {
+      // Viewers write their own events; creators read events about their clips.
+      allow create: if isSignedIn() && request.resource.data.get('userId', '') == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.get('userId', '') == request.auth.uid ||
+                                      resource.data.get('creatorId', '') == request.auth.uid ||
+                                      resource.data.get('authorId', '') == request.auth.uid || isAdmin());
+      allow update, delete: if false;
+    }
+
+    // ─── Content & Engagement Collections ────────────────────────────────────
+    match /content/{contentId} {
+      // resource == null: reading a missing doc (likes/saves check both
+      // content/ and posts/ in one transaction) only reveals it doesn't exist.
+      allow read: if resource == null || resource.data.get('visibility', 'public') == 'public' || canReadAuthorContent(resource.data.authorId);
+      // destination / click counters are written only by contentSetDestination
+      // and contentOpenDestination (functions/src/feed/destinationLinks.ts).
+      // A remix starts as remixOf.status 'pending'; remixOnCreate (functions/src/remix.ts)
+      // activates or rejects it. Owners cannot edit remixOf / remixCount, or make a
+      // rejected remix public again.
+      // `hls` (the reel's converted video chunks) is written only by reelsHlsOnCreate
+      // and the reels job (functions/src/reelsHls.ts, packages/reels_worker).
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.authorId == request.auth.uid &&
+                       !request.resource.data.keys().hasAny(['destination', 'destinationClicks', 'destinationUniqueClicks', 'remixCount', 'hls']) &&
+                       (!('remixOf' in request.resource.data) || request.resource.data.remixOf.get('status', '') == 'pending');
+      allow update: if isSignedIn() && !isSuspended() && (
+        (resource.data.authorId == request.auth.uid && request.resource.data.authorId == resource.data.authorId &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destination', 'destinationClicks', 'destinationUniqueClicks', 'remixOf', 'remixCount', 'hls']) &&
+         !(resource.data.get('remixOf', {}).get('status', '') == 'rejected' &&
+           request.resource.data.get('visibility', 'public') == 'public')) ||
+        isEngagementCounterUpdate() ||
+        // A collaborator accepting/leaving adds or removes only themselves.
+        (onlyChanges(['coAuthorIds']) &&
+         request.resource.data.get('coAuthorIds', []).toSet()
+           .difference(resource.data.get('coAuthorIds', []).toSet())
+           .union(resource.data.get('coAuthorIds', []).toSet()
+             .difference(request.resource.data.get('coAuthorIds', []).toSet()))
+           .hasOnly([request.auth.uid])) ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow read: if canReadAuthorContent(get(/databases/$(database)/documents/content/$(contentId)).data.authorId);
+        allow create: if canCreateComment();
+        allow update: if canUpdateComment(contentId);
+        allow delete: if canDeleteComment(contentId);
+      }
+
+      // Reel translations, one per language (functions/src/reelTranslate.ts).
+      // Readable like the reel itself; only Cloud Functions write them.
+      match /translations/{lang} {
+        allow read: if get(/databases/$(database)/documents/content/$(contentId)).data.get('visibility', 'public') == 'public' ||
+                       canReadAuthorContent(get(/databases/$(database)/documents/content/$(contentId)).data.authorId);
+        allow write: if false;
+      }
+
+      // Collab invites / co-authors (collab_service): the content owner
+      // invites, the invited user (doc id) responds or leaves.
+      match /collaborators/{collaboratorId} {
+        allow read: if isSignedIn();
+        allow write: if isSignedIn() && !isSuspended() &&
+                        (collaboratorId == request.auth.uid || isPostOwner(contentId));
+      }
+    }
+
+    // collectionGroup('collaborators') lookup of a user's pending invites.
+    match /{path=**}/collaborators/{collaboratorId} {
+      allow read: if isSignedIn();
+    }
+    // Like docs are keyed '<type>_<uid>_<contentId>' and carry userId, so a
+    // user can only create/delete their own like — one per user per item.
+    match /content_likes/{likeId} {
+      allow read: if true;
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+    match /posts_likes/{likeId} {
+      allow read: if true;
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+    // Save / repost / reaction docs carry userId: one per user, own docs only.
+    // (resource == null lets the "already saved?" transaction read a missing doc.)
+    match /content_saves/{saveId} {
+      allow read: if isSignedIn() && (resource == null || resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+    match /content_reposts/{repostId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+    match /content_views/{viewId} {
+      // One view per person (interaction_repository.recordView).
+      allow read: if isSignedIn() && (resource == null || resource.data.get('userId', '') == request.auth.uid);
+      allow create: if isSignedIn() && request.resource.data.get('userId', '') == request.auth.uid;
+      allow update, delete: if false;
+    }
+    match /reactions/{reactionId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+    }
+    match /social_events/{eventId} {
+      allow read, write: if isSignedIn() && !isSuspended();
+    }
+
+    // ─── Notifications (Top-Level) ───────────────────────────────────────────
+    match /notifications/{notificationId} {
+      // Users can only read their own notifications (addressed by userId or recipientId)
+      allow read: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid ||
+                      resource.data.get('recipientId', '') == request.auth.uid);
+      // Any non-suspended user may notify someone; the target must be named.
+      allow create: if isSignedIn() && !isSuspended() && isSafeNotification() &&
+                       (request.resource.data.get('userId', '') is string ||
+                        request.resource.data.get('recipientId', '') is string);
+      // Recipients update their own (isRead, handledByAI, isMutedByAI, ...) but
+      // cannot re-address them.
+      allow update: if isSignedIn() &&
+                       (resource.data.userId == request.auth.uid ||
+                        resource.data.get('recipientId', '') == request.auth.uid) &&
+                       request.resource.data.get('userId', '') == resource.data.get('userId', '');
       // Users can delete their own notifications; admins can delete any
-      allow delete: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow delete: if isSignedIn() &&
+                       (resource.data.userId == request.auth.uid ||
+                        resource.data.get('recipientId', '') == request.auth.uid || isAdmin());
+    }
+
+    // Collab invites / responses (collab_service)
+    match /social_notifications/{notificationId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.resource.data.userId is string &&
+                       request.resource.data.get('actorId', request.auth.uid) == request.auth.uid;
+    }
+
+    // ─── Posts ───────────────────────────────────────────────────────────────
+    match /posts/{postId} {
+      allow read: if resource == null || resource.data.get('visibility', 'public') == 'public' || canReadAuthorContent(resource.data.authorId);
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.authorId == request.auth.uid;
+      // Author edits; anyone else may only bump engagement counters.
+      allow update: if isSignedIn() && !isSuspended() && (
+        (resource.data.authorId == request.auth.uid && request.resource.data.authorId == resource.data.authorId) ||
+        isEngagementCounterUpdate() ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      match /comments/{commentId} {
+        allow read: if canReadAuthorContent(get(/databases/$(database)/documents/posts/$(postId)).data.authorId);
+        allow create: if canCreateComment();
+        allow update: if canUpdateComment(postId);
+        allow delete: if canDeleteComment(postId);
+      }
+
+      // Reel translations (functions/src/reelTranslate.ts): read like the post, written only by Functions.
+      match /translations/{lang} {
+        allow read: if get(/databases/$(database)/documents/posts/$(postId)).data.get('visibility', 'public') == 'public' ||
+                       canReadAuthorContent(get(/databases/$(database)/documents/posts/$(postId)).data.authorId);
+        allow write: if false;
+      }
+    }
+
+    // ─── Biz Products ────────────────────────────────────────────────────────
+    match /biz_products/{productId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // ─── Comments (Top-Level) ─────────────────────────────────────────────────
+    match /comments/{commentId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.authorId == request.auth.uid;
+      allow update: if isSignedIn() && !isSuspended() && (
+        (resource.data.authorId == request.auth.uid &&
+         request.resource.data.authorId == resource.data.authorId) ||
+        isOwnCommentLikeUpdate() ||
+        (onlyChanges(['reactionCount', 'likeCount', 'replyCount']) &&
+         stepsByOne('reactionCount') && stepsByOne('likeCount') && stepsByOne('replyCount')) ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+    }
+
+    // ─── Interactions ────────────────────────────────────────────────────────
+    match /interactions/{interactionId} {
+      allow read, update, delete: if isSignedIn() && ownsData(resource.data);
+      allow create: if isSignedIn() && ownsData(request.resource.data);
+    }
+
+    // ─── Relationships ───────────────────────────────────────────────────────
+    // Doc id '<followerId>_<followingId>'; only the two users involved may write.
+    match /relationships/{relationshipId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isSuspended() && !guardPaused('follows') &&
+                       (request.resource.data.get('followerId', '') == request.auth.uid ||
+                        request.resource.data.get('followingId', '') == request.auth.uid);
+      allow update, delete: if isSignedIn() &&
+                       (resource.data.get('followerId', '') == request.auth.uid ||
+                        resource.data.get('followingId', '') == request.auth.uid);
+    }
+
+    // ─── Stories ─────────────────────────────────────────────────────────────
+    match /stories/{storyId} {
+      allow read: if resource == null || resource.data.get('visibility', 'public') == 'public' || canReadAuthorContent(resource.data.authorId);
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.authorId == request.auth.uid;
+      // Author edits; viewers may only record their view / reaction / reply.
+      allow update: if isSignedIn() && !isSuspended() && (
+        (resource.data.authorId == request.auth.uid &&
+         request.resource.data.authorId == resource.data.authorId) ||
+        (onlyChanges(['viewers', 'viewCount', 'reactions', 'replyCount', 'likeCount', 'likerIds']) &&
+         stepsByOne('viewCount') && stepsByOne('replyCount') && stepsByOne('likeCount')) ||
+        isAdmin()
+      );
+      allow delete: if isSignedIn() && (resource.data.authorId == request.auth.uid || isAdmin());
+
+      // Per-viewer "seen by" docs (doc id == viewer uid).
+      match /viewers/{viewerId} {
+        allow read: if isSignedIn() &&
+                       (viewerId == request.auth.uid ||
+                        get(/databases/$(database)/documents/stories/$(storyId)).data.authorId == request.auth.uid);
+        allow create, update: if isSignedIn() && viewerId == request.auth.uid;
+      }
+    }
+
+    // ─── User Stories (Backwards compatibility) ──────────────────────────────
+    match /user_stories/{storyId} {
+      allow read: if true;
+      allow create: if isSignedIn() && ownsData(request.resource.data);
+      allow update, delete: if isSignedIn() && (ownsData(resource.data) || isAdmin());
     }
 
     // ─── Projects ────────────────────────────────────────────────────────────
@@ -63,7 +896,8 @@ service cloud.firestore {
     match /tasks/{taskId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
-      allow update: if isSignedIn();
+      allow update: if isSignedIn() && (resource.data.get('assignedUserId', '') == request.auth.uid ||
+                                        resource.data.get('createdBy', '') == request.auth.uid || isAdmin());
       allow delete: if isAdmin() || (isSignedIn() && resource.data.createdBy == request.auth.uid);
     }
 
@@ -81,7 +915,7 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
-    // ─── Social connections ──────────────────────────────────────────────────
+    // ─── Social Connections ──────────────────────────────────────────────────
     match /social_connections/{connectionId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn();
@@ -92,7 +926,7 @@ service cloud.firestore {
     match /messages/{messageId} {
       allow read: if isSignedIn() &&
         (resource.data.senderId == request.auth.uid || resource.data.receiverId == request.auth.uid);
-      allow create: if isSignedIn();
+      allow create: if isSignedIn() && !isSuspended() && request.resource.data.senderId == request.auth.uid;
       allow update, delete: if isSignedIn() && resource.data.senderId == request.auth.uid;
     }
 
@@ -102,25 +936,1650 @@ service cloud.firestore {
     }
 
     // ─── Remote Sessions ─────────────────────────────────────────────────────
-    match /remote_sessions/{sessionId} {
-      allow read, write: if isSignedIn();
-      
-      match /{document=**} {
-        allow read, write: if isSignedIn();
-      }
+    // Unused by the app; the desktop agent (Admin SDK) bypasses rules.
+    match /remote_sessions/{document=**} {
+      allow read, write: if false;
     }
 
     // ─── Registered Computers (Linked Devices) ───────────────────────────────
     match /registered_computers/{deviceId} {
-      // A user can read/write their own devices
-      allow read, write: if isSignedIn() && resource.data.owner_uid == request.auth.uid;
-      // Allow creation if the owner_uid matches the authenticated user
-      allow create: if isSignedIn() && request.resource.data.owner_uid == request.auth.uid;
-      
-      // Allow access to commands subcollection
+      function isComputerOwner() {
+        return isSignedIn() && resource.data.owner_uid == request.auth.uid;
+      }
+
+      function isAuthorizedDesktopAgent() {
+        return isSignedIn() &&
+               resource.data.get('agent_uid', '') is string &&
+               resource.data.get('agent_uid', '') != '' &&
+               resource.data.get('agent_uid', '') == request.auth.uid;
+      }
+
+      function isValidOptionalComputerString(data, field, maxLen) {
+        return !(field in data) ||
+               data[field] == null ||
+               (data[field] is string && data[field].size() <= maxLen);
+      }
+
+      function isValidOptionalComputerBool(data, field) {
+        return !(field in data) ||
+               data[field] == null ||
+               data[field] is bool;
+      }
+
+      function isValidOptionalComputerMap(data, field, maxKeys) {
+        return !(field in data) ||
+               data[field] == null ||
+               (data[field] is map && data[field].keys().size() <= maxKeys);
+      }
+
+      function isValidRegisteredComputer(data) {
+        return deviceId.size() >= 1 && deviceId.size() <= 256 &&
+               data.keys().size() <= 60 &&
+               ('owner_uid' in data) &&
+               data.owner_uid is string &&
+               data.owner_uid.size() >= 1 &&
+               data.owner_uid.size() <= 128 &&
+               isValidOptionalComputerString(data, 'agent_uid', 256) &&
+               isValidOptionalComputerString(data, 'computer_name', 256) &&
+               isValidOptionalComputerString(data, 'status', 100) &&
+               isValidOptionalComputerString(data, 'active_window', 1000) &&
+               isValidOptionalComputerString(data, 'current_app', 500) &&
+               isValidOptionalComputerString(data, 'os', 200) &&
+               isValidOptionalComputerBool(data, 'desktop_connected') &&
+               isValidOptionalComputerBool(data, 'is_locked') &&
+               isValidOptionalComputerBool(data, 'is_sleeping') &&
+               isValidOptionalComputerBool(data, 'requires_passkey') &&
+               isValidOptionalComputerMap(data, 'software', 30) &&
+               isValidOptionalComputerMap(data, 'system_info', 50) &&
+               isValidOptionalComputerMap(data, 'active_session', 30);
+      }
+
+      function canAccessComputerSubcollection() {
+        let comp = get(/databases/$(database)/documents/registered_computers/$(deviceId)).data;
+        return comp.owner_uid == request.auth.uid ||
+               (comp.get('agent_uid', '') is string &&
+                comp.get('agent_uid', '') != '' &&
+                comp.get('agent_uid', '') == request.auth.uid);
+      }
+
+      allow read: if isSignedIn() && (
+        resource == null ||
+        isComputerOwner() ||
+        isAuthorizedDesktopAgent()
+      );
+
+      allow create: if isSignedIn() &&
+                       request.resource.data.owner_uid == request.auth.uid &&
+                       isValidRegisteredComputer(request.resource.data);
+
+      allow update: if isSignedIn() &&
+                       isValidRegisteredComputer(request.resource.data) && (
+                         (isComputerOwner() &&
+                          request.resource.data.owner_uid == request.auth.uid) ||
+                         (isAuthorizedDesktopAgent() &&
+                          request.resource.data.owner_uid == resource.data.owner_uid &&
+                          request.resource.data.get('agent_uid', '') == resource.data.get('agent_uid', ''))
+                       );
+
+      allow delete: if isComputerOwner();
+
+      // Remote-control commands & signaling/telemetry subcollections: only the
+      // computer's owner or its paired Desktop Agent (via agent_uid) may access.
       match /commands/{commandId} {
+        allow read, delete: if isSignedIn() &&
+          exists(/databases/$(database)/documents/registered_computers/$(deviceId)) &&
+          canAccessComputerSubcollection();
+        allow create, update: if isSignedIn() &&
+          exists(/databases/$(database)/documents/registered_computers/$(deviceId)) &&
+          canAccessComputerSubcollection() &&
+          request.resource.data.keys().size() <= 60;
+      }
+      match /{sub}/{rest=**} {
+        allow read, delete: if isSignedIn() && sub != 'commands' &&
+          exists(/databases/$(database)/documents/registered_computers/$(deviceId)) &&
+          canAccessComputerSubcollection();
+        allow create, update: if isSignedIn() && sub != 'commands' &&
+          exists(/databases/$(database)/documents/registered_computers/$(deviceId)) &&
+          canAccessComputerSubcollection() &&
+          request.resource.data.keys().size() <= 60;
+      }
+    }
+
+    // ─── Chats ───────────────────────────────────────────────────────────────
+    // Only the people in `participants` can see or write a chat and its messages.
+    match /chats/{chatId} {
+      function hasParticipant(data) {
+        let p = data.get('participants', []);
+        return p is list && request.auth.uid in p;
+      }
+      function isChatMember() {
+        return isSignedIn() &&
+               hasParticipant(get(/databases/$(database)/documents/chats/$(chatId)).data);
+      }
+      function isChatMemberAfter() {
+        return isSignedIn() &&
+               hasParticipant(getAfter(/databases/$(database)/documents/chats/$(chatId)).data);
+      }
+      // Rooms ('room'), VIP rooms ('vip_room') and broadcast channels
+      // ('channel') are chats with an ownerId (messaging_repository).
+      function isRoomCategory(category) {
+        return category in ['room', 'vip_room', 'channel'];
+      }
+      function isChatOwnerAfter() {
+        return isSignedIn() &&
+               getAfter(/databases/$(database)/documents/chats/$(chatId)).data.get('ownerId', '') == request.auth.uid;
+      }
+      function chatCategoryAfter() {
+        return getAfter(/databases/$(database)/documents/chats/$(chatId)).data.get('category', '');
+      }
+      function isBlockedPair(a, b) {
+        let fwd = /databases/$(database)/documents/relationships/$(a + '_' + b);
+        let rev = /databases/$(database)/documents/relationships/$(b + '_' + a);
+        return (exists(fwd) && get(fwd).data.get('status', '') == 'blocked') ||
+               (exists(rev) && get(rev).data.get('status', '') == 'blocked');
+      }
+      // Block messaging between blocked pairs in 1:1 chats (`participants.size() == 2`).
+      // Safely bypasses groups, channels, rooms, and malformed/legacy docs.
+      function notBlockedInDirectChatAfter() {
+        let chat = getAfter(/databases/$(database)/documents/chats/$(chatId)).data;
+        let participants = chat.get('participants', []);
+        return !(participants is list) ||
+               participants.size() != 2 ||
+               !(request.auth.uid in participants) ||
+               !(participants[0] is string) ||
+               !(participants[1] is string) ||
+               participants[0].size() == 0 ||
+               participants[1].size() == 0 ||
+               participants[0].matches('.*/.*') ||
+               participants[1].matches('.*/.*') ||
+               !isBlockedPair(
+                 request.auth.uid,
+                 participants[0] == request.auth.uid ? participants[1] : participants[0]
+               );
+      }
+      function isValidOptionalChatStr(data, field, maxLen) {
+        return !(field in data) ||
+               data[field] == null ||
+               (data[field] is string && data[field].size() <= maxLen);
+      }
+      function isValidOptionalChatBool(data, field) {
+        return !(field in data) ||
+               data[field] == null ||
+               data[field] is bool;
+      }
+      function isValidOptionalChatMap(data, field, maxKeys) {
+        return !(field in data) ||
+               data[field] == null ||
+               (data[field] is map && data[field].keys().size() <= maxKeys);
+      }
+      function isValidOptionalChatList(data, field, maxSize) {
+        return !(field in data) ||
+               data[field] == null ||
+               (data[field] is list && data[field].size() <= maxSize);
+      }
+      // Teen accounts: a 13–17 teen can only be added to a new direct chat
+      // by someone they follow (accepted) or by their linked parent.
+      function teenAllowsChat(data) {
+        let others = data.get('participants', []).removeAll([request.auth.uid]);
+        return isRoomCategory(data.get('category', '')) || others.size() != 1 || teenAcceptsFrom(others[0]);
+      }
+      function teenAcceptsFrom(other) {
+        let age = /databases/$(database)/documents/age_profiles/$(other);
+        let rel = /databases/$(database)/documents/relationships/$(other + '_' + request.auth.uid);
+        let link = /databases/$(database)/documents/parent_links/$(other);
+        return !exists(age) ||
+               !(get(age).data.get('band', '') in ['teen13', 'teen16']) ||
+               (exists(rel) && get(rel).data.get('status', '') == 'accepted') ||
+               (exists(link) && get(link).data.get('parentUid', '') == request.auth.uid);
+      }
+      function isValidChatDoc(data) {
+        return data.keys().size() <= 60 &&
+               data.get('participants', []) is list &&
+               data.get('participants', []).size() <= 5000 &&
+               isValidOptionalChatStr(data, 'title', 500) &&
+               isValidOptionalChatStr(data, 'description', 4000) &&
+               isValidOptionalChatStr(data, 'accessNote', 1000) &&
+               isValidOptionalChatStr(data, 'lastMessage', 32768) &&
+               isValidOptionalChatStr(data, 'category', 32) &&
+               isValidOptionalChatStr(data, 'pinnedMessageId', 128) &&
+               isValidOptionalChatList(data, 'pinnedMessageIds', 100) &&
+               isValidOptionalChatList(data, 'tags', 50);
+      }
+      // Set of uids added to or removed from participants by this update.
+      function participantsDelta() {
+        let beforeRaw = resource.data.get('participants', []);
+        let afterRaw = request.resource.data.get('participants', []);
+        let before = beforeRaw is list ? beforeRaw.toSet() : [].toSet();
+        let after = afterRaw is list ? afterRaw.toSet() : [].toSet();
+        return after.difference(before).union(before.difference(after));
+      }
+      // A signed-in non-member joins an open room: adds only themselves and
+      // their own unread counter.
+      function isJoiningOpenRoom() {
+        let beforeP = resource.data.get('participants', []);
+        let afterP = request.resource.data.get('participants', []);
+        let beforeU = resource.data.get('unreadCounts', {}) is map ? resource.data.get('unreadCounts', {}) : {};
+        let afterU = request.resource.data.get('unreadCounts', {});
+        return resource.data.get('category', '') == 'room' &&
+               beforeP is list && afterP is list &&
+               afterU is map &&
+               !(request.auth.uid in beforeP) &&
+               onlyChanges(['participants', 'unreadCounts']) &&
+               afterP.toSet().difference(beforeP.toSet()).hasOnly([request.auth.uid]) &&
+               beforeP.toSet().difference(afterP.toSet()).size() == 0 &&
+               afterP.size() <= beforeP.size() + 1 &&
+               afterU.diff(beforeU).affectedKeys().hasOnly([request.auth.uid]);
+      }
+      // Updates by an existing member. 1:1 and group chats allow member updates
+      // (without escalating category to room/vip_room/channel); in rooms/channels
+      // only the owner may change identity/pin fields or add members, others may
+      // only remove themselves (leave), and in a channel only the owner sets the
+      // last-message preview.
+      function isMemberUpdate() {
+        let category = resource.data.get('category', '');
+        let ownsRoom = resource.data.get('ownerId', '') == request.auth.uid;
+        return hasParticipant(resource.data) && isValidChatDoc(request.resource.data) && (
+          (!isRoomCategory(category) && !isRoomCategory(request.resource.data.get('category', ''))) ||
+          (isRoomCategory(category) &&
+           request.resource.data.get('category', '') == category &&
+           request.resource.data.get('ownerId', '') == resource.data.get('ownerId', '') &&
+           (ownsRoom || (
+             !request.resource.data.diff(resource.data).affectedKeys()
+               .hasAny(['title', 'description', 'tags', 'accessNote', 'pinnedMessageId', 'pinnedMessageIds']) &&
+             // Already a member, so the only possible self-change is leaving.
+             participantsDelta().hasOnly([request.auth.uid]) &&
+             (category != 'channel' ||
+              !request.resource.data.diff(resource.data).affectedKeys()
+                .hasAny(['lastMessage', 'lastMessageTime', 'lastMessageSenderId']))
+           )))
+        );
+      }
+
+      // Members read their chats; open and VIP rooms are listable by anyone
+      // signed in for discovery (watchRooms queries category == room/vip_room).
+      allow read: if isSignedIn() && (resource == null ||
+                     request.auth.uid in resource.data.get('participants', []) ||
+                     resource.data.get('category', '') in ['room', 'vip_room']);
+      allow create: if isSignedIn() && !isSuspended() &&
+                       isValidChatDoc(request.resource.data) &&
+                       hasParticipant(request.resource.data) &&
+                       teenAllowsChat(request.resource.data) &&
+                       (!isRoomCategory(request.resource.data.get('category', '')) ||
+                        (request.resource.data.get('ownerId', '') == request.auth.uid &&
+                         // Rooms start with only the owner; channels also
+                         // carry the owner's followers.
+                         (request.resource.data.category == 'channel' ||
+                          request.resource.data.participants == [request.auth.uid])));
+      allow update: if isSignedIn() && !isSuspended() && (isMemberUpdate() || isJoiningOpenRoom());
+      allow delete: if isSignedIn() &&
+                       hasParticipant(resource.data) &&
+                       (!isRoomCategory(resource.data.get('category', '')) ||
+                        resource.data.get('ownerId', '') == request.auth.uid);
+
+      // VIP room access requests: doc id == requester uid. The requester
+      // creates a pending request; only the room owner resolves it.
+      match /joinRequests/{requesterId} {
+        function roomData() {
+          return get(/databases/$(database)/documents/chats/$(chatId)).data;
+        }
+        allow read: if isSignedIn() &&
+                       (requesterId == request.auth.uid || roomData().get('ownerId', '') == request.auth.uid);
+        allow create: if isSignedIn() && !isSuspended() &&
+                         requesterId == request.auth.uid &&
+                         roomData().get('category', '') == 'vip_room' &&
+                         request.resource.data.get('userId', '') == request.auth.uid &&
+                         request.resource.data.get('status', '') == 'pending';
+        allow update: if isSignedIn() && !isSuspended() &&
+                         roomData().get('ownerId', '') == request.auth.uid &&
+                         onlyChanges(['status', 'resolvedAt']) &&
+                         request.resource.data.status in ['approved', 'declined'];
+        allow delete: if isSignedIn() &&
+                         (requesterId == request.auth.uid || roomData().get('ownerId', '') == request.auth.uid);
+      }
+
+      // Messages across all chat types (direct, group, room, vip_room, channel).
+      // Only chat members read; only non-suspended, non-paused members create
+      // (and only the owner posts in a channel); blocked 1:1 pairs cannot create
+      // new messages; safety/isModerated are server-only; updates are limited to
+      // self-only receipts/reactions, sender edits, sender live-location updates,
+      // or member legacy isStarred toggles; only sender or chat owner deletes.
+      match /messages/{messageId} {
+        function isValidMessageCreate(data) {
+          return data.keys().size() <= 35 &&
+                 !data.keys().hasAny(['safety', 'isModerated']) &&
+                 data.get('senderId', '') is string &&
+                 data.get('senderId', '') == request.auth.uid &&
+                 data.get('timestamp', null) is timestamp &&
+                 isValidOptionalChatStr(data, 'id', 128) &&
+                 isValidOptionalChatStr(data, 'text', 32768) &&
+                 isValidOptionalChatStr(data, 'replyToMessageId', 128) &&
+                 isValidOptionalChatStr(data, 'mediaUrl', 4096) &&
+                 isValidOptionalChatStr(data, 'mediaType', 64) &&
+                 isValidOptionalChatStr(data, 'fileName', 512) &&
+                 isValidOptionalChatStr(data, 'mimeType', 128) &&
+                 isValidOptionalChatStr(data, 'voiceDuration', 32) &&
+                 isValidOptionalChatStr(data, 'aiModelId', 128) &&
+                 isValidOptionalChatStr(data, 'messageType', 64) &&
+                 isValidOptionalChatStr(data, 'type', 64) &&
+                 (!('fileSize' in data) || data.fileSize == null ||
+                  (data.fileSize is int && data.fileSize >= 0)) &&
+                 isValidOptionalChatBool(data, 'isStarred') &&
+                 isValidOptionalChatBool(data, 'isEncrypted') &&
+                 isValidOptionalChatBool(data, 'mediaEncrypted') &&
+                 isValidOptionalChatBool(data, 'forwarded') &&
+                 (!('edited' in data) || data.edited == false) &&
+                 (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+                 isValidOptionalChatList(data, 'voiceWaveform', 500) &&
+                 isValidOptionalChatMap(data, 'location', 20) &&
+                 (!('readBy' in data) || data.readBy == null ||
+                  (data.readBy is list && data.readBy.size() <= 1 && data.readBy.toSet().hasOnly([request.auth.uid]))) &&
+                 (!('deliveredTo' in data) || data.deliveredTo == null ||
+                  (data.deliveredTo is list && data.deliveredTo.size() <= 1 && data.deliveredTo.toSet().hasOnly([request.auth.uid]))) &&
+                 (!('reactions' in data) || data.reactions == null ||
+                  (data.reactions is map && data.reactions.keys().size() <= 1 && data.reactions.keys().hasOnly([request.auth.uid])));
+        }
+
+        function onlyAddsSelfToList(field) {
+          let beforeRaw = resource.data.get(field, []);
+          let afterRaw = request.resource.data.get(field, []);
+          let beforeList = beforeRaw is list ? beforeRaw : [];
+          let afterList = afterRaw is list ? afterRaw : [];
+          return !(field in request.resource.data.diff(resource.data).affectedKeys()) || (
+            afterRaw is list &&
+            afterRaw.size() <= (request.auth.uid in beforeList ? beforeList.size() : beforeList.size() + 1) &&
+            afterRaw.size() <= 5000 &&
+            afterList.toSet().difference(beforeList.toSet()).hasOnly([request.auth.uid]) &&
+            beforeList.toSet().difference(afterList.toSet()).size() == 0
+          );
+        }
+
+        function onlyUpdatesSelfReaction() {
+          let beforeRaw = resource.data.get('reactions', {});
+          let afterRaw = request.resource.data.get('reactions', {});
+          let beforeMap = beforeRaw is map ? beforeRaw : {};
+          let afterMap = afterRaw is map ? afterRaw : {};
+          return !('reactions' in request.resource.data.diff(resource.data).affectedKeys()) || (
+            afterRaw is map &&
+            afterMap.keys().size() <= beforeMap.keys().size() + 1 &&
+            afterMap.keys().size() <= 5000 &&
+            afterMap.diff(beforeMap).affectedKeys().hasOnly([request.auth.uid]) &&
+            (!(request.auth.uid in afterMap) ||
+             (afterMap[request.auth.uid] is string &&
+              afterMap[request.auth.uid].size() >= 1 &&
+              afterMap[request.auth.uid].size() <= 32))
+          );
+        }
+
+        function isValidMessageEdit() {
+          let data = request.resource.data;
+          return resource.data.get('senderId', '') == request.auth.uid &&
+                 onlyChanges(['text', 'isEncrypted', 'edited', 'editedAt', 'isStarred']) &&
+                 isValidOptionalChatStr(data, 'text', 32768) &&
+                 isValidOptionalChatBool(data, 'isEncrypted') &&
+                 isValidOptionalChatBool(data, 'edited') &&
+                 (!('editedAt' in data) || data.editedAt == null || data.editedAt is timestamp) &&
+                 isValidOptionalChatBool(data, 'isStarred');
+        }
+
+        function isValidLiveLocationUpdate() {
+          return resource.data.get('senderId', '') == request.auth.uid &&
+                 resource.data.get('mediaType', '') == 'location' &&
+                 onlyChanges(['location']) &&
+                 request.resource.data.get('location', null) is map &&
+                 request.resource.data.location.keys().size() <= 20;
+        }
+
+        function isValidLegacyStarUpdate() {
+          return onlyChanges(['isStarred']) &&
+                 request.resource.data.get('isStarred', null) is bool;
+        }
+
+        function isValidMessageUpdate() {
+          return request.resource.data.get('safety', null) == resource.data.get('safety', null) &&
+                 request.resource.data.get('isModerated', null) == resource.data.get('isModerated', null) &&
+                 request.resource.data.get('senderId', null) == resource.data.get('senderId', null) &&
+                 request.resource.data.get('timestamp', null) == resource.data.get('timestamp', null) &&
+                 request.resource.data.get('id', null) == resource.data.get('id', null) &&
+                 request.resource.data.get('mediaUrl', null) == resource.data.get('mediaUrl', null) &&
+                 request.resource.data.get('mediaType', null) == resource.data.get('mediaType', null) && (
+                   (onlyChanges(['readBy', 'deliveredTo', 'reactions']) &&
+                    onlyAddsSelfToList('readBy') &&
+                    onlyAddsSelfToList('deliveredTo') &&
+                    onlyUpdatesSelfReaction()) ||
+                   isValidMessageEdit() ||
+                   isValidLiveLocationUpdate() ||
+                   isValidLegacyStarUpdate()
+                 );
+        }
+
+        allow read: if isChatMember();
+        allow create: if isChatMemberAfter() && !isSuspended() && !guardPaused('messaging') &&
+                         (chatCategoryAfter() != 'channel' || isChatOwnerAfter()) &&
+                         isValidMessageCreate(request.resource.data) &&
+                         notBlockedInDirectChatAfter();
+        allow update: if isChatMemberAfter() && !isSuspended() &&
+                         isValidMessageUpdate();
+        allow delete: if isChatMember() &&
+                         (resource.data.get('senderId', '') == request.auth.uid ||
+                          get(/databases/$(database)/documents/chats/$(chatId)).data.get('ownerId', '') == request.auth.uid);
+      }
+
+      // Other chat subcollections (excluding joinRequests and messages): members only.
+      match /{sub}/{rest=**} {
+        allow read: if !(sub in ['joinRequests', 'messages']) && isChatMember();
+        allow write: if !(sub in ['joinRequests', 'messages']) && isChatMemberAfter() && !isSuspended();
+      }
+    }
+
+    // ─── Calls ───────────────────────────────────────────────────────────────
+    // Only the host and invited participants see a call, its signaling and
+    // participant docs. Existing participants may invite more people.
+    match /calls/{callId} {
+      function isCallMember() {
+        return isSignedIn() && (
+          request.auth.uid in get(/databases/$(database)/documents/calls/$(callId)).data.get('participantIds', []) ||
+          get(/databases/$(database)/documents/calls/$(callId)).data.get('hostId', '') == request.auth.uid);
+      }
+      // Writes check the call as it will be after the batch, so a call and
+      // its participant docs can be created together.
+      function isCallMemberAfter() {
+        return isSignedIn() && (
+          request.auth.uid in getAfter(/databases/$(database)/documents/calls/$(callId)).data.get('participantIds', []) ||
+          getAfter(/databases/$(database)/documents/calls/$(callId)).data.get('hostId', '') == request.auth.uid);
+      }
+      allow read: if isSignedIn() && (resource == null ||
+                     request.auth.uid in resource.data.get('participantIds', []) ||
+                     request.auth.uid in resource.data.get('participants', []) ||
+                     resource.data.get('hostId', '') == request.auth.uid);
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.resource.data.get('hostId', '') == request.auth.uid &&
+                       request.auth.uid in request.resource.data.get('participantIds', []);
+      allow update: if isSignedIn() &&
+                       (request.auth.uid in resource.data.get('participantIds', []) ||
+                        resource.data.get('hostId', '') == request.auth.uid) &&
+                       request.resource.data.get('hostId', '') == resource.data.get('hostId', '');
+      allow delete: if isSignedIn() && resource.data.get('hostId', '') == request.auth.uid;
+
+      match /{document=**} {
+        allow read: if isCallMember();
+        allow write: if isCallMemberAfter();
+      }
+    }
+
+    // Unused legacy collection.
+    match /call_rooms/{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Live Streams ────────────────────────────────────────────────────────
+    // Scheduled lives: cards are written by lsSchedule (server) only.
+    // Viewers add / remove their own "Remind me" (reminders/{uid}).
+    // Gift battles between two live hosts (written by lsBattle / lsGift only).
+    match /live_battles/{battleId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /live_schedules/{scheduleId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+      match /reminders/{uid} {
+        allow read: if isSignedIn() && (request.auth.uid == uid ||
+                       get(/databases/$(database)/documents/live_schedules/$(scheduleId)).data.hostId == request.auth.uid);
+        allow create: if isSignedIn() && !isSuspended() && request.auth.uid == uid &&
+                         request.resource.data.keys().hasOnly(['createdAt']) &&
+                         request.resource.data.createdAt == request.time &&
+                         get(/databases/$(database)/documents/live_schedules/$(scheduleId)).data.status == 'upcoming';
+        allow delete: if isSignedIn() && request.auth.uid == uid;
+        allow update: if false;
+      }
+    }
+    // Platform ingest keys for scheduled lives: server only.
+    match /live_schedules_private/{scheduleId} {
+      allow read, write: if false;
+    }
+
+    match /live_streams/{streamId} {
+      // Read: any authenticated user, or public if audienceMode == 'public'
+      allow read: if isSignedIn() || resource.data.audienceMode == 'public';
+
+      // Create: authenticated non-suspended user where request.resource.data.hostId == request.auth.uid
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.resource.data.hostId == request.auth.uid &&
+                       request.resource.data.title is string &&
+                       request.resource.data.title.size() > 0 &&
+                       request.resource.data.title.size() <= 200 &&
+                       request.resource.data.status is string;
+
+      // Update: host, coHosts/moderators, or viewer engagement updates (likes, viewerCount, totalComments)
+      allow update: if isSignedIn() && !isSuspended() && (
+        // 1. Host or admin update (hostId immutable)
+        ((resource.data.hostId == request.auth.uid || isAdmin()) &&
+         request.resource.data.hostId == resource.data.hostId) ||
+        // 2. Co-hosts or moderators update (hostId immutable)
+        ((('coHostIds' in resource.data && resource.data.coHostIds is list && request.auth.uid in resource.data.coHostIds) ||
+          ('moderatorIds' in resource.data && resource.data.moderatorIds is list && request.auth.uid in resource.data.moderatorIds)) &&
+         request.resource.data.hostId == resource.data.hostId) ||
+        // 3. Viewer engagement updates (only viewerCount, totalLikes, totalComments)
+        (request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['viewerCount', 'totalLikes', 'totalComments']) &&
+         (!('viewerCount' in request.resource.data) || request.resource.data.viewerCount is int || request.resource.data.viewerCount is number) &&
+         (!('totalLikes' in request.resource.data) || request.resource.data.totalLikes is int || request.resource.data.totalLikes is number) &&
+         (!('totalComments' in request.resource.data) || request.resource.data.totalComments is int || request.resource.data.totalComments is number))
+      );
+
+      // Delete: host only (or admin)
+      allow delete: if isSignedIn() && (resource.data.hostId == request.auth.uid || isAdmin());
+
+      // ── Subcollection: comments ──
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && !isSuspended() &&
+                         request.resource.data.authorId == request.auth.uid &&
+                         request.resource.data.text is string &&
+                         request.resource.data.text.size() > 0 &&
+                         request.resource.data.text.size() <= 1000;
+        allow update: if isSignedIn() && !isSuspended() && (
+          resource.data.authorId == request.auth.uid ||
+          isStreamManager(streamId)
+        );
+        allow delete: if isSignedIn() && (
+          resource.data.authorId == request.auth.uid ||
+          isStreamManager(streamId)
+        );
+      }
+
+      // ── Subcollection: participants ──
+      match /participants/{participantId} {
+        allow read: if isSignedIn();
+        // Viewers write their own doc but cannot make themselves co-host;
+        // the host / co-hosts / moderators manage everyone's.
+        allow create, update: if isSignedIn() && !isSuspended() && (
+          isStreamManager(streamId) ||
+          (participantId == request.auth.uid &&
+           request.resource.data.get('isCoHost', false) == false &&
+           request.resource.data.get('role', 'viewer') in ['viewer', 'audience', 'speaker', 'guest']));
+        allow delete: if isSignedIn() && (
+          participantId == request.auth.uid ||
+          resource.data.userId == request.auth.uid ||
+          isStreamManager(streamId)
+        );
+      }
+
+      // ── Subcollection: reactions ──
+      match /reactions/{reactionId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && !isSuspended() &&
+                         request.resource.data.userId == request.auth.uid;
+        allow update: if false;
+        allow delete: if isSignedIn() && (
+          resource.data.userId == request.auth.uid ||
+          isStreamManager(streamId)
+        );
+      }
+
+      // ── Subcollection: guest_requests ──
+      match /guest_requests/{requestId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && !isSuspended() &&
+                         request.resource.data.userId == request.auth.uid;
+        // Requesters may withdraw but never approve themselves.
+        allow update: if isSignedIn() && !isSuspended() && (
+          isStreamManager(streamId) ||
+          (resource.data.userId == request.auth.uid &&
+           request.resource.data.userId == request.auth.uid &&
+           request.resource.data.get('status', 'pending') in ['pending', 'cancelled'])
+        );
+        allow delete: if isSignedIn() && (
+          resource.data.userId == request.auth.uid ||
+          isStreamManager(streamId)
+        );
+      }
+
+      // ── Subcollection: signaling (Live Studio WebRTC offers/answers/ICE) ──
+      // Any signed-in user may signal, but only as themselves, and only the
+      // two peers of a message can read or delete it.
+      match /signaling/{signalId} {
+        allow read: if isSignedIn() &&
+                       (resource.data.to == request.auth.uid ||
+                        resource.data.from == request.auth.uid);
+        allow create: if isSignedIn() && !isSuspended() &&
+                         request.resource.data.from == request.auth.uid &&
+                         request.resource.data.to is string &&
+                         request.resource.data.type in ['offer', 'answer', 'candidate'];
+        allow update: if false;
+        allow delete: if isSignedIn() &&
+                         (resource.data.to == request.auth.uid ||
+                          resource.data.from == request.auth.uid);
+      }
+
+      // ── Live Studio v2 (docs/live-studio/ARCHITECTURE.md §6) ──
+      // Server-authoritative: only Cloud Functions (Admin SDK, bypasses
+      // rules) write these. Clients may read the public parts.
+      match /studio/{docId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+      match /members/{uid} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+      match /studio_comments/{commentId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+      match /studio_requests/{uid} {
+        // Requester sees their own; host / co-hosts / moderators see the queue.
+        allow read: if isSignedIn() && (uid == request.auth.uid || isStreamManager(streamId));
+        allow write: if false;
+      }
+      match /studio_counters/{shardId} {
+        allow read: if isSignedIn();
+        allow write: if false;
+      }
+      match /studio_rate/{docId} {
+        allow read, write: if false;
+      }
+      match /studio_blocks/{uid} {
+        allow read: if isSignedIn() && (uid == request.auth.uid || isStreamManager(streamId));
+        allow write: if false;
+      }
+
+      match /studio_security/{incidentId} {
+        allow read: if isStreamManager(streamId);
+        allow write: if false;
+      }
+      match /studio_security_advisories/{advisoryId} {
+        allow read: if isStreamManager(streamId);
+        allow write: if false;
+      }
+      match /studio_security_counters/{docId} {
+        allow read, write: if false;
+      }
+      // Live media E2EE key: never readable by clients (served by lsMediaKey).
+      match /studio_secrets/{docId} {
+        allow read, write: if false;
+      }
+
+      // ── Recursive fallback for any subcollections ──
+      // Rules are OR-ed, so the v2 server-only collections are excluded here
+      // explicitly (for reads too: studio_secrets holds the media key).
+      match /{subcollection}/{rest=**} {
+        allow read: if isSignedIn() &&
+                       !(subcollection in ['studio_rate', 'studio_security', 'studio_security_advisories',
+                                           'studio_security_counters', 'studio_secrets', 'studio_requests',
+                                           'studio_blocks', 'studio_fun_votes']);
+        allow write: if isSignedIn() && !isSuspended() && isStreamManager(streamId) &&
+                        !(subcollection in ['studio', 'members', 'studio_comments', 'studio_requests',
+                                            'studio_counters', 'studio_rate', 'studio_blocks',
+                                            'studio_security', 'studio_security_advisories',
+                                            'studio_security_counters', 'studio_secrets', 'studio_fun_votes',
+                                            'studio_gift_totals']);
+      }
+    }
+
+    // ─── Live Studio v2: watch-party catalog (admin-curated, rights-cleared) ──
+    match /live_watch_catalog/{catalogId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ─── Conversations (canonical inbox, team chats) ─────────────────────────
+    // Queried with where('participants', arrayContains: uid).
+    match /conversations/{conversationId} {
+      function isConvParticipant() {
+        return isSignedIn() &&
+               request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.get('participants', []);
+      }
+      allow read: if isSignedIn() && request.auth.uid in resource.data.get('participants', []);
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.auth.uid in request.resource.data.get('participants', []);
+      allow update: if isSignedIn() && request.auth.uid in resource.data.get('participants', []) &&
+                       request.auth.uid in request.resource.data.get('participants', []);
+      allow delete: if isSignedIn() && request.auth.uid in resource.data.get('participants', []);
+
+      // messages, attachments, internal_notes, ...
+      match /{sub=**} {
+        allow read, write: if isConvParticipant();
+      }
+    }
+
+    // ─── Per-user settings & private docs (doc id == uid) ────────────────────
+    match /user_settings/{uid} {
+      allow read, write: if isOwner(uid);
+    }
+    match /account_deletion_requests/{uid} {
+      allow create, update: if isOwner(uid);
+      allow read: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+    match /data_exports/{exportId} {
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+    match /creator_analytics/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      match /{sub=**} {
+        allow read: if isOwner(uid) || isAdmin();
+      }
+    }
+    match /creators/{uid} {
+      allow read: if true;
+      allow write: if isOwner(uid) || isAdmin();
+      match /{sub=**} {
+        allow read: if true;
+        allow write: if isOwner(uid) || isAdmin();
+      }
+    }
+    match /ledgers/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      match /{sub=**} {
+        allow read, write: if isOwner(uid) || isAdmin();
+      }
+    }
+    // Ova Guard: written only by Cloud Functions (security.ts); owners read.
+    match /security_events/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+      match /{sub=**} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+    match /security_state/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+      match /{sub=**} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+    // Ova Guard automatic actions (guard/actions.ts): the user sees their own,
+    // admins see and reverse all (guardReverseAction). Function-written.
+    match /security_actions/{actionId} {
+      allow read: if isSignedIn() && (resource.data.get('uid', '') == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    // security_counters, security_rate, legacy_password_hashes,
+    // biometric_keys, contact_index, link_reputation, guard_ai_cache,
+    // guard_budget and guard_verified_names fall through to the deny-all
+    // rule at the bottom.
+    match /social_messages/{messageId} {
+      allow read, update, delete: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.userId == request.auth.uid;
+    }
+
+    // ─── Usernames (unique reservation, doc id == lowercase username) ───────
+    match /usernames/{username} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.uid == request.auth.uid;
+      allow update: if isSignedIn() && resource.data.uid == request.auth.uid &&
+                       request.resource.data.uid == request.auth.uid;
+      allow delete: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+    }
+
+    // ─── Hashtags (public counters) ──────────────────────────────────────────
+    match /hashtags/{tag} {
+      allow read: if true;
+      allow create, update: if isSignedIn() && !isSuspended();
+      allow delete: if isAdmin();
+    }
+
+    // ─── Audio library ───────────────────────────────────────────────────────
+    match /audio_tracks/{trackId} {
+      allow read: if true;
+      allow create: if isSignedIn() && !isSuspended() && ownsData(request.resource.data);
+      allow update, delete: if (isSignedIn() && ownsData(resource.data)) || isAdmin();
+    }
+
+    // ─── Biz orders (Oneova Pay escrow; written only by functions/src/commerce) ──
+    match /orders/{orderId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow write: if false;
+    }
+    // Handover code: the rider shows it, the seller sees it for self-delivery.
+    match /order_secrets/{orderId} {
+      allow read: if isSignedIn() &&
+                     (resource.data.riderId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow write: if false;
+    }
+    // Open delivery jobs, visible to delivery partners only.
+    match /delivery_jobs/{orderId} {
+      allow read: if isSignedIn() &&
+                     get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('deliveryPartner', false) == true;
+      allow write: if false;
+    }
+    match /payout_accounts/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+    match /delivery_quotes/{quoteId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    // Riders' live position during a trip (rider writes, order members read).
+    match /orders/{orderId}/track/{pointId} {
+      allow read: if isSignedIn() &&
+                     request.auth.uid in get(/databases/$(database)/documents/orders/$(orderId)).data.participants;
+      allow create: if isSignedIn() &&
+                       get(/databases/$(database)/documents/orders/$(orderId)).data.riderId == request.auth.uid;
+    }
+
+    // ─── Shop products (search + live shopping) ──────────────────────────────
+    // Shape checks for seller-written products (3D Shops / Biz). Prices and
+    // stock written here are only shown; checkout re-reads them on the server.
+    function validShopProduct(d) {
+      return (!('name' in d) || (d.name is string && d.name.size() <= 120)) &&
+             (!('description' in d) || (d.description is string && d.description.size() <= 4000)) &&
+             (!('price' in d) || (d.price is number && d.price >= 0 && d.price <= 10000000)) &&
+             (!('compareAtPrice' in d) || d.compareAtPrice == null || (d.compareAtPrice is number && d.compareAtPrice >= 0)) &&
+             (!('currency' in d) || (d.currency is string && d.currency.size() == 3)) &&
+             (!('stock' in d) || d.stock == null || (d.stock is int && d.stock >= 0)) &&
+             (!('imageUrls' in d) || (d.imageUrls is list && d.imageUrls.size() <= 12)) &&
+             (!('model3dUrl' in d) || d.model3dUrl == null || (d.model3dUrl is string && d.model3dUrl.size() <= 2048)) &&
+             (!('variants' in d) || (d.variants is list && d.variants.size() <= 24)) &&
+             (!('condition' in d) || d.condition == null || (d.condition is map &&
+               d.condition.grade in ['new', 'like_new', 'good', 'fair', 'for_parts'] &&
+               (!('notes' in d.condition) || (d.condition.notes is string && d.condition.notes.size() <= 1000)))) &&
+             (!('defects' in d) || (d.defects is list && d.defects.size() <= 30));
+    }
+    // Written only by the 3D service (live scan / 3D library), never by the seller app.
+    function serverProductKeys() {
+      return ['scanParts', 'modelSource', 'libraryAssetId'];
+    }
+
+    match /products/{productId} {
+      allow read: if true;
+      allow create: if isSignedIn() && ownsData(request.resource.data) && validShopProduct(request.resource.data) &&
+                       !request.resource.data.keys().hasAny(['rating', 'reviewCount'].concat(serverProductKeys()));
+      allow update: if (isSignedIn() && ownsData(resource.data) &&
+                        request.resource.data.get('ownerId', '') == resource.data.get('ownerId', '') &&
+                        validShopProduct(request.resource.data) &&
+                        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['rating', 'reviewCount'].concat(serverProductKeys()))) || isAdmin();
+      allow delete: if (isSignedIn() && ownsData(resource.data)) || isAdmin();
+    }
+
+    // ─── 3D Shops: one storefront per seller (doc id = seller uid) ────────────
+    // Trust signals (verified, followers, rating) are written by the server only.
+    function validShop(d) {
+      return d.ownerId == request.auth.uid &&
+             d.name is string && d.name.size() > 0 && d.name.size() <= 60 &&
+             d.status in ['draft', 'open', 'closed'] &&
+             (!('tagline' in d) || (d.tagline is string && d.tagline.size() <= 90)) &&
+             (!('bio' in d) || (d.bio is string && d.bio.size() <= 600)) &&
+             (!('categories' in d) || (d.categories is list && d.categories.size() <= 6)) &&
+             (!('stage' in d) || d.stage is map) &&
+             (!('location' in d) || d.location == null || d.location is map) &&
+             (!('liveDeal' in d) || d.liveDeal == null ||
+               (d.liveDeal is map && d.liveDeal.percentOff is int &&
+                d.liveDeal.percentOff >= 1 && d.liveDeal.percentOff <= 80 && d.liveDeal.endsAt is timestamp)) &&
+             (!('stageTexture' in d) || d.stageTexture == null || d.stageTexture is map) &&
+             (!('consents' in d) || (d.consents is map &&
+               d.consents.get('trainModels', false) is bool && d.consents.get('shareScans', false) is bool));
+    }
+    match /biz_shops/{shopId} {
+      // The owner may read their own path even before the doc exists.
+      allow read: if (isSignedIn() && shopId == request.auth.uid) || resource.data.status == 'open' || isAdmin();
+      allow create: if isSignedIn() && shopId == request.auth.uid && validShop(request.resource.data) &&
+                       !request.resource.data.keys().hasAny(['verified', 'verifiedLevel', 'followersCount', 'rating', 'reviewCount']);
+      allow update: if isSignedIn() && shopId == request.auth.uid && validShop(request.resource.data) &&
+                       !request.resource.data.diff(resource.data).affectedKeys().hasAny(['verified', 'verifiedLevel', 'followersCount', 'rating', 'reviewCount']);
+      allow delete: if isAdmin();
+    }
+
+    // Seller discount codes: the owner manages them; checkout counts uses.
+    match /biz_shops/{shopId}/codes/{code} {
+      allow read, delete: if isSignedIn() && shopId == request.auth.uid;
+      allow create, update: if isSignedIn() && shopId == request.auth.uid &&
+                               request.resource.data.keys().hasOnly(['code', 'active', 'percentOff', 'amountOff', 'currency', 'minSpend', 'maxUses', 'endsAt', 'uses', 'createdAt']) &&
+                               request.resource.data.get('uses', 0) == (resource == null ? 0 : resource.data.get('uses', 0));
+    }
+
+    // Daily store counters (written by bizTrackEvent only).
+    match /biz_shops/{shopId}/daily/{day} {
+      allow read: if isSignedIn() && shopId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Hosted texture library (rendered and written by textureLibrary only).
+    match /texture_library/{textureId} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // A seller's own textures: server-rendered colorways or uploaded photos.
+    match /biz_shops/{shopId}/textures/{textureId} {
+      allow read: if true;
+      allow create: if isSignedIn() && shopId == request.auth.uid &&
+                       request.resource.data.keys().hasOnly(['name', 'kind', 'category', 'url', 'roughness', 'metallic', 'scale', 'builtIn', 'createdAt', 'colors']) &&
+                       request.resource.data.url is string && request.resource.data.url.matches('https://firebasestorage[.]googleapis[.]com/.*') &&
+                       request.resource.data.builtIn == false;
+      allow delete: if isSignedIn() && shopId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Reviews of delivered orders (written by bizSubmitReview only).
+    match /product_reviews/{orderId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Live stage show: what is on air (shelf, active product, presenter
+    // camera). Anyone can watch; the shop owner writes, and so does a person
+    // on the stage of the live it belongs to (host, co-host, guest), who may
+    // not move the show to another live.
+    match /biz_shops/{shopId}/stage/{docId} {
+      allow read: if true;
+      allow write: if isSignedIn() && request.auth.uid == shopId;
+      allow update: if isSignedIn() && resource.data.get('streamId', '') != '' &&
+                       request.resource.data.get('streamId', '') == resource.data.streamId &&
+                       get(/databases/$(database)/documents/live_streams/$(resource.data.streamId)/members/$(request.auth.uid)).data.role in ['host', 'coHost', 'guest'];
+    }
+
+    // Product questions: Ova answers (shopChatSend), the seller watches and
+    // can take over. The buyer and the shop owner read; the owner writes
+    // seller messages and the take-over switch.
+    match /biz_shops/{shopId}/chats/{buyerId} {
+      allow read: if isSignedIn() && (request.auth.uid == buyerId || request.auth.uid == shopId);
+      allow update: if isSignedIn() && request.auth.uid == shopId &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['takenOver', 'updatedAt', 'lastText', 'lastFrom', 'unreadSeller']);
+      match /messages/{messageId} {
+        allow read: if isSignedIn() && (request.auth.uid == buyerId || request.auth.uid == shopId);
+        allow create: if isSignedIn() && request.auth.uid == shopId &&
+                         request.resource.data.keys().hasOnly(['from', 'text', 'productId', 'at', 'onAir']) &&
+                         request.resource.data.from == 'seller' &&
+                         request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000;
+      }
+    }
+
+    // Tracked share links: the sharer and the seller read the numbers; the
+    // server writes them (commerce/shareLinks.ts).
+    match /share_links/{code} {
+      allow read: if isSignedIn() && (resource.data.createdBy == request.auth.uid || resource.data.sellerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Saved products (private wishlist).
+    match /users/{uid}/saved_products/{productId} {
+      allow read, delete: if isSignedIn() && request.auth.uid == uid;
+      allow create, update: if isSignedIn() && request.auth.uid == uid &&
+                               request.resource.data.keys().hasOnly(['productId', 'shopId', 'savedAt']) &&
+                               request.resource.data.productId == productId;
+    }
+
+    // ─── Media pipeline ──────────────────────────────────────────────────────
+    match /media_assets/{assetId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+    match /media_library/{assetId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && ownsData(request.resource.data);
+      allow update, delete: if (isSignedIn() && ownsData(resource.data)) || isAdmin();
+    }
+    match /video_jobs/{jobId} {
+      allow read: if isSignedIn();
+      // New jobs carry ownerId (video_engine_service); jobs from app builds
+      // before it have none and stay editable as before.
+      allow create: if isSignedIn() && (!('ownerId' in request.resource.data) ||
+                                        request.resource.data.ownerId == request.auth.uid);
+      allow update: if isSignedIn() && (ownsData(resource.data) || !('ownerId' in resource.data) || isAdmin());
+      allow delete: if isAdmin();
+    }
+    match /media_rights/{mediaId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && ownsData(request.resource.data);
+      allow update, delete: if (isSignedIn() && ownsData(resource.data)) || isAdmin();
+    }
+    match /videos/{videoId} {
+      allow read: if true;
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+      allow update, delete: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+    }
+    match /video_analytics/{videoId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // ─── Studio projects (shared workspace, no owner field) ──────────────────
+    match /studio_projects/{projectId} {
+      // Owner only. Older projects saved without an owner stay shared as before.
+      function legacyShared() { return resource.data.get('ownerId', null) == null && resource.data.get('createdBy', null) == null; }
+      function owner() { return resource.data.get('ownerId', '') == request.auth.uid || resource.data.get('createdBy', '') == request.auth.uid; }
+      allow read, update: if isSignedIn() && (owner() || legacyShared() || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.get('ownerId', '') == request.auth.uid;
+      allow delete: if isSignedIn() && (owner() || isAdmin());
+    }
+
+    // ─── Calendar events ─────────────────────────────────────────────────────
+    match /events/{eventId} {
+      // Your own calendar events (older ones without a creator stay shared).
+      allow read: if isSignedIn() &&
+        (resource.data.get('createdBy', null) == null || resource.data.createdBy == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && request.resource.data.get('createdBy', request.auth.uid) == request.auth.uid;
+      allow update, delete: if isSignedIn() &&
+        (!('createdBy' in resource.data) || resource.data.createdBy == request.auth.uid || isAdmin());
+    }
+
+    // ─── Workflows ───────────────────────────────────────────────────────────
+    match /workflows/{workflowId} {
+      allow read, update, delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isSignedIn() && request.resource.data.ownerId == request.auth.uid;
+    }
+    match /workflow_executions/{executionId} {
+      // Written only by Cloud Functions (workflows.ts).
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ─── Teams / workspaces ──────────────────────────────────────────────────
+    match /workspaces/{workspaceId} {
+      function isMember() {
+        return isSignedIn() &&
+               exists(/databases/$(database)/documents/workspaces/$(workspaceId)/members/$(request.auth.uid));
+      }
+      allow read, update: if isMember() || isAdmin();
+      allow create: if isSignedIn();
+      match /{sub=**} {
+        allow read: if isMember() || isAdmin();
+        allow write: if isMember() || isAdmin();
+      }
+    }
+
+    // ─── Global search index ─────────────────────────────────────────────────
+    match /_search_index/{itemId} {
+      allow read: if isSignedIn() && request.auth.uid in resource.data.get('allowedViewers', []);
+      allow create, update: if isSignedIn() && request.auth.uid in request.resource.data.get('allowedViewers', []);
+      allow delete: if isSignedIn() && request.auth.uid in resource.data.get('allowedViewers', []);
+    }
+
+    // ─── Moderation & audit (write-once from clients) ────────────────────────
+    function isValidModerationCategoryList(categories) {
+      return categories is list &&
+             categories.size() <= 10 &&
+             (categories.size() < 1 || (categories[0] is string && categories[0].size() >= 1 && categories[0].size() <= 120)) &&
+             (categories.size() < 2 || (categories[1] is string && categories[1].size() >= 1 && categories[1].size() <= 120)) &&
+             (categories.size() < 3 || (categories[2] is string && categories[2].size() >= 1 && categories[2].size() <= 120)) &&
+             (categories.size() < 4 || (categories[3] is string && categories[3].size() >= 1 && categories[3].size() <= 120)) &&
+             (categories.size() < 5 || (categories[4] is string && categories[4].size() >= 1 && categories[4].size() <= 120)) &&
+             (categories.size() < 6 || (categories[5] is string && categories[5].size() >= 1 && categories[5].size() <= 120)) &&
+             (categories.size() < 7 || (categories[6] is string && categories[6].size() >= 1 && categories[6].size() <= 120)) &&
+             (categories.size() < 8 || (categories[7] is string && categories[7].size() >= 1 && categories[7].size() <= 120)) &&
+             (categories.size() < 9 || (categories[8] is string && categories[8].size() >= 1 && categories[8].size() <= 120)) &&
+             (categories.size() < 10 || (categories[9] is string && categories[9].size() >= 1 && categories[9].size() <= 120));
+    }
+
+    function isValidModerationTicketClientWrite() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+               'targetId', 'targetType', 'reportedByUserId',
+               'flaggedCategories', 'state', 'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'targetId', 'targetType', 'reportedByUserId',
+               'flaggedCategories', 'state', 'createdAt'
+             ]) &&
+             data.reportedByUserId is string &&
+             data.reportedByUserId == request.auth.uid &&
+             data.targetId is string &&
+             data.targetId.size() >= 1 &&
+             data.targetId.size() <= 128 &&
+             data.targetType is string &&
+             data.targetType.size() >= 1 &&
+             data.targetType.size() <= 64 &&
+             isValidModerationCategoryList(data.flaggedCategories) &&
+             data.state == 'pendingAutomatedReview' &&
+             data.createdAt is timestamp;
+    }
+
+    match /moderation_tickets/{ticketId} {
+      allow create: if isNonAnonymousSignedIn() && !isSuspended() &&
+                       isValidModerationTicketClientWrite() &&
+                       request.resource.data.createdAt == request.time;
+      // Profile reports use a fixed id '<reporter>_user_<target>' and set(),
+      // so reporting the same account again overwrites the reporter's own
+      // ticket while it is still awaiting review.
+      allow update: if isNonAnonymousSignedIn() && !isSuspended() &&
+                       ticketId == request.auth.uid + '_user_' + resource.data.get('targetId', '') &&
+                       resource.data.get('reportedByUserId', '') == request.auth.uid &&
+                       resource.data.get('state', '') == 'pendingAutomatedReview' &&
+                       isValidModerationTicketClientWrite() &&
+                       request.resource.data.targetId == resource.data.get('targetId', '') &&
+                       (!('targetType' in resource.data) ||
+                        request.resource.data.targetType == resource.data.get('targetType', '')) &&
+                       (request.resource.data.createdAt == resource.data.get('createdAt', null) ||
+                        request.resource.data.createdAt == request.time);
+      allow read, update, delete: if isAdmin();
+    }
+
+    function isValidModerationCaseCreate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+               'targetUserId', 'contentId', 'actionTaken',
+               'rationale', 'status', 'isBurnNotice', 'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'targetUserId', 'contentId', 'actionTaken',
+               'rationale', 'status', 'isBurnNotice', 'createdAt'
+             ]) &&
+             data.targetUserId is string &&
+             data.targetUserId == request.auth.uid &&
+             data.contentId is string &&
+             data.contentId.size() >= 1 &&
+             data.contentId.size() <= 128 &&
+             data.actionTaken is string &&
+             data.actionTaken in ['none', 'warn', 'restrict', 'remove', 'ageRestrict', 'suspend', 'ban'] &&
+             data.rationale is string &&
+             data.rationale.size() >= 1 &&
+             data.rationale.size() <= 1000 &&
+             data.status is string &&
+             data.status in ['open', 'underReview', 'resolved', 'appealed'] &&
+             data.isBurnNotice is bool &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time;
+    }
+
+    match /moderation_cases/{caseId} {
+      // Server (Ova Guard Admin SDK) writes ova_guard cases directly; client
+      // safety engine only logs self-scan burn-notice cases for request.auth.uid.
+      allow create: if isAdmin() ||
+                       (isNonAnonymousSignedIn() && isValidModerationCaseCreate());
+      allow read, update, delete: if isAdmin();
+    }
+    match /audit_logs/{logId} {
+      allow create: if isSignedIn();
+      allow read: if isAdmin() || (isSignedIn() && ownsData(resource.data)) ||
+                     (isSignedIn() && resource.data.get('actorId', '') == request.auth.uid);
+      allow update, delete: if false;
+    }
+    match /system_events/{eventId} {
+      allow read, create: if isSignedIn();
+      allow update, delete: if false;
+    }
+    // Clients may seed a missing config doc and write the health ping;
+    // changing existing config is admin-only.
+    // Config (app_version, …) is admin-only: a client-created app_version could
+    // send everyone to a fake download. Clients only write the health ping.
+    match /system_config/{docId} {
+      allow read: if true;
+      allow create, update: if (isSignedIn() && docId == 'health_ping') || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ─── Device pairing / remote desktop / multicam ──────────────────────────
+    // Pairing codes: only the computer's own agent account creates or changes
+    // its code; a code can be looked up for 10 minutes; each phone writes only
+    // its own reply (doc id = its uid), which the agent checks.
+    match /desktop_pairing/{pin} {
+      function agentOf() { return get(/databases/$(database)/documents/desktop_pairing/$(pin)).data.get('agent_uid', ''); }
+      allow read: if isSignedIn() && resource.data.get('created_at', request.time) > request.time - duration.value(10, 'm');
+      allow create: if isSignedIn() && request.resource.data.get('agent_uid', '') == request.auth.uid;
+      allow update, delete: if isSignedIn() && resource.data.get('agent_uid', '') == request.auth.uid;
+      match /responses/{responderId} {
+        allow create, update: if isSignedIn() && responderId == request.auth.uid;
+        allow read: if isSignedIn() && (responderId == request.auth.uid || agentOf() == request.auth.uid);
+        allow delete: if isSignedIn() && agentOf() == request.auth.uid;
+      }
+    }
+    match /trusted_device_codes/{code} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+    match /host_shorts_sessions/{sessionId} {
+      allow read, write: if isSignedIn();
+      match /{sub=**} {
         allow read, write: if isSignedIn();
       }
+    }
+    match /connectors/{connectorId} {
+      allow read: if isSignedIn() && (ownsData(resource.data) || isAdmin());
+      allow create: if isSignedIn() && ownsData(request.resource.data);
+      allow update, delete: if isSignedIn() && (ownsData(resource.data) || isAdmin());
+    }
+
+    // ─── Push notification shards (keyed by uid inside the doc) ─────────────
+    // fcm_tokens_shard_N/{token} carries userId; user_notifications_shard_N/{uid}.
+    match /{shard}/{docId} {
+      allow read, delete: if isSignedIn() && shard.matches('fcm_tokens_shard_[0-9]+') &&
+                             resource.data.userId == request.auth.uid;
+      allow create, update: if isSignedIn() && shard.matches('fcm_tokens_shard_[0-9]+') &&
+                               request.resource.data.userId == request.auth.uid &&
+                               (resource == null || resource.data.userId == request.auth.uid);
+      allow read, write: if isSignedIn() && shard.matches('user_notifications_shard_[0-9]+') &&
+                            docId == request.auth.uid;
+    }
+    match /{shard}/{docId}/{sub=**} {
+      allow read, write: if isSignedIn() &&
+        shard.matches('user_notifications_shard_[0-9]+') && docId == request.auth.uid;
+    }
+
+    // ─── Platform Documentation, Rules & Regulations CMS ─────────────────────
+    function isPlatformDocsAdmin() {
+      return isSignedIn() && (
+        request.auth.token.get('admin', false) == true ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') in ['admin', 'owner', 'founder']
+        ))
+      );
+    }
+
+    function isValidCmsOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidPlatformCmsDoc(docId, data) {
+      return docId.size() >= 1 && docId.size() <= 80 &&
+             data.keys().hasOnly([
+               'id', 'docType', 'category', 'policyTab', 'title', 'badge',
+               'isAccentBadge', 'inShort', 'readTime', 'version',
+               'effectiveDate', 'order', 'isPublished', 'sections',
+               'htmlOverride', 'updatedAt', 'updatedByUid', 'updatedByName',
+               'changeNote'
+             ]) &&
+             data.keys().hasAll([
+               'id', 'docType', 'category', 'title', 'badge',
+               'isAccentBadge', 'inShort', 'isPublished', 'sections',
+               'updatedAt', 'updatedByUid'
+             ]) &&
+             data.id is string && data.id == docId &&
+             data.docType in ['feature', 'policy', 'regulation'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.badge is string && data.badge.size() >= 1 && data.badge.size() <= 40 &&
+             data.isAccentBadge is bool &&
+             data.inShort is string && data.inShort.size() >= 1 && data.inShort.size() <= 800 &&
+             data.isPublished is bool &&
+             data.sections is list && data.sections.size() <= 40 &&
+             (data.sections.size() == 0 || data.sections[0] is map) &&
+             data.updatedByUid is string && data.updatedByUid == request.auth.uid &&
+             data.updatedAt is timestamp &&
+             isValidCmsOptionalString(data, 'policyTab', 80) &&
+             isValidCmsOptionalString(data, 'readTime', 40) &&
+             isValidCmsOptionalString(data, 'version', 40) &&
+             isValidCmsOptionalString(data, 'effectiveDate', 80) &&
+             isValidCmsOptionalString(data, 'updatedByName', 120) &&
+             isValidCmsOptionalString(data, 'changeNote', 1000) &&
+             isValidCmsOptionalString(data, 'htmlOverride', 80000) &&
+             (!('order' in data) || data.order == null ||
+              ((data.order is int || data.order is number) &&
+               data.order >= -100000 && data.order <= 1000000));
+    }
+
+    function isValidPlatformCmsRevision(docId, revId, data) {
+      return docId.size() >= 1 && docId.size() <= 80 &&
+             revId.size() >= 1 && revId.size() <= 120 &&
+             data.keys().size() <= 20 &&
+             data.get('actorUid', '') is string &&
+             data.get('actorUid', '') == request.auth.uid &&
+             data.get('createdAt', null) is timestamp &&
+             isValidCmsOptionalString(data, 'version', 40) &&
+             isValidCmsOptionalString(data, 'actorName', 120) &&
+             isValidCmsOptionalString(data, 'changeNote', 1000) &&
+             (!('snapshot' in data) || data.snapshot == null ||
+              (data.snapshot is map && data.snapshot.keys().size() <= 25));
+    }
+
+    match /platform_cms_docs/{docId} {
+      // Published docs are publicly readable (React web portal & pre-signup /legal);
+      // unpublished drafts are readable only by platform docs admins.
+      allow get, list: if (resource != null && resource.data.get('isPublished', false) == true) ||
+                          isPlatformDocsAdmin();
+      allow create: if isPlatformDocsAdmin() && isValidPlatformCmsDoc(docId, request.resource.data);
+      allow update: if isPlatformDocsAdmin() && isValidPlatformCmsDoc(docId, request.resource.data);
+      allow delete: if isPlatformDocsAdmin();
+
+      // Immutable audit & rollback revision history (admin-only, append-only).
+      match /revisions/{revId} {
+        allow get, list: if isPlatformDocsAdmin();
+        allow create: if isPlatformDocsAdmin() &&
+                         isValidPlatformCmsRevision(docId, revId, request.resource.data);
+        allow update, delete: if false;
+      }
+    }
+
+    // ─── Looks Marketplace, Wallets & Entitlements (Phases 8 & 10) ───────────
+    match /look_packs/{packId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.resource.data.creatorId == request.auth.uid &&
+                       request.resource.data.priceCoins is int &&
+                       request.resource.data.priceCoins >= 0;
+      allow update: if isSignedIn() && !isSuspended() &&
+                       ((resource.data.creatorId == request.auth.uid &&
+                         request.resource.data.creatorId == resource.data.creatorId &&
+                         (!('priceCoins' in request.resource.data) || (request.resource.data.priceCoins is int && request.resource.data.priceCoins >= 0))) ||
+                        isAdmin());
+      allow delete: if isSignedIn() &&
+                       (resource.data.creatorId == request.auth.uid || isAdmin());
+    }
+
+    // Gifts landing for this person (animated live on arrival). Server-written.
+    match /users/{uid}/gift_inbox/{giftId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if false;
+    }
+
+    // Gifter levels: public so badges show next to names. Server-written.
+    match /gifter_stats/{uid} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    match /wallets/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+
+      match /ledger/{entryId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+
+    match /pack_entitlements/{entitlementId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    match /withdrawal_requests/{requestId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.status == 'pending';
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── Creator money & insights (written only by Cloud Functions) ─────────
+    // Secrets (payout_method_secrets, payout_devices, play_sub_tokens) have no
+    // rule on purpose: the app can never read them.
+    match /kyc/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+    }
+    // Oneova ID: everything is written by Cloud Functions; owners read their own.
+    match /identity/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+      match /{sub=**} {
+        allow read: if isOwner(uid);
+        allow write: if false;
+      }
+    }
+    match /business_identity/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if false;
+      match /{sub=**} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+    }
+    // Per-country business requirements (admin-edited through functions).
+    match /kyb_requirements/{country} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+    match /subscriptions/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+    match /withdrawals/{withdrawalId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+    match /payout_methods/{uid}/methods/{methodId} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+    match /payout_profiles/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+    match /creator_daily/{uid}/days/{dayId} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
+    match /fx_rates/{base} {
+      allow read: if isSignedIn();
+      allow write: if false;
+    }
+
+    // ─── "What do you wish Oneova had?" ideas ────────────────────────────────
+    // Users write only their own ideas/comments/reactions; admins set status
+    // and post official replies. ai.*, counters and clusters are written by
+    // Cloud Functions (functions/src/wishIdeas.ts) only.
+    function isWishAdmin() {
+      return isPlatformDocsAdmin() || (
+        isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true
+      );
+    }
+
+    function isWishText(field, minLen, maxLen) {
+      return request.resource.data[field] is string &&
+             request.resource.data[field].size() >= minLen &&
+             request.resource.data[field].size() <= maxLen;
+    }
+
+    match /wish_ideas/{ideaId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && !isSuspended() &&
+                       request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorPhoto', 'title', 'body', 'status', 'reactionCount', 'commentCount', 'createdAt', 'updatedAt']) &&
+                       request.resource.data.authorId == request.auth.uid &&
+                       isWishText('title', 3, 120) && isWishText('body', 0, 1500) &&
+                       request.resource.data.status == 'open' &&
+                       request.resource.data.reactionCount == 0 &&
+                       request.resource.data.commentCount == 0 &&
+                       request.resource.data.createdAt == request.time;
+      allow update: if (isOwner(resource.data.authorId) && !isSuspended() &&
+                        onlyChanges(['title', 'body', 'updatedAt']) &&
+                        isWishText('title', 3, 120) && isWishText('body', 0, 1500)) ||
+                       (isWishAdmin() &&
+                        onlyChanges(['status', 'statusUpdatedAt', 'adminReply', 'pinned']) &&
+                        request.resource.data.get('status', 'open') in ['open', 'planned', 'building', 'shipped', 'declined']);
+      allow delete: if isOwner(resource.data.authorId) || isWishAdmin();
+
+      match /comments/{commentId} {
+        allow read: if isSignedIn();
+        allow create: if isSignedIn() && !isSuspended() &&
+                         request.resource.data.keys().hasOnly(['authorId', 'authorName', 'authorPhoto', 'text', 'isOfficial', 'createdAt']) &&
+                         request.resource.data.authorId == request.auth.uid &&
+                         isWishText('text', 1, 1000) &&
+                         request.resource.data.createdAt == request.time &&
+                         (request.resource.data.isOfficial == false ||
+                          (request.resource.data.isOfficial == true && isWishAdmin()));
+        allow update: if isOwner(resource.data.authorId) && onlyChanges(['text']) && isWishText('text', 1, 1000);
+        allow delete: if isOwner(resource.data.authorId) || isWishAdmin();
+      }
+
+      match /reactions/{uid} {
+        allow read: if isSignedIn();
+        allow create: if isOwner(uid) && !isSuspended() &&
+                         request.resource.data.keys().hasOnly(['uid', 'createdAt']) &&
+                         request.resource.data.uid == uid &&
+                         exists(/databases/$(database)/documents/wish_ideas/$(ideaId));
+        allow delete: if isOwner(uid);
+        allow update: if false;
+      }
+    }
+
+    match /wish_clusters/{clusterId} {
+      allow read: if isWishAdmin();
+      allow write: if false;
+    }
+    match /wish_insights/{docId=**} {
+      allow read: if isWishAdmin();
+      allow write: if false;
+    }
+
+    // ─── Remix earnings links (written only by functions/src/remix.ts) ──────
+    match /remix_links/{remixId} {
+      allow read: if isSignedIn() &&
+        (resource.data.remixAuthorId == request.auth.uid || resource.data.originalAuthorId == request.auth.uid || isAdmin());
+      allow write: if false;
+    }
+
+    // ─── Oneova Pay (server-written; owners read their own) ─────────────────
+    match /pay_intents/{intentId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /pay_balances/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // Business balance (shop sales, scan to pay): only the business owner reads it.
+    match /pay_business_balances/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /pay_payouts/{payoutId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    // pay_ledger: server only (falls to "deny everything else").
+    // My voice (functions/src/voice/voice.ts): the owner sees their status; only Functions write.
+    match /voice_profiles/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // pay_devices, pay_device_challenges: server only (functions/src/pay/devices.ts).
+    // Device public keys, trust and cool-downs are never readable or writable by clients.
+
+    // ─── Support Tickets (submitted via submitSupportTicket Cloud Function) ──
+    function isValidSupportTicketOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidSupportTicketOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidSupportTicketUpdate() {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+               'uid', 'trackingCode', 'pinHash', 'category', 'subject',
+               'message', 'contactEmail', 'aiSummary', 'status', 'needsHuman',
+               'adminReply', 'repliedByUid', 'repliedByName',
+               'handledByUid', 'handledByName', 'lastMessageAt',
+               'lastMessagePreview', 'unreadByAdmin', 'unreadByUser',
+               'createdAt', 'updatedAt'
+             ]) &&
+             data.diff(resource.data).affectedKeys().hasOnly([
+               'status', 'needsHuman', 'adminReply', 'repliedByUid',
+               'repliedByName', 'handledByUid', 'handledByName',
+               'lastMessageAt', 'lastMessagePreview', 'unreadByAdmin',
+               'unreadByUser', 'updatedAt'
+             ]) &&
+             data.get('uid', null) == resource.data.get('uid', null) &&
+             data.get('trackingCode', null) == resource.data.get('trackingCode', null) &&
+             data.get('pinHash', null) == resource.data.get('pinHash', null) &&
+             data.get('aiSummary', null) == resource.data.get('aiSummary', null) &&
+             data.get('createdAt', null) == resource.data.get('createdAt', null) &&
+             data.get('subject', null) == resource.data.get('subject', null) &&
+             data.get('message', null) == resource.data.get('message', null) &&
+             data.get('category', null) == resource.data.get('category', null) &&
+             data.get('contactEmail', null) == resource.data.get('contactEmail', null) &&
+             ('status' in data) &&
+             data.status is string &&
+             data.status in ['open', 'in_progress', 'escalated_human', 'resolved', 'closed'] &&
+             isValidSupportTicketOptionalBool(data, 'needsHuman') &&
+             isValidSupportTicketOptionalBool(data, 'unreadByAdmin') &&
+             isValidSupportTicketOptionalBool(data, 'unreadByUser') &&
+             isValidSupportTicketOptionalString(data, 'adminReply', 2000) &&
+             isValidSupportTicketOptionalString(data, 'repliedByUid', 128) &&
+             isValidSupportTicketOptionalString(data, 'repliedByName', 120) &&
+             isValidSupportTicketOptionalString(data, 'handledByUid', 128) &&
+             isValidSupportTicketOptionalString(data, 'handledByName', 120) &&
+             isValidSupportTicketOptionalString(data, 'lastMessagePreview', 300) &&
+             (!('lastMessageAt' in data) || data.lastMessageAt is timestamp) &&
+             ('updatedAt' in data) &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSupportMessageCreate(expectedRole) {
+      let data = request.resource.data;
+      return data.keys().hasOnly([
+               'senderRole', 'senderUid', 'senderName',
+               'text', 'actionTaken', 'createdAt'
+             ]) &&
+             data.keys().hasAll([
+               'senderRole', 'senderUid', 'senderName',
+               'text', 'createdAt'
+             ]) &&
+             data.senderRole is string &&
+             data.senderRole == expectedRole &&
+             data.senderUid is string &&
+             data.senderUid == request.auth.uid &&
+             data.senderName is string &&
+             data.senderName.size() <= 120 &&
+             data.text is string &&
+             data.text.size() >= 1 &&
+             data.text.size() <= 2000 &&
+             isValidSupportTicketOptionalString(data, 'actionTaken', 200) &&
+             data.createdAt is timestamp &&
+             data.createdAt == request.time;
+    }
+
+    match /support_tickets/{ticketId} {
+      function isSupportTicketOwner() {
+        return isNonAnonymousSignedIn() &&
+               exists(/databases/$(database)/documents/support_tickets/$(ticketId)) &&
+               get(/databases/$(database)/documents/support_tickets/$(ticketId)).data.get('uid', '') == request.auth.uid;
+      }
+
+      allow get, list: if isPlatformDocsAdmin() ||
+                          (isNonAnonymousSignedIn() &&
+                           resource != null &&
+                           resource.data.get('uid', '') == request.auth.uid);
+      allow create: if false;
+      allow update: if isPlatformDocsAdmin() && isValidSupportTicketUpdate();
+      allow delete: if isPlatformDocsAdmin();
+
+      match /messages/{messageId} {
+        allow get, list: if isPlatformDocsAdmin() || isSupportTicketOwner();
+        allow create: if (isPlatformDocsAdmin() && isValidSupportMessageCreate('admin')) ||
+                         (isSupportTicketOwner() && isValidSupportMessageCreate('user'));
+        allow update, delete: if false;
+      }
+    }
+
+    // ─── 3D Shops · AI 3D models (written only by the 3D service, Admin SDK) ──
+    // Sellers watch their own jobs/models live; buyers see the published model through
+    // products/{id}.model3dUrl. three_d_usage/spend/fingerprints/phash/entitlements/
+    // ratelimits/scans/audit stay server-only (deny-all below).
+    match /three_d_jobs/{jobId} {
+      allow read: if isSignedIn() && resource.data.seller_id == request.auth.uid;
+      allow write: if false;
+    }
+    // three_d_library/{assetId} (shared 3D library + vector embeddings) and
+    // three_d_scans/{scanId} are server-only: reached through callables, deny-all below.
+    match /three_d_models/{productId} {
+      allow read: if isSignedIn() && resource.data.seller_id == request.auth.uid;
+      allow write: if false;
+      match /versions/{versionId} {
+        allow read: if isSignedIn() &&
+          get(/databases/$(database)/documents/three_d_models/$(productId)).data.seller_id == request.auth.uid;
+        allow write: if false;
+      }
+    }
+
+    // ─── Teen accounts (written only by functions/src/teen) ──────────────────
+    // age_profiles, parent_codes and age_blocks stay deny-all (catch-all).
+    match /teen_settings/{teenUid} {
+      allow read: if isSignedIn() &&
+                     (request.auth.uid == teenUid || resource.data.get('parentUid', '') == request.auth.uid);
+      allow write: if false;
+    }
+    match /parent_links/{teenUid} {
+      allow read: if isSignedIn() &&
+                     (request.auth.uid == teenUid || resource.data.get('parentUid', '') == request.auth.uid);
+      allow write: if false;
     }
 
     // ─── Deny everything else ────────────────────────────────────────────────

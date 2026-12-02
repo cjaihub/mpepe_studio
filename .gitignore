@@ -62,3 +62,14 @@ node_modules/
 **/node_modules/
 
 
+
+# Python virtualenvs
+.venv/
+
+# Local plugin build outputs
+packages/**/build/
+
+# Large desktop installer binaries served via Hosting/CDN
+public/downloads/*.dmg
+public/downloads/*.zip
+public/downloads/*.exe

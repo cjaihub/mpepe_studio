@@ -1,15 +1,20 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:go_router/go_router.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 
+import '../shared/audio/cloud_dictation.dart';
+import '../shared/audio/mic_coordinator.dart';
+import '../shared/audio/speech_hub.dart';
 import '../shared/theme/app_theme.dart';
-import '../shared/widgets/studio_background.dart';
 import 'models/omnichannel_upload_task.dart';
 import 'services/ai_upload_assistant.dart';
 import 'services/omnichannel_upload_engine.dart';
+import '../shared/permissions/oneova_permissions.dart';
 
 class AiVoiceManagerScreen extends ConsumerStatefulWidget {
   const AiVoiceManagerScreen({super.key});
@@ -19,72 +24,152 @@ class AiVoiceManagerScreen extends ConsumerStatefulWidget {
 }
 
 class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
-  late stt.SpeechToText _speech;
+  final SpeechHub _speech = SpeechHub.instance;
+  MicLease? _micLease;
+  CloudDictation? _cloud;
+  bool _usingCloud = false;
   bool _isListening = false;
   String _transcript = '';
   String _aiResponse = "Hi! I'm your Upload Manager. What would you like me to do with your content today?";
   bool _isProcessing = false;
 
   @override
-  void initState() {
-    super.initState();
-    _speech = stt.SpeechToText();
-    _initSpeech();
+  void dispose() {
+    unawaited(_speech.cancel(this));
+    unawaited(_cloud?.dispose());
+    unawaited(_micLease?.release());
+    _micLease = null;
+    super.dispose();
   }
 
-  Future<void> _initSpeech() async {
-    await _speech.initialize(
-      onStatus: (status) {
-        if (status == 'done' || status == 'notListening') {
-          if (_isListening) {
-             _stopListeningAndProcess();
-          }
-        }
-      },
-      onError: (error) {
-        setState(() {
-          _isListening = false;
-          _isProcessing = false;
-          _aiResponse = "Sorry, I couldn't hear that clearly. Try again?";
-        });
-      },
-    );
+  Future<void> _releaseMic() async {
+    final lease = _micLease;
+    _micLease = null;
+    await lease?.release();
   }
 
-  void _startListening() async {
-    if (await _speech.hasPermission) {
-      setState(() {
-        _isListening = true;
-        _transcript = '';
-        _aiResponse = 'Listening...';
-      });
-      await _speech.listen(
-        onResult: (result) {
-          setState(() {
-            _transcript = result.recognizedWords;
-          });
-        },
-      );
-    } else {
+  Future<void> _startListening() async {
+    if (_isListening || _isProcessing) return;
+    final perm = await OneovaPermissions.instance.request(AppPermission.microphone);
+    if (!mounted) return;
+    if (!perm.isGranted) {
       setState(() {
         _aiResponse = "I need microphone access to hear you. Please enable it in your device settings.";
       });
+      return;
+    }
+
+    final got = await MicCoordinator.instance.acquire(
+      MicUser.assistant,
+      onPreempted: () async {
+        _usingCloud = false;
+        await _speech.cancel(this);
+        await _cloud?.cancel();
+        _micLease = null;
+        if (mounted) setState(() => _isListening = false);
+      },
+      onInterruption: (i) {
+        if (i == MicInterruption.heldByOtherApp && _isListening && mounted) {
+          unawaited(_stopListeningAndProcess());
+        }
+      },
+    );
+    if (got is MicBusy) {
+      if (mounted) setState(() => _aiResponse = got.message);
+      return;
+    }
+    _micLease = got as MicLease;
+    if (!mounted) {
+      await _releaseMic();
+      return;
+    }
+
+    _usingCloud = false;
+    setState(() {
+      _isListening = true;
+      _transcript = '';
+      _aiResponse = 'Listening...';
+    });
+
+    final started = await _speech.listen(
+      owner: this,
+      options: stt.SpeechListenOptions(partialResults: true, cancelOnError: true),
+      onStatus: (status) {
+        if (_usingCloud || !mounted) return;
+        if ((status == 'done' || status == 'notListening' || status == 'preempted') && _isListening) {
+          unawaited(_stopListeningAndProcess());
+        }
+      },
+      onError: (error) {
+        if (_usingCloud || !mounted || !_isListening) return;
+        if (error.errorMsg == 'error_no_match' || error.errorMsg == 'error_speech_timeout') {
+          unawaited(_stopListeningAndProcess());
+        } else {
+          unawaited(_startCloudFallback());
+        }
+      },
+      onResult: (result) {
+        if (_usingCloud || !mounted) return;
+        setState(() {
+          _transcript = result.recognizedWords;
+        });
+      },
+    );
+
+    if (!started && mounted && _isListening) {
+      await _startCloudFallback();
     }
   }
 
-  void _stopListeningAndProcess() async {
-    setState(() {
-      _isListening = false;
-      _isProcessing = true;
-      _aiResponse = "Processing your request...";
-    });
-    
-    await _speech.stop();
-    
-    if (_transcript.isNotEmpty) {
+  Future<void> _startCloudFallback() async {
+    if (_usingCloud || !mounted || !_isListening) return;
+    await _speech.cancel(this);
+    _usingCloud = true;
+    _cloud ??= CloudDictation();
+    final ok = await _cloud!.start(
+      autoStopOnSilence: true,
+      onSilenceCommit: () => unawaited(_stopListeningAndProcess()),
+    );
+    if (!ok) {
+      _usingCloud = false;
+      await _releaseMic();
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _isProcessing = false;
+          _aiResponse = "Sorry, I couldn't start the microphone right now. Try again?";
+        });
+      }
+    }
+  }
+
+  Future<void> _stopListeningAndProcess() async {
+    if (!_isListening && !_usingCloud) return;
+    final wasCloud = _usingCloud;
+    _usingCloud = false;
+    if (mounted) {
+      setState(() {
+        _isListening = false;
+        _isProcessing = true;
+        _aiResponse = "Processing your request...";
+      });
+    }
+
+    await _speech.stop(this);
+    if (wasCloud) {
+      try {
+        final text = (await _cloud?.stopAndTranscribe() ?? '').trim();
+        if (text.isNotEmpty) _transcript = text;
+      } catch (_) {}
+    }
+    await _releaseMic();
+    if (!mounted) return;
+
+    if (_transcript.trim().isNotEmpty) {
       final assistant = ref.read(aiUploadAssistantProvider);
-      final intent = await assistant.processVoiceCommand(_transcript);
-      
+      final intent = await assistant.processVoiceCommand(_transcript.trim());
+      if (!mounted) return;
+
       setState(() {
         _aiResponse = intent.rawResponse;
         _isProcessing = false;
@@ -94,14 +179,16 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
       if (intent.type == AiIntentType.generateMetadata && intent.generatedMetadata.isNotEmpty) {
         final engine = ref.read(omnichannelUploadEngineProvider.notifier);
         final tasks = ref.read(omnichannelUploadEngineProvider);
-        final pendingTask = tasks.firstWhere((t) => t.status == UploadStatus.pending, orElse: () => tasks.first);
-        
-        engine.updateTaskMetadata(
-          pendingTask.id,
-          title: intent.generatedMetadata['title'],
-          description: intent.generatedMetadata['description'],
-          tags: List<String>.from(intent.generatedMetadata['tags'] ?? []),
-        );
+        if (tasks.isNotEmpty) {
+          final pendingTask = tasks.firstWhere((t) => t.status == UploadStatus.pending, orElse: () => tasks.first);
+
+          engine.updateTaskMetadata(
+            pendingTask.id,
+            title: intent.generatedMetadata['title'],
+            description: intent.generatedMetadata['description'],
+            tags: List<String>.from(intent.generatedMetadata['tags'] ?? []),
+          );
+        }
       }
     } else {
       setState(() {
@@ -114,7 +201,7 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.darkBackground,
+      backgroundColor: context.bg,
       body: SafeArea(
         child: Column(
             children: [
@@ -131,21 +218,21 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: _isListening 
-                              ? AppColors.mpepeMaroon
-                              : AppColors.darkSurface,
+                              ? AppColors.brandBlue
+                              : context.surface,
                           border: Border.all(
-                            color: _isListening ? AppColors.mpepeMaroon : Colors.white10,
+                            color: _isListening ? AppColors.brandBlue : context.border,
                             width: 2,
                           ),
                           boxShadow: [
                             if (_isListening) ...[
                               BoxShadow(
-                                color: AppColors.mpepeMaroon.withValues(alpha: 0.6),
+                                color: AppColors.brandBlue.withValues(alpha: 0.6),
                                 blurRadius: 60,
                                 spreadRadius: 15,
                               ),
                               BoxShadow(
-                                color: AppColors.mpepeMaroon.withValues(alpha: 0.3),
+                                color: AppColors.brandBlue.withValues(alpha: 0.3),
                                 blurRadius: 100,
                                 spreadRadius: 30,
                               ),
@@ -160,7 +247,7 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
                         child: Icon(
                           _isProcessing ? Icons.auto_awesome : Icons.graphic_eq,
                           size: 72,
-                          color: _isListening || _isProcessing ? Colors.white : Colors.white38,
+                          color: _isListening || _isProcessing ? Colors.white : context.textMuted,
                         ).animate(target: (_isListening || _isProcessing) ? 1 : 0)
                          .scaleXY(end: 1.2, duration: 400.ms)
                          .shimmer(duration: 1.seconds, color: Colors.white54),
@@ -181,16 +268,16 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
                           margin: const EdgeInsets.symmetric(horizontal: 48),
                           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
                           decoration: BoxDecoration(
-                            color: AppColors.darkSurfaceHighlight,
+                            color: context.surfaceMid,
                             borderRadius: BorderRadius.circular(24),
-                            border: Border.all(color: Colors.white12, width: 1),
+                            border: Border.all(color: context.border, width: 1),
                           ),
                           child: Text(
                             '"$_transcript"',
                             textAlign: TextAlign.center,
                             style: GoogleFonts.inter(
                               fontSize: 16,
-                              color: AppColors.textPrimary,
+                              color: context.textPrimary,
                               fontWeight: FontWeight.w500,
                               fontStyle: FontStyle.italic,
                             ),
@@ -208,7 +295,7 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
                           style: GoogleFonts.inter(
                             fontSize: 28,
                             fontWeight: FontWeight.w900,
-                            color: Colors.white,
+                            color: context.textPrimary,
                             height: 1.3,
                             letterSpacing: -0.5,
                           ),
@@ -228,7 +315,7 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
                           height: _isListening ? 100 : 88,
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
-                            color: _isListening ? AppColors.mpepeMaroon : AppColors.darkSurfaceHighlight,
+                            color: _isListening ? AppColors.brandBlue : context.surfaceMid,
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withValues(alpha: 0.4),
@@ -237,21 +324,21 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
                               )
                             ],
                             border: Border.all(
-                              color: _isListening ? AppColors.mpepeMaroon : Colors.white24,
+                              color: _isListening ? AppColors.brandBlue : context.border,
                               width: 2,
                             )
                           ),
                           child: Icon(
                             Icons.mic, 
                             size: _isListening ? 42 : 32, 
-                            color: _isListening ? Colors.white : Colors.white70
+                            color: _isListening ? Colors.white : context.textSecondary
                           ),
                         ),
                       ),
                       const SizedBox(height: 24),
                       Text(
                         'Hold to speak',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                        style: TextStyle(color: context.textMuted),
                       ),
                     ],
                   ),
@@ -275,7 +362,7 @@ class _AiVoiceManagerScreenState extends ConsumerState<AiVoiceManagerScreen> {
           const SizedBox(width: 16),
           Text(
             'Upload Manager AI',
-            style: AppTheme.h1Style,
+            style: AppTheme.h1Style.copyWith(color: context.textPrimary),
           ),
         ],
       ),

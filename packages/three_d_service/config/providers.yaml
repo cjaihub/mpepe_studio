@@ -1,0 +1,220 @@
+# AI Router provider catalog (staging/production).
+#
+# Add, remove, disable or re-weight providers here — no application code changes.
+# ${VAR} / ${VAR:-default} are read from the environment (Secret Manager mounts on Cloud Run).
+#
+# Policy: 3D work (image→3D, repair, texture, preview render) runs ONLY on Oneova's own
+# self-hosted open-source models. No third-party 3D SaaS. Text/vision uses Vertex AI and
+# OpenRouter, which are already part of Oneova's stack.
+
+providers:
+  # ── Vision & language (analysis, moderation, AI quality review, descriptions, translation) ──
+  - id: vertex-gemini-flash
+    adapter: vertex_gemini
+    capabilities: [image_analysis, content_moderation, quality_verification, product_understanding,
+                   description_generation, translation]
+    regions: ["*"]
+    quality: 0.85
+    priority: 10
+    expected_latency_ms: 4000
+    timeout_s: 45
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0004, unit: image, typical_units: 8}
+    config:
+      project: ${OVA3D_PROJECT_ID}
+      location: ${OVA3D_VERTEX_LOCATION:-europe-west1}
+      model: ${OVA3D_GEMINI_MODEL:-gemini-2.5-flash}
+      price_per_1k_input_tokens: 0.0003
+      price_per_1k_output_tokens: 0.0025
+
+  - id: openrouter-vision
+    adapter: openrouter_chat
+    capabilities: [image_analysis, content_moderation, quality_verification, product_understanding,
+                   description_generation, translation]
+    regions: ["*"]
+    quality: 0.8
+    priority: 0
+    expected_latency_ms: 6000
+    timeout_s: 60
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0006, unit: image, typical_units: 8}
+    config:
+      api_key: ${OPENROUTER_API_KEY}
+      model: ${OVA3D_OPENROUTER_VISION_MODEL:-google/gemini-2.5-flash}
+      price_per_1k_tokens: 0.001
+
+  # Live scan defect finder (contract §3): keyframes → defect boxes. Gemini Pro for accuracy,
+  # Flash and OpenRouter as fallbacks. Self-hosted Qwen2.5-VL can be added here later.
+  - id: vertex-gemini-defects
+    adapter: vertex_gemini
+    capabilities: [defect_detection]
+    regions: ["*"]
+    quality: 0.9
+    priority: 10
+    expected_latency_ms: 15000
+    timeout_s: 90
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.002, unit: image, typical_units: 12}
+    config:
+      project: ${OVA3D_PROJECT_ID}
+      location: ${OVA3D_VERTEX_LOCATION:-europe-west1}
+      model: ${OVA3D_GEMINI_DEFECTS_MODEL:-gemini-2.5-pro}
+      price_per_1k_input_tokens: 0.00125
+      price_per_1k_output_tokens: 0.01
+
+  - id: vertex-gemini-defects-flash
+    adapter: vertex_gemini
+    capabilities: [defect_detection]
+    regions: ["*"]
+    quality: 0.8
+    priority: 0
+    expected_latency_ms: 6000
+    timeout_s: 60
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0004, unit: image, typical_units: 12}
+    config:
+      project: ${OVA3D_PROJECT_ID}
+      location: ${OVA3D_VERTEX_LOCATION:-europe-west1}
+      model: ${OVA3D_GEMINI_MODEL:-gemini-2.5-flash}
+      price_per_1k_input_tokens: 0.0003
+      price_per_1k_output_tokens: 0.0025
+
+  - id: openrouter-defects
+    adapter: openrouter_chat
+    capabilities: [defect_detection]
+    regions: ["*"]
+    quality: 0.75
+    priority: -10
+    expected_latency_ms: 9000
+    timeout_s: 90
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0006, unit: image, typical_units: 12}
+    config:
+      api_key: ${OPENROUTER_API_KEY}
+      model: ${OVA3D_OPENROUTER_VISION_MODEL:-google/gemini-2.5-flash}
+      price_per_1k_tokens: 0.001
+
+  # ── Self-hosted 3D model servers (packages/three_d_model_server) ──
+  # TRELLIS.2 (MIT) image → textured mesh on a Vertex AI endpoint. OFF until the server image is
+  # built with oneova_raster (no nvdiffrast) and OVA3D_TRELLIS_ENABLED=1 (licence review).
+  - id: selfhosted-trellis-vertex
+    adapter: self_hosted_3d
+    capabilities: [image_to_3d]
+    enabled: false
+    regions: ["*"]
+    quality: 0.9
+    priority: 10
+    expected_latency_ms: 90000
+    timeout_s: 600
+    max_concurrency: 4
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0007, unit: gpu_second, typical_units: 90}
+    config:
+      mode: vertex
+      project: ${OVA3D_PROJECT_ID}
+      location: ${OVA3D_GPU_LOCATION:-europe-west4}
+      endpoint_id: ${OVA3D_TRELLIS_ENDPOINT_ID}
+      gpu_price_per_second: 0.0007
+      # Set to https://<worker-light>/api/v1/webhooks/ai to run long jobs asynchronously (empty = sync).
+      callback_url: ${OVA3D_AI_CALLBACK_URL:-}
+      model: trellis2
+      params: {model: trellis2}
+
+  # Fallback / cheap tier: TripoSR (MIT) single-view on Cloud Run GPU, scales to zero.
+  - id: selfhosted-triposr-run
+    adapter: self_hosted_3d
+    capabilities: [image_to_3d]
+    regions: ["*"]
+    quality: 0.7
+    priority: 0
+    expected_latency_ms: 25000
+    timeout_s: 300
+    max_concurrency: 8
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0003, unit: gpu_second, typical_units: 20}
+    config:
+      mode: cloud_run
+      url: ${OVA3D_TRIPOSR_URL}
+      gpu_price_per_second: 0.0003
+      model: triposr
+
+  # Geometry repair, texture enhancement and preview renders on the same Cloud Run GPU server.
+  - id: selfhosted-meshtools-run
+    adapter: self_hosted_3d
+    capabilities: [mesh_repair, texture_enhancement, preview_render]
+    regions: ["*"]
+    quality: 0.8
+    expected_latency_ms: 20000
+    timeout_s: 300
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0003, unit: gpu_second, typical_units: 15}
+    config:
+      mode: cloud_run
+      url: ${OVA3D_MESHTOOLS_URL}
+      gpu_price_per_second: 0.0003
+
+  # Live scan (contract §3): masks, camera path + splat, TSDF mesh + real-frame texture, point
+  # projection. Cloud Run L4 in europe-west4 (scale to zero), europe-west1 as backup. Async
+  # callbacks: COLMAP and splat training can take longer than one HTTP request.
+  # typical_units = typical GPU seconds per call (the cost engine's scan estimate).
+  - id: selfhosted-scan-l4
+    adapter: self_hosted_3d
+    capabilities: [scan_masks, scan_reconstruct, scan_mesh, project_points]
+    regions: ["*"]
+    quality: 0.85
+    priority: 10
+    expected_latency_ms: 300000
+    timeout_s: 120
+    max_concurrency: 6
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.00025, unit: gpu_second, typical_units: 240}
+    config:
+      mode: cloud_run
+      url: ${OVA3D_SCAN_URL}
+      gpu_price_per_second: 0.00025
+      callback_url: ${OVA3D_AI_CALLBACK_URL:-}
+
+  - id: selfhosted-scan-l4-backup
+    adapter: self_hosted_3d
+    capabilities: [scan_masks, scan_reconstruct, scan_mesh, project_points]
+    regions: ["*"]
+    quality: 0.85
+    priority: 0
+    expected_latency_ms: 300000
+    timeout_s: 120
+    max_concurrency: 6
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.00025, unit: gpu_second, typical_units: 240}
+    config:
+      mode: cloud_run
+      url: ${OVA3D_SCAN_BACKUP_URL}
+      gpu_price_per_second: 0.00025
+      callback_url: ${OVA3D_AI_CALLBACK_URL:-}
+
+  # Flex-start A100 (GKE Autopilot, infra var three_d_scan_flex_a100) for long / room scans.
+  # Off until it has an authenticated internal address (OVA3D_SCAN_A100_URL).
+  - id: selfhosted-scan-a100-flex
+    adapter: self_hosted_3d
+    capabilities: [scan_reconstruct, scan_mesh]
+    enabled: false
+    regions: ["*"]
+    quality: 0.9
+    priority: -10
+    expected_latency_ms: 600000
+    timeout_s: 120
+    max_concurrency: 2
+    cost: {per_call_usd: 0.0, per_unit_usd: 0.0012, unit: gpu_second, typical_units: 120}
+    config:
+      mode: cloud_run
+      url: ${OVA3D_SCAN_A100_URL}
+      gpu_price_per_second: 0.0012
+      callback_url: ${OVA3D_AI_CALLBACK_URL:-}
+
+  # ── Deterministic toolchain inside the heavy worker image ──
+  - id: gltf-transform
+    adapter: gltf_transform_cli
+    capabilities: [mesh_optimization]
+    quality: 0.9
+    expected_latency_ms: 15000
+    timeout_s: 300
+    cost: {per_call_usd: 0.0005}
+
+  - id: usd-converter
+    adapter: usd_converter_cli
+    capabilities: [format_conversion]
+    quality: 0.85
+    expected_latency_ms: 10000
+    timeout_s: 180
+    cost: {per_call_usd: 0.0003}
+    config:
+      command: ["ova3d-usdz", "{in}", "{out}"]

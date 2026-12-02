@@ -1,0 +1,12 @@
+#!/bin/sh
+# GLB → USDZ for iOS AR Quick Look, using headless Blender (run as a separate process).
+# Usage: ova3d-usdz input.glb output.usdz
+set -eu
+IN="$1"; OUT="$2"
+exec blender --background --factory-startup --python-expr "
+import bpy, sys
+bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.import_scene.gltf(filepath=r'''$IN''')
+bpy.ops.wm.usd_export(filepath=r'''$OUT''', export_materials=True, export_textures=True,
+                      generate_preview_surface=True, selected_objects_only=False)
+"
