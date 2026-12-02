@@ -317,6 +317,8 @@ export { library3d } from './shops3d/library3d';
 export { aiProxy } from './aiProxy';
 export { studioCaptions, studioTranslate } from './studioAi';
 export { reelTranslate } from './reelTranslate';
+// Reels HLS: convert posted reels to small chunks (packages/reels_worker).
+export { reelsHlsOnCreate, reelsHlsOnDelete } from './reelsHls';
 export { arEffectGenerate, arEffectCreateFromUpload, arEffectUse, arEffectFavoriteAdded, arEffectFavoriteRemoved, arMakeupSuggest } from './arEffects';
 export { tiktokExchangeCode, tiktokDisconnect, tiktokProfile, tiktokVideos, tiktokCreatorInfo, tiktokPublish, tiktokWebhook } from './tiktokOAuth';
 export { globalSemanticSearch } from './search/searchQuery';
