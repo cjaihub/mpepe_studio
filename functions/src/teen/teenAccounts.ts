@@ -20,6 +20,7 @@ import {
   parentCode, PARENT_CODE_TTL_MS, PARENT_LOCKED,
 } from './age_logic';
 import { ageBandOf } from './ageGuard';
+import { settleHeldCoinPurchases } from '../coins/coinPurchase';
 
 const db = () => getFirestore();
 
@@ -56,6 +57,7 @@ export const setBirthDate = onCall(async (request) => {
     await getAuth().updateUser(uid, { disabled: true });
     await getAuth().revokeRefreshTokens(uid);
     logger.info('age gate: under 13, sign-in disabled', { uid });
+    await settleHeldCoinPurchases(uid, band); // refunds anything paid while the birthday was missing
     return { band, locked: true };
   }
 
@@ -65,7 +67,9 @@ export const setBirthDate = onCall(async (request) => {
     // Make the profile private so strangers don't see it.
     await db().collection('users').doc(uid).set({ isPrivate: true, privateAccount: true }, { merge: true });
   }
-  return { band, locked: true };
+  // Coin purchases paid while the birthday was missing: coins (18+) or refund.
+  const settled = await settleHeldCoinPurchases(uid, band);
+  return { band, locked: true, ...settled };
 });
 
 /** What the app needs to show: band, teen settings, linked parent / teens. */

@@ -3159,10 +3159,23 @@ class _ShortVideoItemState extends ConsumerState<_ShortVideoItem> with TickerPro
     );
   }
 
+  /// The converted reel's ~16 px preview, blurred: shows instantly, before
+  /// the cover image has loaded.
+  Widget? _blurredPreview() {
+    final bytes = widget.content.hls?.preview;
+    if (bytes == null || widget.content.isPhotoOrCarousel) return null;
+    return ImageFiltered(
+      imageFilter: ImageFilter.blur(sigmaX: 18, sigmaY: 18, tileMode: TileMode.clamp),
+      child: Image.memory(bytes, fit: BoxFit.cover, gaplessPlayback: true, filterQuality: FilterQuality.low),
+    );
+  }
+
   Widget _buildThumbnail() {
     final url = widget.content.isPhotoOrCarousel
         ? widget.content.mediaUrl
         : widget.content.mediaMetadata.thumbnailUrl;
+    final preview = _blurredPreview();
+    if ((url == null || url.isEmpty) && preview != null) return preview;
     if (url == null || url.isEmpty) {
       return Container(
         decoration: BoxDecoration(
@@ -3191,7 +3204,12 @@ class _ShortVideoItemState extends ConsumerState<_ShortVideoItem> with TickerPro
       ),
       fit: _landscape ? BoxFit.contain : BoxFit.cover,
       gaplessPlayback: true,
-      errorBuilder: (_, _, _) => Container(
+      frameBuilder: preview == null
+          ? null
+          : (_, child, frame, wasSync) => wasSync || frame != null
+              ? child
+              : Stack(fit: StackFit.expand, children: [preview, child]),
+      errorBuilder: (_, _, _) => preview ?? Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,

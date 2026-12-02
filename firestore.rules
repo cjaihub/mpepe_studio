@@ -666,12 +666,14 @@ service cloud.firestore {
       // A remix starts as remixOf.status 'pending'; remixOnCreate (functions/src/remix.ts)
       // activates or rejects it. Owners cannot edit remixOf / remixCount, or make a
       // rejected remix public again.
+      // `hls` (the reel's converted video chunks) is written only by reelsHlsOnCreate
+      // and the reels job (functions/src/reelsHls.ts, packages/reels_worker).
       allow create: if isSignedIn() && !isSuspended() && request.resource.data.authorId == request.auth.uid &&
-                       !request.resource.data.keys().hasAny(['destination', 'destinationClicks', 'destinationUniqueClicks', 'remixCount']) &&
+                       !request.resource.data.keys().hasAny(['destination', 'destinationClicks', 'destinationUniqueClicks', 'remixCount', 'hls']) &&
                        (!('remixOf' in request.resource.data) || request.resource.data.remixOf.get('status', '') == 'pending');
       allow update: if isSignedIn() && !isSuspended() && (
         (resource.data.authorId == request.auth.uid && request.resource.data.authorId == resource.data.authorId &&
-         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destination', 'destinationClicks', 'destinationUniqueClicks', 'remixOf', 'remixCount']) &&
+         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['destination', 'destinationClicks', 'destinationUniqueClicks', 'remixOf', 'remixCount', 'hls']) &&
          !(resource.data.get('remixOf', {}).get('status', '') == 'rejected' &&
            request.resource.data.get('visibility', 'public') == 'public')) ||
         isEngagementCounterUpdate() ||

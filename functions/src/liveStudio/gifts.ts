@@ -49,7 +49,7 @@ function giftErr(e: unknown): never {
   if (e instanceof GiftError) throw new HttpsError('invalid-argument', e.message);
   throw e;
 }
-import { requireCapability, ageBandOf } from '../teen/ageGuard';
+import { requireCapability, checkGiftReceiver } from '../teen/ageGuard';
 
 export const lsGift = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
   await requireCapability(req, 'coins'); // teen accounts: see teen/age_logic.ts
@@ -81,7 +81,7 @@ export const lsGift = onCall({ secrets: LIVEKIT_SECRETS }, async (req) => {
   }
   if (toUid === uid) throw new HttpsError('failed-precondition', 'You cannot send gifts to your own live.');
   // Teen accounts: only adults can receive gifts (teen/age_logic.ts).
-  if (await ageBandOf(toUid) !== 'adult') throw new HttpsError('failed-precondition', 'This person can’t receive gifts.');
+  await checkGiftReceiver(toUid, uid);
   await rateLimit(streamId, uid, 'gift', 10, 10_000);
 
   const { total, hostCoins } = giftPrice(gift.giftId, gift.qty);

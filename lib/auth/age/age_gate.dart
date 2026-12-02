@@ -7,6 +7,17 @@ import 'package:flutter/foundation.dart';
 /// Age bands decided by the server (functions/src/teen/age_logic.ts).
 enum AgeBand { teen13, teen16, adult, under13 }
 
+/// Before buying coins in Google Play (same rule as coinPurchaseStep in
+/// functions/src/teen/age_logic.ts): only 18+ may pay; no birthday yet means
+/// ask for it first, so nobody pays for coins the server would refuse.
+enum CoinBuyStep { buy, askBirthday, notAllowed }
+
+CoinBuyStep coinBuyStep(AgeBand? band) => switch (band) {
+      AgeBand.adult => CoinBuyStep.buy,
+      null => CoinBuyStep.askBirthday,
+      _ => CoinBuyStep.notAllowed,
+    };
+
 AgeBand? ageBandFrom(Object? v) => switch (v) {
       'teen13' => AgeBand.teen13,
       'teen16' => AgeBand.teen16,
@@ -68,6 +79,21 @@ class AgeGate extends ChangeNotifier {
     }
     _loaded = true;
     notifyListeners();
+  }
+
+  /// Reads the band again from a fresh sign-in token (e.g. the birthday was
+  /// given on another phone).
+  Future<void> refresh() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.isAnonymous) return;
+    try {
+      final r = await user.getIdTokenResult(true);
+      _band = ageBandFrom(r.claims?['ageBand']);
+      _loaded = true;
+      notifyListeners();
+    } catch (e) {
+      debugPrint('[AgeGate] refresh failed: $e');
+    }
   }
 
   /// Sends the birth date; the server decides the band and adds it to the

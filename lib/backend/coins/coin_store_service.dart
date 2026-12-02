@@ -8,6 +8,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../auth/age/age_gate.dart';
+
 /// Lifetime coins gifted needed for each gifter level (index = level).
 /// Same table as GIFTER_LEVELS in functions/src/coins/coinEconomy.ts.
 const gifterLevels = [0, 50, 200, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1000000];
@@ -101,6 +103,16 @@ class CoinStoreService {
     _ensureListening();
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) throw StateError('Sign in to buy coins.');
+    // Last check before Google Play takes money (the screens ask for the
+    // birthday first with ensureCanBuyCoins).
+    switch (coinBuyStep(AgeGate.instance.band)) {
+      case CoinBuyStep.buy:
+        break;
+      case CoinBuyStep.askBirthday:
+        throw StateError('Add your birthday first to buy coins.');
+      case CoinBuyStep.notAllowed:
+        throw StateError('Coins are for people aged 18 and over.');
+    }
     // The account id ties the Play purchase to this Oneova account on the server.
     await _iap.buyConsumable(
       purchaseParam: PurchaseParam(productDetails: pack, applicationUserName: uid),

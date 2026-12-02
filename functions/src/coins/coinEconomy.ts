@@ -17,62 +17,51 @@
  * `gifter_stats/{uid}.lifetimeCoins`; the level is derived from it with
  * GIFTER_LEVELS (same table in lib/backend/coins/gifter_level.dart).
  */
-import * as crypto from 'crypto';
-import { google } from 'googleapis';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { GIFT_CATALOG, HOST_SHARE, parseGift, giftPrice, giftId, GiftError } from '../liveStudio/gift_logic';
 import { splitRemixCoins } from '../remix_logic';
-import { creditWithDebt } from './clawbackLogic';
 import { ledgerOutbox } from '../ledger/outbox';
-import { requireCapability, ageBandOf } from '../teen/ageGuard';
+import { requireCapability, ageBandOf, checkGiftReceiver } from '../teen/ageGuard';
+import { requireAccount } from '../guard/protect';
+import { coinPurchaseStep } from '../teen/age_logic';
+import {
+  COIN_PACKS, PlayPurchase, creditCoinPurchase, holdForBirthday, lookupPurchase, refundCoinPurchase, tokenIdOf,
+} from './coinPurchase';
 
 const db = () => getFirestore();
-const PACKAGE = 'com.oneova.app';
 
-/** Play product id → coins credited (bonus included). */
-export const COIN_PACKS: Record<string, number> = {
-  coins_10: 10,
-  coins_70: 70,
-  coins_350: 350,
-  coins_700: 720,
-  coins_1400: 1470,
-  coins_3500: 3750,
-  coins_7000: 7700,
-  coins_17500: 19600,
-};
+export { COIN_PACKS };
 
 import { GIFTER_LEVELS, gifterLevel } from '../liveStudio/gift_logic';
 
 export { GIFTER_LEVELS, gifterLevel };
 
-function publisher() {
-  const auth = new google.auth.GoogleAuth({ scopes: ['https://www.googleapis.com/auth/androidpublisher'] });
-  return google.androidpublisher({ version: 'v3', auth });
-}
-
+/**
+ * Checks a Play coin purchase and adds the coins. Coins are 18+, but the age
+ * is checked only AFTER confirming the payment, and a refused purchase is
+ * never finished, so nobody pays for coins they don't get
+ * (see coinPurchaseStep in teen/age_logic.ts).
+ */
 export const verifyCoinPurchase = onCall({ timeoutSeconds: 60 }, async (req) => {
-  await requireCapability(req, 'coins'); // teen accounts: see teen/age_logic.ts
-  const uid = req.auth?.uid;
-  if (!uid) throw new HttpsError('unauthenticated', 'Sign in first.');
+  const uid = requireAccount(req);
   const productId = String(req.data?.productId ?? '');
   const token = String(req.data?.purchaseToken ?? '');
   const coins = COIN_PACKS[productId];
   if (!coins || !token || token.length > 4096) throw new HttpsError('invalid-argument', 'Unknown coin pack.');
 
-  const tokenId = crypto.createHash('sha256').update(token).digest('hex');
-  const receiptRef = db().collection('coin_purchases').doc(tokenId);
-  const existing = await receiptRef.get();
+  const tokenId = tokenIdOf(token);
+  const existing = await db().collection('coin_purchases').doc(tokenId).get();
   if (existing.exists) {
     if (existing.get('uid') !== uid) throw new HttpsError('permission-denied', 'This purchase belongs to another account.');
     const w = await db().doc(`wallets/${uid}`).get();
     return { ok: true, alreadyCredited: true, coins, balanceCoins: Number(w.get('balanceCoins') ?? 0) };
   }
 
-  let purchase;
+  let purchase: PlayPurchase;
   try {
-    purchase = (await publisher().purchases.products.get({ packageName: PACKAGE, productId, token })).data;
+    purchase = await lookupPurchase(productId, token);
   } catch (e: any) {
     logger.error('play purchase lookup failed', productId, e?.message ?? e);
     throw new HttpsError('unavailable', 'We couldn’t confirm this purchase with Google Play yet. It will be added as soon as it’s confirmed.');
@@ -84,33 +73,23 @@ export const verifyCoinPurchase = onCall({ timeoutSeconds: 60 }, async (req) => 
     throw new HttpsError('permission-denied', 'This purchase belongs to another account.');
   }
 
-  const wallet = db().doc(`wallets/${uid}`);
-  const balance = await db().runTransaction(async (tx) => {
-    const [r, w] = await Promise.all([tx.get(receiptRef), tx.get(wallet)]);
-    if (r.exists) return Number(w.get('balanceCoins') ?? 0);
-    // Coins spent from an earlier refunded pack are paid back first (clawback).
-    const { credit, debtPaid } = creditWithDebt(coins, Number(w.get('coinDebt') ?? 0));
-    const now = Number(w.get('balanceCoins') ?? 0) + credit;
-    tx.set(receiptRef, {
-      uid, productId, coins, orderId: purchase.orderId ?? null, regionCode: purchase.regionCode ?? null,
-      purchaseTimeMillis: purchase.purchaseTimeMillis ?? null, createdAt: FieldValue.serverTimestamp(),
-    });
-    tx.set(wallet, {
-      balanceCoins: now, ...(debtPaid > 0 ? { coinDebt: FieldValue.increment(-debtPaid) } : {}), updatedAt: FieldValue.serverTimestamp(),
-    }, { merge: true });
-    ledgerOutbox(tx, `play_${tokenId}`, 'coin_purchase', { uid, coins, debt_paid: debtPaid, order_id: purchase.orderId ?? null });
-    tx.set(wallet.collection('ledger').doc(`play_${tokenId.slice(0, 24)}`), {
-      amount: coins, type: 'coin_purchase', provider: 'google_play', productId, ...(debtPaid > 0 ? { debtPaid } : {}),
-      referenceId: purchase.orderId ?? tokenId, createdAt: FieldValue.serverTimestamp(),
-    });
-    return now;
-  });
-
-  // Consumable: lets the person buy the same pack again.
-  if (purchase.consumptionState !== 1) {
-    await publisher().purchases.products.consume({ packageName: PACKAGE, productId, token }).catch((e) =>
-      logger.warn('play consume failed (client will retry)', e?.message ?? e));
+  const band = await ageBandOf(uid, req.auth?.token as Record<string, unknown>);
+  switch (coinPurchaseStep(band)) {
+    case 'wait_for_birthday':
+      await holdForBirthday(uid, productId, token, purchase);
+      throw new HttpsError('failed-precondition',
+        'Add your birthday to get your coins. Your payment is safe: if you don’t, Google Play gives it back within 3 days.',
+        { reason: 'age_required', held: true });
+    case 'refund':
+      await refundCoinPurchase(uid, productId, token, purchase, `age_${band}`);
+      throw new HttpsError('permission-denied',
+        'Coins are for people aged 18 and over. Google Play is giving your money back.',
+        { reason: 'age_restricted', cap: 'coins', refunded: true });
+    case 'credit':
+      break;
   }
+
+  const balance = await creditCoinPurchase(uid, productId, token, purchase);
   return { ok: true, coins, balanceCoins: balance };
 });
 
@@ -131,13 +110,13 @@ export const sendUserGift = onCall(async (req) => {
     if (e instanceof GiftError) throw new HttpsError('invalid-argument', e.message);
     throw e;
   }
-  if (await ageBandOf(toUid) !== 'adult') throw new HttpsError('failed-precondition', 'This person can’t receive gifts.');
   const [blocked, receiver] = await Promise.all([
     db().doc(`relationships/${toUid}_${uid}`).get(),
     db().doc(`users/${toUid}`).get(),
   ]);
   if (!receiver.exists) throw new HttpsError('not-found', 'This account no longer exists.');
   if (blocked.get('status') === 'blocked') throw new HttpsError('permission-denied', 'You can’t send gifts to this person.');
+  await checkGiftReceiver(toUid, uid); // teen accounts: 18+ receivers only
 
   const { total } = giftPrice(gift.giftId, gift.qty);
   // Person-to-person gifts round up, so even a 1-coin gift reaches them.
