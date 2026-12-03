@@ -58,6 +58,8 @@ import 'widgets/chat_local_preview_store.dart';
 import 'widgets/chat_shared_media_sheet.dart';
 import 'widgets/chat_group_members_sheet.dart';
 import 'widgets/chat_reaction_strip.dart';
+import '../../social_hub/coins/coin_screens.dart' show UserGiftSheet;
+import '../../social_hub/gifts/chat_gift_bubble.dart';
 
 part 'chat_detail_upgrades.dart';
 
@@ -349,6 +351,38 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen>
           fileName: gif.isVideo ? 'oneova_gif.mp4' : 'gif',
         );
     unawaited(ChatGifLibrary.save(gif).catchError((_) {}));
+  }
+
+  /// Attachment drawer "Gift" (1:1 chats): send coins as a gift, then post
+  /// a gift message that both sides see as an animated, ledger-checked card.
+  Future<void> _sendChatGift() async {
+    if (_showAttachments) _toggleAttachments();
+    final me = FirebaseAuth.instance.currentUser?.uid;
+    final to = _chatPartnerId;
+    if (me == null || to == null || to.isEmpty) return;
+    final user = await _getUserCached(to);
+    if (!mounted) return;
+    final name = user != null && user.fullName.isNotEmpty ? user.fullName : (user?.username ?? 'them');
+    final sent = await UserGiftSheet.show(context, toUid: to, toName: name, toAvatar: user?.profilePhotoUrl ?? '');
+    if (sent == null) return;
+    try {
+      await ref.read(messagingRepositoryProvider).sendMessage(
+            widget.chatId,
+            me,
+            '',
+            recipientId: to,
+            mediaUrl: chatGiftRef(sent.gift, sent.qty, sent.requestId),
+            mediaType: 'gift',
+          );
+    } catch (e) {
+      // The gift itself went through (coins moved); only the chat card failed.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Gift sent, but the chat card could not be posted.'),
+          backgroundColor: AppColors.brandPink,
+        ));
+      }
+    }
   }
 
   /// Attachment drawer "Location": a pin, or live location for 15 min / 1 h / 8 h.
@@ -778,6 +812,24 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen>
         child: GestureDetector(
           onLongPress: () => _openMediaStudio(message),
           child: VideoNoteBubble(url: message.mediaUrl!, duration: message.voiceDuration),
+        ),
+      );
+    } else if (message.mediaType == 'gift') {
+      return Padding(
+        padding: EdgeInsets.only(bottom: message.text.isNotEmpty ? 8 : 0),
+        child: FutureBuilder<AppUser?>(
+          future: _getUserCached(message.senderId),
+          builder: (context, snap) {
+            final u = snap.data;
+            return ChatGiftBubble(
+              ref: message.mediaUrl ?? '',
+              isMe: isMe,
+              myUid: FirebaseAuth.instance.currentUser?.uid ?? '',
+              senderUid: message.senderId,
+              senderName: u != null && u.fullName.isNotEmpty ? u.fullName : (u?.username ?? 'Someone'),
+              senderAvatar: u?.profilePhotoUrl ?? '',
+            );
+          },
         ),
       );
     } else if (message.mediaType == 'location') {
@@ -4633,6 +4685,8 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen>
       (Icons.code_rounded, 'Code', AppColors.brandBlue, _pickCodeFile),
       (Icons.folder_zip_outlined, 'Archive', AppColors.brandPink, _pickArchiveFile),
       (Icons.location_on_outlined, 'Location', AppColors.brandPink, _shareLocation),
+      if (!_isSharedChat && (_chatPartnerId?.isNotEmpty ?? false))
+        (Icons.card_giftcard_rounded, 'Gift', AppColors.brandPink, _sendChatGift),
     ];
     return Container(
       decoration: BoxDecoration(
