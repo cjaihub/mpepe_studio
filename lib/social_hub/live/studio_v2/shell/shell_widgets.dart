@@ -15,6 +15,7 @@ import '../../../../backend/live_studio/social/studio_reactions_controller.dart'
 import '../../../../backend/live_studio/session/studio_session_controller.dart';
 import '../fun/gif_picker.dart';
 import '../fun/gifts_ui.dart';
+import '../../../gifts/gift_orb.dart';
 import '../theme/live_studio_tokens.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -632,7 +633,7 @@ class _GiftCommentRow extends StatelessWidget {
             ])),
           ),
           const SizedBox(width: 6),
-          Icon(giftIcon(gift.gift), size: 18, color: giftColor(gift.gift)),
+          GiftOrb(gift: gift.gift, size: 30, glow: 0.6),
         ]),
       );
 }

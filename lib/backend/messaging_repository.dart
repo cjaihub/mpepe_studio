@@ -975,6 +975,7 @@ class MessagingRepository {
         'video' => '🔒 Encrypted video',
         'video_note' => '🔒 Encrypted video message',
         'location' => location?['live'] == true ? '📍 Live location' : '📍 Location',
+        'gift' => '🎁 Gift',
         'document' || 'file' || 'archive' || 'code' => '🔒 Encrypted file',
         _ => '🔒 Encrypted message',
       };
@@ -986,6 +987,7 @@ class MessagingRepository {
       'video' => '🎥 Video',
       'video_note' => '📹 Video message ${voiceDuration != null ? '($voiceDuration)' : ''}'.trim(),
       'gif' => 'GIF',
+      'gift' => '🎁 Gift',
       'location' => location?['live'] == true ? '📍 Live location' : '📍 Location',
       'document' || 'file' || 'archive' || 'code' => '📄 ${fileName ?? 'Document'}',
       _ => 'Attachment',

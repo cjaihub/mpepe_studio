@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,8 +7,8 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 
 import '../../auth/age/coin_age_check.dart';
 import '../../backend/coins/coin_store_service.dart';
-import '../../backend/coins/gift_catalog.dart';
 import '../../shared/theme/app_theme.dart';
+import '../gifts/gift_picker.dart';
 
 /// Small "Lv 7" pill next to a name, from `gifter_stats/{uid}`. Hidden at level 0.
 class GifterLevelBadge extends ConsumerWidget {
@@ -192,201 +191,41 @@ class _CoinStoreSheetState extends ConsumerState<CoinStoreSheet> {
   }
 }
 
-/// Send a gift to someone from their profile or a chat.
-class UserGiftSheet extends ConsumerStatefulWidget {
-  const UserGiftSheet({super.key, required this.toUid, required this.toName});
+/// Send a gift to someone from their profile, a chat, a reel or a comment.
+/// Uses Oneova's shared gift picker; returns what was sent, or null.
+class UserGiftSheet extends ConsumerWidget {
+  const UserGiftSheet({super.key, required this.toUid, required this.toName, this.toAvatar = ''});
   final String toUid;
   final String toName;
+  final String toAvatar;
 
-  /// Returns what was sent, or null if nothing was.
-  static Future<({GiftType gift, int qty})?> show(BuildContext context, {required String toUid, required String toName}) {
+  static Future<GiftPickResult?> show(BuildContext context, {required String toUid, required String toName, String toAvatar = ''}) async {
     HapticFeedback.lightImpact();
-    return showModalBottomSheet<({GiftType gift, int qty})>(
+    final sent = await showModalBottomSheet<GiftPickResult>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => UserGiftSheet(toUid: toUid, toName: toName),
+      builder: (_) => UserGiftSheet(toUid: toUid, toName: toName, toAvatar: toAvatar),
     );
-  }
-
-  @override
-  ConsumerState<UserGiftSheet> createState() => _UserGiftSheetState();
-}
-
-class _UserGiftSheetState extends ConsumerState<UserGiftSheet> {
-  int _index = 0;
-  int _qty = 1;
-  bool _sending = false;
-  final _message = TextEditingController();
-
-  @override
-  void dispose() {
-    _message.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final g = giftCatalog[_index];
-    setState(() => _sending = true);
-    try {
-      await ref.read(coinStoreServiceProvider).sendGift(toUid: widget.toUid, giftId: g.id, qty: _qty, message: _message.text);
-      HapticFeedback.mediumImpact();
-      if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
-      Navigator.of(context).pop((gift: g, qty: _qty));
-      messenger.showSnackBar(SnackBar(
-        content: Text('You sent ${widget.toName} ${_qty > 1 ? '$_qty × ' : 'a '}${g.label}'),
+    if (sent != null && context.mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('You sent $toName ${sent.qty > 1 ? '${sent.qty} × ' : 'a '}${sent.gift.label}'),
         behavior: SnackBarBehavior.floating,
         backgroundColor: AppColors.brandBlue,
       ));
-    } on FirebaseFunctionsException catch (e) {
-      if (!mounted) return;
-      final short = e.code == 'failed-precondition';
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(e.message ?? 'Could not send the gift.'),
-        action: short ? SnackBarAction(label: 'Get coins', onPressed: () => CoinStoreSheet.show(context)) : null,
-      ));
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
+    return sent;
   }
 
   @override
-  Widget build(BuildContext context) {
-    final balance = ref.watch(coinBalanceProvider).value ?? 0;
-    final cost = giftCatalog[_index].coins * _qty;
-    return Container(
-      decoration: BoxDecoration(
-        color: context.surface,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
-        border: Border.all(color: context.border),
-      ),
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text('Send ${widget.toName} a gift',
-                        maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: context.textPrimary)),
-                  ),
-                  TextButton.icon(
-                    onPressed: () => CoinStoreSheet.show(context),
-                    icon: const Icon(Icons.toll_rounded, size: 15, color: AppColors.brandPink),
-                    label: Text('$balance', style: TextStyle(fontWeight: FontWeight.w800, color: context.textPrimary)),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 200,
-                child: GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 4,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.95,
-                  ),
-                  itemCount: giftCatalog.length,
-                  itemBuilder: (context, i) {
-                    final g = giftCatalog[i];
-                    final on = i == _index;
-                    return InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        setState(() => _index = i);
-                      },
-                      child: AnimatedScale(
-                        scale: on ? 1.0 : 0.96,
-                        duration: const Duration(milliseconds: 150),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 150),
-                          decoration: BoxDecoration(
-                            color: on ? AppColors.brandBlue.withValues(alpha: 0.1) : context.surfaceMid,
-                            borderRadius: BorderRadius.circular(AppRadius.md),
-                            border: Border.all(color: on ? AppColors.brandBlue : context.border),
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              ShaderMask(
-                                shaderCallback: (r) => LinearGradient(colors: g.colors).createShader(r),
-                                child: Icon(g.icon, color: Colors.white, size: 24),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(g.label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: context.textPrimary)),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.toll_rounded, size: 9, color: AppColors.brandPink),
-                                  const SizedBox(width: 2),
-                                  Text('${g.coins}', style: TextStyle(fontSize: 10, color: context.textSecondary)),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _message,
-                maxLength: 120,
-                style: TextStyle(fontSize: 13, color: context.textPrimary),
-                decoration: InputDecoration(
-                  isDense: true,
-                  counterText: '',
-                  hintText: 'Add a message (shown big when it lands)',
-                  hintStyle: TextStyle(fontSize: 12.5, color: context.textMuted),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm), borderSide: BorderSide(color: context.border)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.sm), borderSide: BorderSide(color: context.border)),
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (final q in const [1, 5, 10, 99])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text('×$q'),
-                        selected: _qty == q,
-                        showCheckmark: false,
-                        selectedColor: AppColors.brandBlue,
-                        labelStyle: TextStyle(fontSize: 12, color: _qty == q ? Colors.white : context.textPrimary),
-                        onSelected: (_) => setState(() => _qty = q),
-                      ),
-                    ),
-                  const Spacer(),
-                  FilledButton(
-                    onPressed: _sending ? null : _send,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: AppColors.brandPink,
-                      minimumSize: const Size(0, 40),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                    ),
-                    child: _sending
-                        ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                        : Text('Send · $cost', style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => GiftPicker(
+        balance: ref.watch(coinBalanceProvider).value ?? 0,
+        toName: toName,
+        toAvatar: toAvatar,
+        allowMessage: true,
+        onTopUp: () => CoinStoreSheet.show(context),
+        onSend: (gift, qty, requestId, message) => ref
+            .read(coinStoreServiceProvider)
+            .sendGift(toUid: toUid, giftId: gift.id, qty: qty, message: message, requestId: requestId),
+      );
 }
