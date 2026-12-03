@@ -77,6 +77,10 @@ Design: `docs/payments/platform/` (architecture, security model, schema and API,
   `claude/pay-test-money-apart`, server tests pass, not deployed. Each country is on test money until
   it is listed in `PAY_LIVE_COUNTRIES`; test money has its own balances and never reaches a real
   partner or the Postgres ledger. Left: deploy (with approval), then run `payTestMoneyTool` move_old once.
+- 🔨 D4a. One Oneova account for money (`docs/payments/SEND.md`), same branch: send and request by
+  @name or a sealed Oneova code, every payment signed by the phone's key after face or fingerprint,
+  daily limits by level, quiet risk checks. Server and app calls done with tests; screens next.
+  Needs a Cloud KMS key for the code seal (with approval).
 - 🔨 D1. Device binding: built and deployed to `mpepe-2b4bd`, ready to try on a phone.
   - Server `functions/src/pay/devices.ts` (+ pure checks and tests in `devicesLogic.ts`): challenge,
     register with Google key attestation (secure chip, our app, our challenge, needs a biometric,

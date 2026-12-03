@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -317,6 +320,31 @@ class OneovaPayService {
   Future<void> moveToPersonal({required int amountMinor, required String currency, required String idempotencyKey}) =>
       _call('payMoveToPersonal', {'amountMinor': amountMinor, 'currency': currency, 'idempotencyKey': idempotencyKey});
 
+  // ─────────── One Oneova account: send, request, receive ───────────
+
+  /// Who an @name or an Oneova code (QR text, link or pay file) belongs to: shown before paying.
+  Future<PayPerson> resolve(String to) async => PayPerson.fromMap(await _call('payResolve', {'to': to}));
+
+  /// The server fixes the payment and returns the exact bytes the phone must sign.
+  Future<SendDraft> prepareSend({String? to, num? amount, String? note, String? requestId}) async => SendDraft.fromMap(
+        await _call('paySendPrepare', {'to': ?to, 'amount': ?amount, 'note': ?note, 'requestId': ?requestId}),
+      );
+
+  /// Sends the face or fingerprint approval; the money moves once.
+  Future<void> confirmSend({required String sendId, required String deviceId, required String signature}) =>
+      _call('paySendConfirm', {'sendId': sendId, 'deviceId': deviceId, 'signature': signature});
+
+  Future<String> requestMoney({required String from, required num amount, String? note}) async =>
+      '${(await _call('payRequestCreate', {'from': from, 'amount': amount, 'note': ?note}))['requestId']}';
+
+  Future<void> declineRequest(String requestId) => _call('payRequestDecline', {'requestId': requestId});
+
+  /// My Oneova code for the QR, the link and the pay file; [renew] makes a new one and retires the old.
+  Future<({String code, String link})> myCode({bool renew = false}) async {
+    final r = await _call('payCodeMine', {'renew': renew});
+    return (code: '${r['code']}', link: '${r['link']}');
+  }
+
   /// Live personal ('personal') or business ('business') balances: currency → (available, pending, locked).
   /// Test money and real money are kept apart: the account's country decides which ones are shown.
   Stream<Map<String, ({int available, int pending, int locked})>> watchBalances(String kind) async* {
@@ -345,6 +373,63 @@ class OneovaPayService {
   }
 }
 
+
+/// An Oneova account to pay, as the server shows it (name and photo first).
+class PayPerson {
+  final String uid;
+  final String name;
+  final String? handle;
+  final String? photo;
+  final bool verified;
+
+  const PayPerson({required this.uid, required this.name, this.handle, this.photo, this.verified = false});
+
+  factory PayPerson.fromMap(Map m) => PayPerson(
+        uid: '${m['uid']}',
+        name: '${m['name'] ?? ''}',
+        handle: m['handle'] as String?,
+        photo: m['photo'] as String?,
+        verified: m['verified'] == true,
+      );
+}
+
+/// A payment the server prepared, waiting for face or fingerprint approval.
+class SendDraft {
+  final String sendId;
+  final PayPerson to;
+  final int amountMinor;
+  final String currency;
+  final String? note;
+  final bool testMoney;
+
+  /// Larger or unusual: a phone still in its first 24 hours can't approve it.
+  final bool strongApproval;
+
+  /// The exact bytes to sign.
+  final Uint8List payload;
+
+  const SendDraft({
+    required this.sendId,
+    required this.to,
+    required this.amountMinor,
+    required this.currency,
+    this.note,
+    this.testMoney = false,
+    this.strongApproval = false,
+    required this.payload,
+  });
+
+  factory SendDraft.fromMap(Map m) => SendDraft(
+        sendId: '${m['sendId']}',
+        to: PayPerson.fromMap(m['to'] as Map),
+        amountMinor: (m['amountMinor'] as num).toInt(),
+        currency: '${m['currency']}',
+        note: m['note'] as String?,
+        testMoney: m['testMoney'] == true,
+        strongApproval: m['strongApproval'] == true,
+        payload: base64.decode('${m['payload']}'),
+      );
+}
 
 /// A merchant's Oneova Pay code, as the server describes it.
 class MerchantCode {

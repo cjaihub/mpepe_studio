@@ -310,6 +310,7 @@ export { payQrCreate, payQrResolve, payQrList, payQrDisable } from './pay/mercha
 // Business balance: shop sales and scan to pay, apart from the personal balance.
 export { payMoveToPersonal } from './pay/businessBalance';
 export { payTestMoneyTool } from './pay/testMoney';
+export { payCodeMine, payResolve, paySendPrepare, paySendConfirm, payRequestCreate, payRequestDecline } from './pay/send';
 export { payDeviceChallenge, payDeviceRegister, payDeviceTrust, payDeviceVerify, payDeviceList, payDeviceRevoke } from './pay/devices';
 // Self-hosted 3D service (live scan, condition check, 3D library): gateway callables.
 // The seller's own model library stays in ./models3d (model3dCreate/Generate/Attach…).
