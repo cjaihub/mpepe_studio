@@ -9,7 +9,12 @@
  * Env params (functions/.env.mpepe-2b4bd):
  *   MPESA_ENV=sandbox|production, MTN_MOMO_ENV=sandbox|mtnuganda|mtnghana|...
  *   PAY_SANDBOX=true      sandbox rails for testing (no money moves)
- *   PAY_WALLET_ENABLED=true  stored Oneova balance (needs the e-money licence)
+ *   PAY_LIVE_COUNTRIES=KE,UG  countries switched to real money. Every other
+ *                         country runs on test money only, in separate test
+ *                         balances. Empty (the default) = test money everywhere.
+ *   PAY_WALLET_ENABLED=true  stored Oneova balance for real money (needs the
+ *                         e-money licence); test money always has one when
+ *                         PAY_SANDBOX is on
  *   PAY_RETURN_URL        where hosted pages send the payer back
  */
 import { optionalSecret } from '../optionalSecrets';
@@ -18,7 +23,7 @@ import {
   FlutterwaveCollector, MomoCollector, MpesaCollector, PaystackCollector, SandboxCollector,
 } from '../payments/collectAdapters';
 import { AFRICA } from '../creator/payoutLogic';
-import { PayConfig } from './payLogic';
+import { PayConfig, flutterwaveKeyIsLive, parseLiveCountries, paystackKeyIsLive } from './payLogic';
 
 const REGION = 'us-central1';
 
@@ -74,10 +79,16 @@ export async function payRuntime(): Promise<PayRuntime> {
     cfg: {
       sandbox,
       wallet: flag('PAY_WALLET_ENABLED') || sandbox,
+      walletReal: flag('PAY_WALLET_ENABLED'),
       mpesa: !!collectors.mpesa,
       momo: !!collectors.mtn_momo,
       flutterwave: !!collectors.flutterwave,
       paystack: !!collectors.paystack,
+      liveCountries: parseLiveCountries(process.env.PAY_LIVE_COUNTRIES),
+      mpesaLive: process.env.MPESA_ENV === 'production',
+      momoLive: ((process.env.MTN_MOMO_ENV ?? 'sandbox').trim() || 'sandbox') !== 'sandbox',
+      flutterwaveLive: !!flw && flutterwaveKeyIsLive(flw),
+      paystackLive: !!ps && paystackKeyIsLive(ps),
     },
     collectors,
   };

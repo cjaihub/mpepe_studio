@@ -12,6 +12,9 @@
  *   payReconcileIntents  asks partners about intents still waiting
  *
  * Money safety:
+ *   - Test money and real money never mix: the payer's country decides
+ *     (PAY_LIVE_COUNTRIES), the intent records it (`test`), and test money
+ *     moves only the test balances (see pay/ledger.ts).
  *   - The amount always comes from the server (order doc / validated top-up).
  *   - A pay-in is applied once: the ledger posting `payin_{id}` is the lock.
  *   - If the partner reports a different amount or currency, nothing is
@@ -28,7 +31,7 @@ import { CollectCheck, toMajor, toMinor } from '../payments/provider';
 import { AFRICA, normalizeMsisdn } from '../creator/payoutLogic';
 import {
   IntentPurpose, IntentStatus, PayMethod, canMoveIntent, currencyFor, intentTtlMs, isOpenIntent, maskMsisdn, methodsFor,
-  merchantFee, merchantLines, qrCodeFrom, qrProblem,
+  merchantFee, merchantLines, modeOf, moneyModeFor, qrCodeFrom, qrProblem, walletOn,
 } from './payLogic';
 import { balanceRef, bucketOf, ledgerRef, writeLedger } from './ledger';
 import { payRuntime, returnUrl } from './payConfig';
@@ -74,7 +77,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData) {
     method: d.method,
     redirectUrl: d.redirectUrl ?? null,
     failureReason: d.failureReason ?? null,
-    sandbox: d.sandbox === true,
+    sandbox: modeOf(d.test) === 'test',
   };
 }
 
@@ -84,7 +87,9 @@ export const payMethods = onCall(async (req) => {
   const uid = me(req);
   const country = await countryOf(uid, req.data?.country);
   const rt = await payRuntime();
-  const bal = rt.cfg.wallet ? (await balanceRef(uid).get()).data() : undefined;
+  const mode = moneyModeFor(country, rt.cfg);
+  const wallet = walletOn(mode, rt.cfg);
+  const bal = wallet ? (await balanceRef(uid, mode).get()).data() : undefined;
   const currency = currencyFor(country);
   return {
     country,
@@ -92,10 +97,12 @@ export const payMethods = onCall(async (req) => {
     currency,
     dial: AFRICA[country]?.dial ?? null,
     methods: methodsFor(country, rt.cfg),
-    sandbox: rt.cfg.sandbox,
-    walletEnabled: rt.cfg.wallet,
-    balanceMinor: rt.cfg.wallet ? bucketOf(bal, currency, 'available') : null,
-    live: rt.cfg.mpesa || rt.cfg.momo || rt.cfg.flutterwave || rt.cfg.paystack,
+    // 'test': nothing real moves here; balances are the separate test ones.
+    moneyMode: mode,
+    sandbox: mode === 'test',
+    walletEnabled: wallet,
+    balanceMinor: wallet ? bucketOf(bal, currency, 'available') : null,
+    live: mode === 'real',
   };
 });
 
@@ -111,7 +118,6 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
   let qr: FirebaseFirestore.DocumentData | undefined;
   let qrCode = '';
   if (purpose === 'merchant') {
-    if (!rt.cfg.wallet) throw new HttpsError('failed-precondition', 'Scan to pay opens soon in your country.');
     qrCode = qrCodeFrom(String(req.data?.refId ?? '')) ?? '';
     qr = qrCode ? (await db().doc(`pay_qr/${qrCode}`).get()).data() : undefined;
     const problem = qrProblem(qr as never);
@@ -120,6 +126,8 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
   }
   // A merchant code is paid with the merchant country's methods (you pay where you are).
   const country = purpose === 'merchant' ? String(qr!.country) : await countryOf(uid, req.data?.country);
+  const mode = moneyModeFor(country, rt.cfg);
+  if (purpose === 'merchant' && !walletOn(mode, rt.cfg)) throw new HttpsError('failed-precondition', 'Scan to pay opens soon in your country.');
   const method: PayMethod | undefined = methodsFor(country, rt.cfg).find((m) => m.id === String(req.data?.methodId ?? ''));
   if (!method) throw new HttpsError('failed-precondition', 'This way to pay isn’t open in your country yet.');
 
@@ -157,7 +165,7 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
     refId = qrCode;
     narration = `Oneova Pay ${String(qr!.label ?? 'merchant').slice(0, 20)}`;
   } else {
-    if (!rt.cfg.wallet) throw new HttpsError('failed-precondition', 'Oneova balance top-ups open soon.');
+    if (!walletOn(mode, rt.cfg)) throw new HttpsError('failed-precondition', 'Oneova balance top-ups open soon.');
     if (method.rail === 'balance') throw new HttpsError('invalid-argument', 'Choose how to top up.');
     currency = currencyFor(country);
     const amount = Number(req.data?.amount);
@@ -168,6 +176,8 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
     narration = 'Oneova top-up';
   }
   if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0) throw new HttpsError('failed-precondition', 'Nothing to pay.');
+  // Belt and braces: the method must move the same money as the country.
+  if ((method.sandbox === true) !== (mode === 'test')) throw new HttpsError('failed-precondition', 'This way to pay isn’t open in your country yet.');
 
   let msisdn: string | null = null;
   if (method.needsPhone) {
@@ -183,7 +193,8 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
     method: { id: method.id, rail: method.rail, provider: method.provider, kind: method.kind, label: method.label, network: method.network ?? null },
     provider: method.provider,
     msisdnMasked: msisdn ? maskMsisdn(msisdn) : null,
-    sandbox: method.sandbox === true,
+    test: mode === 'test',
+    sandbox: mode === 'test',
     status: 'created' as IntentStatus,
     checks: 0,
     createdAt: FieldValue.serverTimestamp(),
@@ -239,7 +250,7 @@ function creditMerchant(
 ): void {
   const fee = merchantFee(Number(i.amountMinor));
   writeLedger(tx, `payin_${id}`, false, 'merchant_payin', merchantLines(from, String(i.merchantUid), i.currency, Number(i.amountMinor), fee),
-    { intentId: id, code: i.refId, merchantUid: i.merchantUid, fee, ...extra });
+    { intentId: id, code: i.refId, merchantUid: i.merchantUid, fee, ...extra }, modeOf(i.test));
   if (qrSnap.exists) {
     tx.update(qrSnap.ref, {
       paidCount: FieldValue.increment(1), receivedMinor: FieldValue.increment(Number(i.amountMinor) - fee),
@@ -261,7 +272,7 @@ async function payMerchantFromBalance(id: string): Promise<void> {
   await db().runTransaction(async (tx) => {
     const i = (await tx.get(ref)).data();
     if (!i || i.purpose !== 'merchant' || !isOpenIntent(i.status)) return;
-    const [bal, posted, qrSnap] = await Promise.all([tx.get(balanceRef(i.uid)), tx.get(ledgerRef(`payin_${id}`)), tx.get(db().doc(`pay_qr/${i.refId}`))]);
+    const [bal, posted, qrSnap] = await Promise.all([tx.get(balanceRef(i.uid, modeOf(i.test))), tx.get(ledgerRef(`payin_${id}`)), tx.get(db().doc(`pay_qr/${i.refId}`))]);
     if (posted.exists) return;
     const problem = qrProblem(qrSnap.data() as never);
     if (problem) {
@@ -284,7 +295,8 @@ async function payFromBalance(id: string): Promise<void> {
     const i = (await tx.get(ref)).data();
     if (!i || i.purpose !== 'order' || !isOpenIntent(i.status)) return;
     const orderRef = db().doc(`orders/${i.refId}`);
-    const [o, bal, posted] = await Promise.all([tx.get(orderRef), tx.get(balanceRef(i.uid)), tx.get(ledgerRef(`payin_${id}`))]);
+    const mode = modeOf(i.test);
+    const [o, bal, posted] = await Promise.all([tx.get(orderRef), tx.get(balanceRef(i.uid, mode)), tx.get(ledgerRef(`payin_${id}`))]);
     const order = o.data();
     const product = order ? (await tx.get(db().doc(`products/${order.productId}`))).data() : undefined;
     if (!order || !['awaiting_payment', 'payment_failed'].includes(order.status)) {
@@ -298,8 +310,8 @@ async function payFromBalance(id: string): Promise<void> {
     writeLedger(tx, `payin_${id}`, posted.exists, 'order_payin', [
       { account: `user:${i.uid}`, currency: i.currency, amountMinor: -i.amountMinor, bucket: 'available' },
       { account: `escrow:${i.refId}`, currency: i.currency, amountMinor: i.amountMinor },
-    ], { intentId: id, orderId: i.refId, provider: 'oneova' });
-    applyOrderPaid(tx, i.refId, order, product, id);
+    ], { intentId: id, orderId: i.refId, provider: 'oneova' }, mode);
+    applyOrderPaid(tx, i.refId, order, product, id, mode);
     tx.update(ref, { status: 'succeeded', paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
   });
 }
@@ -320,6 +332,7 @@ async function applySuccess(id: string, check: CollectCheck): Promise<void> {
     const product = order ? (await tx.get(db().doc(`products/${order.productId}`))).data() : undefined;
     const qrSnap = i.purpose === 'merchant' ? await tx.get(db().doc(`pay_qr/${i.refId}`)) : null;
     // --- writes ---
+    const mode = modeOf(i.test);
     const clearing = `clearing:${i.provider}`;
     const mismatch = (check.amountMinor != null && check.amountMinor !== i.amountMinor)
       || (check.currency != null && check.currency !== '' && check.currency.toUpperCase() !== i.currency);
@@ -340,23 +353,23 @@ async function applySuccess(id: string, check: CollectCheck): Promise<void> {
         writeLedger(tx, `payin_${id}`, false, 'payin_unmatched', [
           { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
           { account: `suspense:${id}`, currency: i.currency, amountMinor: i.amountMinor },
-        ], { intentId: id, provider: i.provider, sandbox: i.sandbox === true });
+        ], { intentId: id, provider: i.provider }, mode);
         tx.update(ref, { status: 'review', reviewReason: 'order_not_payable', providerRef, paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
         return;
       }
       writeLedger(tx, `payin_${id}`, false, 'order_payin', [
         { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
         { account: `escrow:${i.refId}`, currency: i.currency, amountMinor: i.amountMinor },
-      ], { intentId: id, orderId: i.refId, provider: i.provider, sandbox: i.sandbox === true });
-      applyOrderPaid(tx, i.refId, order, product, id);
+      ], { intentId: id, orderId: i.refId, provider: i.provider }, mode);
+      applyOrderPaid(tx, i.refId, order, product, id, mode);
     } else if (i.purpose === 'merchant' && qrSnap) {
       // The money arrived, so the merchant is credited even if the code expired meanwhile.
-      creditMerchant(tx, id, i, clearing, qrSnap, { provider: i.provider, sandbox: i.sandbox === true });
+      creditMerchant(tx, id, i, clearing, qrSnap, { provider: i.provider });
     } else {
       writeLedger(tx, `payin_${id}`, false, 'topup', [
         { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
         { account: `user:${i.uid}`, currency: i.currency, amountMinor: i.amountMinor, bucket: 'available' },
-      ], { intentId: id, provider: i.provider, sandbox: i.sandbox === true });
+      ], { intentId: id, provider: i.provider }, mode);
       tx.set(db().collection('notifications').doc(`topup_${id}`), {
         userId: i.uid, recipientId: i.uid, category: 'system', priority: 'normal', type: 'payment',
         title: 'Money added', body: `${i.currency} ${toMajor(i.amountMinor, i.currency).toLocaleString('en-US')} is in your Oneova balance.`,
@@ -462,6 +475,7 @@ export async function refundIntent(id: string, key: string): Promise<'refunded' 
   const i = (await intentRef(id).get()).data();
   if (!i || i.status !== 'succeeded') return 'none';
   const rt = await payRuntime();
+  const mode = modeOf(i.test);
   // Where the money sits now: the order's escrow, the merchant's balance, or the payer's own (top-up).
   const escrow = i.purpose === 'order' ? `escrow:${i.refId}` : i.purpose === 'merchant' ? `biz:${i.merchantUid}` : `user:${i.uid}`;
   const toBuyerBalance = async (via: string) => {
@@ -470,7 +484,7 @@ export async function refundIntent(id: string, key: string): Promise<'refunded' 
       writeLedger(tx, `refund_${id}`, posted.exists, 'refund_to_balance', [
         { account: escrow, currency: i.currency, amountMinor: -i.amountMinor },
         { account: `user:${i.uid}`, currency: i.currency, amountMinor: i.amountMinor, bucket: 'available' },
-      ], { intentId: id, key });
+      ], { intentId: id, key }, mode);
       tx.update(intentRef(id), { status: 'refunded', refundedTo: via, refundedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     });
     return 'refunded' as const;
@@ -486,7 +500,7 @@ export async function refundIntent(id: string, key: string): Promise<'refunded' 
         writeLedger(tx, `refund_${id}`, posted.exists, 'refund_to_payer', [
           { account: escrow, currency: i.currency, amountMinor: -i.amountMinor },
           { account: `clearing:${i.provider}`, currency: i.currency, amountMinor: i.amountMinor },
-        ], { intentId: id, key, providerRef: r.providerRef });
+        ], { intentId: id, key, providerRef: r.providerRef }, mode);
         tx.update(intentRef(id), { status: 'refunded', refundedTo: 'payer', refundRef: r.providerRef, refundedAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
       });
       return notifyRefund(i, id, 'refunded');
@@ -497,7 +511,7 @@ export async function refundIntent(id: string, key: string): Promise<'refunded' 
       return 'review';
     }
   }
-  if (rt.cfg.wallet) return notifyRefund(i, id, await toBuyerBalance('balance'));
+  if (walletOn(mode, rt.cfg)) return notifyRefund(i, id, await toBuyerBalance('balance'));
   await intentRef(id).update({ status: 'review', reviewReason: 'refund_manual', updatedAt: FieldValue.serverTimestamp() });
   return notifyRefund(i, id, 'review');
 }

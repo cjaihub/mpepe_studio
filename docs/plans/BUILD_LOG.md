@@ -73,6 +73,10 @@ Existing code: `lib/hub/phone_controller/`, `lib/hub/live_control/`, `lib/deskto
 
 ## Stage D: Oneova Pay, Globe ID, Merchant Hub, Sentinel
 Design: `docs/payments/platform/` (architecture, security model, schema and API, code and deployment).
+- 🔨 D0. Test money kept apart from real money (`docs/payments/TEST_MONEY.md`). Built on branch
+  `claude/pay-test-money-apart`, server tests pass, not deployed. Each country is on test money until
+  it is listed in `PAY_LIVE_COUNTRIES`; test money has its own balances and never reaches a real
+  partner or the Postgres ledger. Left: deploy (with approval), then run `payTestMoneyTool` move_old once.
 - 🔨 D1. Device binding: built and deployed to `mpepe-2b4bd`, ready to try on a phone.
   - Server `functions/src/pay/devices.ts` (+ pure checks and tests in `devicesLogic.ts`): challenge,
     register with Google key attestation (secure chip, our app, our challenge, needs a biometric,

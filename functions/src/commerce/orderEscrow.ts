@@ -30,7 +30,7 @@ import { optionalSecret } from '../optionalSecrets';
 import { pickVariant, stockAfterSale, VariantError } from './variant_logic';
 import { StoreRuleError, codeDiscount, customizationExtra, normalizeCode, priceCustomization } from './storeLogic';
 import { exponent, toMinor } from '../payments/provider';
-import { LedgerLine, currencyFor, orderSplit } from '../pay/payLogic';
+import { LedgerLine, MoneyMode, currencyFor, modeOf, moneyModeFor, orderSplit } from '../pay/payLogic';
 import { bucketOf, balanceRef, businessBalanceRef, ledgerRef, writeLedger } from '../pay/ledger';
 import { payRuntime } from '../pay/payConfig';
 import { storedUsdRate } from './fx';
@@ -138,7 +138,10 @@ export async function payoutReady(who: string): Promise<{ kycStatus: string; met
 /** Readiness + balances for the payouts screen. */
 export const payPayoutStatus = onCall(async (req) => {
   const me = uid(req);
-  const [r, bal, biz] = await Promise.all([payoutReady(me), balanceRef(me).get(), businessBalanceRef(me).get()]);
+  // Balances in the money the account's country runs on (test money is kept apart).
+  const { countryOf } = await import('../pay/intents');
+  const mode = moneyModeFor(await countryOf(me), (await payRuntime()).cfg);
+  const [r, bal, biz] = await Promise.all([payoutReady(me), balanceRef(me, mode).get(), businessBalanceRef(me, mode).get()]);
   const read = (doc: FirebaseFirestore.DocumentSnapshot) => {
     const out: Record<string, { available: number; pending: number; locked: number }> = {};
     for (const [k, v] of Object.entries(doc.data() ?? {})) {
@@ -148,13 +151,14 @@ export const payPayoutStatus = onCall(async (req) => {
     return out;
   };
   // Personal (top-ups, deliveries, refunds) and business (shop sales, scan to pay) are separate.
-  return { ...r, payoutsEnabled: r.ready, balances: read(bal), businessBalances: read(biz) };
+  return { ...r, payoutsEnabled: r.ready, balances: read(bal), businessBalances: read(biz), moneyMode: mode };
 });
 
-async function canReceive(who: string): Promise<boolean> {
+/** Can [who] be paid for an order paid with [mode] money? Real money needs a verified identity. */
+async function canReceive(who: string, mode: MoneyMode): Promise<boolean> {
   if ((await payoutReady(who)).ready) return true;
-  // The sandbox lets test shops sell before their identity check is done.
-  return (await payRuntime()).cfg.sandbox;
+  // Test money lets test shops and riders work before their identity check is done.
+  return mode === 'test';
 }
 
 // ───────────────────────────── Delivery quote ─────────────────────────────
@@ -359,6 +363,7 @@ export function applyOrderPaid(
   o: FirebaseFirestore.DocumentData,
   product: FirebaseFirestore.DocumentData | undefined,
   intentId: string,
+  mode: MoneyMode,
 ): void {
   const ref = db().collection('orders').doc(orderId);
   let stockShortfall = false;
@@ -381,6 +386,8 @@ export function applyOrderPaid(
     stockShortfall,
     status: 'paid',
     payIntentId: intentId,
+    // Which money paid it: the release goes to the same (test or real) balances.
+    payTest: mode === 'test',
     paidAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
@@ -429,10 +436,10 @@ async function orderFor(orderId: unknown) {
 /** A delivery partner takes a paid order. */
 export const acceptDelivery = onCall(async (req) => {
   const me = uid(req);
-  const { ref, id } = await orderFor(req.data?.orderId);
+  const { ref, id, o: paid } = await orderFor(req.data?.orderId);
   const user = (await db().collection('users').doc(me).get()).data();
   if (user?.deliveryPartner !== true) throw new HttpsError('permission-denied', 'Turn on delivery partner mode first.');
-  if (!(await canReceive(me))) throw new HttpsError('failed-precondition', 'Verify your identity and add a payout method first.');
+  if (!(await canReceive(me, modeOf(paid.payTest)))) throw new HttpsError('failed-precondition', 'Verify your identity and add a payout method first.');
   await db().runTransaction(async (tx) => {
     const o = (await tx.get(ref)).data();
     if (!o || o.status !== 'paid' || o.riderId) throw new HttpsError('failed-precondition', 'Someone else took this delivery.');
@@ -485,7 +492,7 @@ export const confirmDelivery = onCall(async (req) => {
       // No rider (pickup in person): the delivery part stays with the platform.
       { account: 'platform:revenue', currency: m.currency, amountMinor: split.platform + (split.rider - riderGets) },
     ];
-    writeLedger(tx, release.id, done.exists, 'order_release', lines.filter((l) => l.amountMinor !== 0), { orderId: id });
+    writeLedger(tx, release.id, done.exists, 'order_release', lines.filter((l) => l.amountMinor !== 0), { orderId: id }, modeOf(c.payTest));
     tx.update(ref, {
       status: 'completed',
       sellerEarnedMinor: split.seller,

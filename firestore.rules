@@ -2437,6 +2437,15 @@ service cloud.firestore {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
     }
+    // Test money (sandbox, partner test keys) lives apart from real money.
+    match /pay_test_balances/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /pay_test_business_balances/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
     match /pay_payouts/{payoutId} {
       allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow write: if false;

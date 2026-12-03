@@ -139,6 +139,10 @@ class PayAccount {
   PayAccount._();
   static String? country;
   static String? currency;
+
+  /// The account's country runs on test money: balances are the separate
+  /// test ones and nothing real moves. Null until the first [OneovaPayService.options].
+  static bool? testMoney;
 }
 
 /// "KES 1,250" / "USD 12.50" from a decimal amount, rounded like the server.
@@ -203,6 +207,7 @@ class OneovaPayService {
     if (country == null) {
       PayAccount.country = '${r['country']}';
       PayAccount.currency = '${r['currency']}';
+      PayAccount.testMoney = (r['moneyMode'] ?? (r['sandbox'] == true ? 'test' : 'real')) == 'test';
     }
     return PayOptions(
       country: '${r['country']}',
@@ -313,10 +318,19 @@ class OneovaPayService {
       _call('payMoveToPersonal', {'amountMinor': amountMinor, 'currency': currency, 'idempotencyKey': idempotencyKey});
 
   /// Live personal ('personal') or business ('business') balances: currency → (available, pending, locked).
-  Stream<Map<String, ({int available, int pending, int locked})>> watchBalances(String kind) {
+  /// Test money and real money are kept apart: the account's country decides which ones are shown.
+  Stream<Map<String, ({int available, int pending, int locked})>> watchBalances(String kind) async* {
     final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null) return Stream.value(const {});
-    return _db.doc('${kind == 'business' ? 'pay_business_balances' : 'pay_balances'}/$uid').snapshots().map((d) {
+    if (uid == null) {
+      yield const {};
+      return;
+    }
+    if (PayAccount.testMoney == null) await options().catchError((_) => const PayOptions(country: '', currency: '', methods: []));
+    final test = PayAccount.testMoney ?? true;
+    final col = kind == 'business'
+        ? (test ? 'pay_test_business_balances' : 'pay_business_balances')
+        : (test ? 'pay_test_balances' : 'pay_balances');
+    yield* _db.doc('$col/$uid').snapshots().map((d) {
       final out = <String, ({int available, int pending, int locked})>{};
       (d.data() ?? const {}).forEach((k, v) {
         if (v is! Map || !RegExp(r'^[A-Z]{3}$').hasMatch(k)) return;
