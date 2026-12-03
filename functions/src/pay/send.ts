@@ -154,7 +154,7 @@ export const payResolve = onCall(async (req) => {
 
 // ───────────────────────────── Limits ─────────────────────────────
 
-async function limitsFor(uid: string, currency: string) {
+export async function limitsFor(uid: string, currency: string) {
   const [kyc, holds, rate] = await Promise.all([
     db().doc(`kyc/${uid}`).get(), db().doc(`payout_holds/${uid}`).get(), storedUsdRate(currency),
   ]);

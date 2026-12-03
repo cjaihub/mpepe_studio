@@ -81,6 +81,12 @@ Design: `docs/payments/platform/` (architecture, security model, schema and API,
   @name or a sealed Oneova code, every payment signed by the phone's key after face or fingerprint,
   daily limits by level, quiet risk checks. Server and app calls done with tests; screens next.
   Needs a Cloud KMS key for the code seal (with approval).
+- 🔨 D6. Oneova cards (`docs/payments/CARDS.md`), same branch: make an Oneova Visa card in a few
+  taps (18+, ID check, face or fingerprint), details for 30 s behind face or fingerprint with
+  screenshots blocked, freeze, limits and switches, card pocket, purchase list. Every purchase
+  is approved by our ledger, test cards spend test money only. One partner adapter; only the
+  test partner exists (no real card numbers). Server, tests and screens done; not deployed.
+  Next: a real card partner's sandbox once signed.
 - 🔨 D1. Device binding: built and deployed to `mpepe-2b4bd`, ready to try on a phone.
   - Server `functions/src/pay/devices.ts` (+ pure checks and tests in `devicesLogic.ts`): challenge,
     register with Google key attestation (secure chip, our app, our challenge, needs a biometric,

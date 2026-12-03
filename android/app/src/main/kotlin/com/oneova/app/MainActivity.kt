@@ -162,6 +162,17 @@ class MainActivity : FlutterFragmentActivity() {
         DeviceKeyChannel(this, flutterEngine.dartExecutor.binaryMessenger)
         // KYC country detector: SIM, network and on-device geocoder (CountrySignalsChannel.kt).
         CountrySignalsChannel(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        // Oneova card details: block screenshots and screen recording while they show.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.oneova.app/secure_window").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "secure" -> {
+                    if (call.arguments == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         // Live Studio "Share to table": mediaProjection foreground service.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.oneova.app/live_screen_capture").setMethodCallHandler { call, result ->

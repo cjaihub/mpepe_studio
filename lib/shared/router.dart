@@ -124,6 +124,9 @@ import '../social_hub/money/plans_screen.dart';
 import '../social_hub/money/withdraw_screen.dart';
 import '../social_hub/money/scan_to_pay_screens.dart';
 import '../social_hub/money/oneova_pay_home_screen.dart';
+import '../pay/cards/oneova_cards_screen.dart';
+import '../pay/cards/create_card_screen.dart';
+import '../pay/cards/card_settings_screen.dart';
 import '../security/screens/security_center_screen.dart';
 import '../auth/security/login_activity_screen.dart';
 import '../auth/security/sign_in_methods_screen.dart';
@@ -550,6 +553,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/wallet/receive', redirect: _requireAuth, builder: (context, state) => const ReceivePayScreen()),
       GoRoute(path: '/wallet/verify', redirect: _requireAuth, builder: (context, state) => const KycScreen()),
       GoRoute(path: '/wallet/payments', redirect: _requireAuth, builder: (context, state) => const PaymentsHistoryScreen()),
+      // Oneova cards: make, see, freeze, limits, pocket, purchases.
+      GoRoute(path: '/wallet/cards', redirect: _requireAuth, builder: (context, state) => const OneovaCardsScreen()),
+      GoRoute(path: '/wallet/cards/new', redirect: _requireAuth, builder: (context, state) => const CreateCardScreen()),
+      GoRoute(
+        path: '/wallet/cards/:id/settings',
+        redirect: _requireAuth,
+        builder: (context, state) => CardSettingsScreen(cardId: state.pathParameters['id']!),
+      ),
       // Back from a partner's payment page (oneova://app/pay/done).
       GoRoute(path: '/pay/done', redirect: (context, state) => '/wallet/payments'),
       GoRoute(path: '/id', redirect: _requireAuth, builder: (context, state) => OneovaIdScreen(openShare: state.uri.queryParameters['share'] == '1')),
