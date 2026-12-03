@@ -16,16 +16,16 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 
 ---
 
+## Decided (CJ Josh, 2026-12-04)
+- **Admin from the app is a link out.** People with the admin role see one extra row, "Admin", in
+  Me › Settings. It opens oneova.site/admin in the browser, already signed in. The public app keeps no
+  admin screens; all admin work happens on the website.
+
 ## Decisions still open
 
 My suggestion is in **bold**. Nothing below is built until you choose.
 
-1. **"Admin accessible in app": what did you mean?**
-   - **A. A link out (suggested).** People with the admin role see one extra row, "Admin", in Me ›
-     Settings. It opens oneova.site/admin in the browser, already signed in. The public app keeps no admin
-     screens, as the current rule says.
-   - B. A few admin-only screens inside the app (for example the job review queue and disputes) for quick
-     work from the phone. More to build and to keep safe, and it breaks the "admin only on the website" rule.
+1. *(decided, see above)*
 2. **Fees.** Suggested, in plain words:
    - **Freelance and project work: the worker keeps 90%**, Oneova keeps 10% of each paid milestone.
      After a worker has earned USD 1,000 from the same hirer, it drops to **5%** for that hirer (rewards
@@ -418,7 +418,8 @@ Docs. Every admin action is a server call that checks the admin role (as `requir
 - **Numbers**: jobs posted, filled, time to first applicant, time to hire, disputes, top skills by
   country.
 
-And in the app (decision 1, suggestion A): admins see one "Admin" row that opens this site.
+And in the app (decided): admins see one "Admin" row in Me › Settings that opens this site. Nobody
+else sees it, and the website checks the admin role again on every action.
 
 ---
 
