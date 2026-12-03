@@ -39,13 +39,58 @@ export const intentTtlMs = (kind: CollectKind) => (kind === 'hosted' ? 45 * 60_0
 /** Which partners have keys right now (and whether the sandbox / wallet are on). */
 export interface PayConfig {
   sandbox: boolean;
-  /** Stored-value Oneova balance: needs an e-money licence. */
+  /** Stored-value Oneova balance in some form (test money or the licensed one). */
   wallet: boolean;
   mpesa: boolean;
   momo: boolean;
   flutterwave: boolean;
   paystack: boolean;
+  /**
+   * Countries where real money is switched on (PAY_LIVE_COUNTRIES). Every
+   * other country runs on test money only. Empty = test money everywhere.
+   */
+  liveCountries?: string[];
+  /** The partner's keys move real money (production keys), not test money. */
+  mpesaLive?: boolean;
+  momoLive?: boolean;
+  flutterwaveLive?: boolean;
+  paystackLive?: boolean;
+  /** The licensed stored balance is on for real money (PAY_WALLET_ENABLED). */
+  walletReal?: boolean;
 }
+
+// ───────────────────────────── Test money vs real money ─────────────────────────────
+
+/**
+ * Real money and test money never mix. A country is either on real money
+ * (listed in PAY_LIVE_COUNTRIES) or on test money. In a test-money country
+ * only test partners (the sandbox, partner test keys) are offered and every
+ * balance lives in the separate test balances; in a real-money country only
+ * partners with real keys are offered and the test sandbox is never used.
+ */
+export type MoneyMode = 'real' | 'test';
+
+/** Parses PAY_LIVE_COUNTRIES ("KE, ug") into upper-case country codes. */
+export function parseLiveCountries(raw: string | undefined): string[] {
+  return [...new Set(String(raw ?? '').split(/[\s,;]+/).map((c) => c.trim().toUpperCase()).filter((c) => /^[A-Z]{2}$/.test(c)))];
+}
+
+export const moneyModeFor = (country: string, cfg: PayConfig): MoneyMode =>
+  (cfg.liveCountries ?? []).includes(String(country).toUpperCase()) ? 'real' : 'test';
+
+/** Whether a stored Oneova balance can be used in this mode. */
+export const walletOn = (mode: MoneyMode, cfg: PayConfig) => (mode === 'real' ? cfg.walletReal === true : cfg.wallet);
+
+/** Partner keys are test keys unless they say otherwise (Flutterwave "_TEST", Paystack "sk_test_"). */
+export const flutterwaveKeyIsLive = (key: string) => !!key && !/_TEST/i.test(key);
+export const paystackKeyIsLive = (key: string) => key.startsWith('sk_live_');
+
+/**
+ * Which money a stored intent, payout or order moved. New documents always
+ * carry `test`; documents from before the switch don't, and they are all test
+ * money (no partner had real keys and no country was on real money then).
+ */
+export const modeOf = (test: unknown): MoneyMode => (test === false ? 'real' : 'test');
 
 export interface PayMethod {
   /** Stable id the app sends back, e.g. `momo:MTN`, `card`, `bank`, `balance`. */
@@ -57,6 +102,7 @@ export interface PayMethod {
   network?: string;
   /** The payer types their phone number (prompt rails). */
   needsPhone: boolean;
+  /** Test money (the sandbox or a partner's test keys): nothing real moves. */
   sandbox?: boolean;
 }
 
@@ -67,35 +113,74 @@ export const currencyFor = (country: string) => AFRICA[country]?.currency ?? 'US
 
 /**
  * Ways to pay in [country], best first. A rail appears only when a partner
- * with keys can take it; with the sandbox on, every rail appears and is
- * served by the sandbox instead.
+ * with keys can take it. In a test-money country only test partners are used
+ * (the sandbox serves any rail no test partner covers); in a real-money
+ * country only partners with real keys are used. Every method says which
+ * money it moves (`sandbox: true` = test money).
  */
 export function methodsFor(country: string, cfg: PayConfig): PayMethod[] {
   const a = AFRICA[country];
+  const mode = moneyModeFor(country, cfg);
+  const real = mode === 'real';
+  // A partner is usable only when its keys match the country's money.
+  const mpesa = cfg.mpesa && (cfg.mpesaLive === true) === real;
+  const momo = cfg.momo && (cfg.momoLive === true) === real;
+  const flw = cfg.flutterwave && (cfg.flutterwaveLive === true) === real;
+  const ps = cfg.paystack && (cfg.paystackLive === true) === real;
+  const sandbox = cfg.sandbox && !real;
   const out: PayMethod[] = [];
+  const tag = (m: PayMethod): PayMethod => (real ? m : { ...m, sandbox: true });
   const sbx = (m: Omit<PayMethod, 'provider' | 'sandbox' | 'kind'>): PayMethod => ({ ...m, kind: 'prompt', provider: 'sandbox', sandbox: true });
 
   for (const n of a?.networks ?? []) {
     const id = `momo:${n.id}`;
     const base = { id, rail: 'mobile_money' as const, label: n.label, network: n.id };
-    if (n.id === 'MPESA' && country === 'KE' && cfg.mpesa) out.push({ ...base, provider: 'mpesa', kind: 'prompt', needsPhone: true });
-    else if (n.id === 'MTN' && MOMO_COUNTRIES.includes(country) && cfg.momo) out.push({ ...base, provider: 'mtn_momo', kind: 'prompt', needsPhone: true });
-    else if (cfg.flutterwave) out.push({ ...base, provider: 'flutterwave', kind: 'hosted', needsPhone: true });
-    else if (cfg.paystack && PAYSTACK_COUNTRIES.includes(country) && n.paystack) out.push({ ...base, provider: 'paystack', kind: 'hosted', needsPhone: true });
-    else if (cfg.sandbox) out.push(sbx({ ...base, needsPhone: true }));
+    if (n.id === 'MPESA' && country === 'KE' && mpesa) out.push(tag({ ...base, provider: 'mpesa', kind: 'prompt', needsPhone: true }));
+    else if (n.id === 'MTN' && MOMO_COUNTRIES.includes(country) && momo) out.push(tag({ ...base, provider: 'mtn_momo', kind: 'prompt', needsPhone: true }));
+    else if (flw) out.push(tag({ ...base, provider: 'flutterwave', kind: 'hosted', needsPhone: true }));
+    else if (ps && PAYSTACK_COUNTRIES.includes(country) && n.paystack) out.push(tag({ ...base, provider: 'paystack', kind: 'hosted', needsPhone: true }));
+    else if (sandbox) out.push(sbx({ ...base, needsPhone: true }));
   }
 
-  if (cfg.flutterwave) out.push({ id: 'card', rail: 'card', provider: 'flutterwave', kind: 'hosted', label: 'Debit or credit card', needsPhone: false });
-  else if (cfg.paystack && PAYSTACK_COUNTRIES.includes(country)) out.push({ id: 'card', rail: 'card', provider: 'paystack', kind: 'hosted', label: 'Debit or credit card', needsPhone: false });
-  else if (cfg.sandbox) out.push(sbx({ id: 'card', rail: 'card', label: 'Debit or credit card', needsPhone: false }));
+  if (flw) out.push(tag({ id: 'card', rail: 'card', provider: 'flutterwave', kind: 'hosted', label: 'Debit or credit card', needsPhone: false }));
+  else if (ps && PAYSTACK_COUNTRIES.includes(country)) out.push(tag({ id: 'card', rail: 'card', provider: 'paystack', kind: 'hosted', label: 'Debit or credit card', needsPhone: false }));
+  else if (sandbox) out.push(sbx({ id: 'card', rail: 'card', label: 'Debit or credit card', needsPhone: false }));
 
   if (a?.bank) {
-    if (cfg.flutterwave) out.push({ id: 'bank', rail: 'bank', provider: 'flutterwave', kind: 'hosted', label: 'Bank transfer', needsPhone: false });
-    else if (cfg.paystack && PAYSTACK_COUNTRIES.includes(country)) out.push({ id: 'bank', rail: 'bank', provider: 'paystack', kind: 'hosted', label: 'Bank transfer', needsPhone: false });
+    if (flw) out.push(tag({ id: 'bank', rail: 'bank', provider: 'flutterwave', kind: 'hosted', label: 'Bank transfer', needsPhone: false }));
+    else if (ps && PAYSTACK_COUNTRIES.includes(country)) out.push(tag({ id: 'bank', rail: 'bank', provider: 'paystack', kind: 'hosted', label: 'Bank transfer', needsPhone: false }));
   }
 
-  if (cfg.wallet) out.unshift({ id: 'balance', rail: 'balance', provider: 'oneova', kind: 'instant', label: 'Oneova balance', needsPhone: false });
+  if (walletOn(mode, cfg)) out.unshift(tag({ id: 'balance', rail: 'balance', provider: 'oneova', kind: 'instant', label: 'Oneova balance', needsPhone: false }));
   return out;
+}
+
+/** Every non-zero amount in a balances document: currency × bucket. */
+export function balanceEntries(data: Record<string, unknown> | undefined, buckets: Bucket[] = ['available', 'pending', 'locked']): { currency: string; bucket: Bucket; amountMinor: number }[] {
+  const out: { currency: string; bucket: Bucket; amountMinor: number }[] = [];
+  for (const [currency, v] of Object.entries(data ?? {})) {
+    if (!/^[A-Z]{3}$/.test(currency) || typeof v !== 'object' || v === null) continue;
+    for (const bucket of buckets) {
+      const n = (v as Record<string, unknown>)[bucket];
+      if (typeof n === 'number' && Number.isSafeInteger(n) && n !== 0) out.push({ currency, bucket, amountMinor: n });
+    }
+  }
+  return out;
+}
+
+/**
+ * Lines that empty [account]'s [entries] into [sink] (a system account), so a
+ * test balance can be closed with a balanced posting.
+ */
+export function emptyBalanceLines(account: string, entries: { currency: string; bucket: Bucket; amountMinor: number }[], sink: string): LedgerLine[] {
+  const lines: LedgerLine[] = [];
+  const perCurrency = new Map<string, number>();
+  for (const e of entries) {
+    lines.push({ account, currency: e.currency, amountMinor: -e.amountMinor, bucket: e.bucket });
+    perCurrency.set(e.currency, (perCurrency.get(e.currency) ?? 0) + e.amountMinor);
+  }
+  for (const [currency, sum] of perCurrency) if (sum !== 0) lines.push({ account: sink, currency, amountMinor: sum });
+  return lines;
 }
 
 /** Top-up limits, in USD-equivalent major units (checked against the local amount × rate). */

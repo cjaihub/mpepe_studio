@@ -448,8 +448,7 @@ class _OneovaPayHomeScreenState extends ConsumerState<OneovaPayHomeScreen> {
             ),
           ),
         ),
-        item(Icons.credit_card_rounded, 'Cards', () => _comingSoon(Icons.credit_card_rounded, 'Your Oneova card',
-            'A digital card in Oneova’s design is coming with our card-issuing partner. We never show sample card numbers.')),
+        item(Icons.credit_card_rounded, 'Cards', () => context.push('/wallet/cards')),
         item(Icons.settings_rounded, 'Settings', _settings),
       ]),
     );

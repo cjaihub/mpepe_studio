@@ -1,0 +1,57 @@
+# One Oneova account: send, request, receive
+
+No phone number and no PIN. People pay each other by **@name** or by their **Oneova code**,
+and every payment is approved on the payer's own phone with face or fingerprint.
+
+## How a payment works
+
+1. The app sends who (an @name or a code) and how much to `paySendPrepare`.
+2. The server finds the person and returns their **name and photo** to show first. It also fixes
+   the money (test or real, same currency), runs the daily limit and quiet risk checks, and returns
+   the exact bytes the phone must sign. Prepared payments last 5 minutes.
+3. The person approves with face or fingerprint. The key inside the phone's secure chip signs
+   those bytes (`PaymentDeviceService.approve`). The bytes hold every detail, so a changed amount,
+   receiver or money type makes the approval useless.
+4. `paySendConfirm` checks the signature against the phone registered for payments, checks the
+   balance and limits again, and moves the money once (`send_{id}` in the ledger).
+
+## Limits (from the plan; shown in US dollars, applied in local money)
+
+| Level | How | Pay per day | Most kept in balance | Withdraw per day |
+|---|---|---|---|---|
+| Basic | account, 18 or older | $50 | none | none |
+| Verified | ID and selfie approved | $300 | $500 | $200 |
+| Trusted | verified 30 days, nothing on hold | $1,000 | $2,000 | $1,000 |
+
+"Most kept in balance" applies to real money only. Withdraw limits are written down here but
+not applied to withdrawals yet (piece 8).
+
+## Quiet risk checks
+
+Most payments just go. A payment over half the day's limit, or a first payment of a good size to
+someone new, or a good size from an account less than a day old, needs the **stronger approval**: a
+phone that is past its first 24 hours. Going over the day's limit, or 8 payments in 10 minutes, is
+stopped with a plain message.
+
+## The Oneova code
+
+`OV1.<code id>.<seal>`, shown as a QR, a link (`https://oneova.site/pay/<code>`) or a small pay file.
+
+- The seal is made by a P-256 key kept in **Cloud KMS** (`PAY_CODE_KMS_KEY`); the private key never
+  leaves Google's key store. A changed letter or a code made elsewhere fails the check.
+- The code holds no money, no password and no personal details; the server maps it to the owner.
+- `payCodeMine({ renew: true })` makes a new code and the old one stops working everywhere.
+- Until `PAY_CODE_KMS_KEY` is set, codes say "opens soon" and people pay by @name.
+
+## Requests
+
+`payRequestCreate` asks someone for money; they get a notification and pay it through
+`paySendPrepare({ requestId })`, which takes who and how much from the request.
+`payRequestDecline` declines (payer) or cancels (requester).
+
+## Not done yet
+
+- The app screens (send, request, my code, pay file) use these calls; screens come next.
+- Sending between countries or currencies (piece 7).
+- The Cloud KMS key must be created (needs your OK): key ring `oneova-pay`, key `pay-code-seal`,
+  purpose asymmetric sign, EC P-256 SHA-256, and the functions service account allowed to sign.

@@ -2437,6 +2437,41 @@ service cloud.firestore {
       allow read: if isSignedIn() && request.auth.uid == uid;
       allow write: if false;
     }
+    // Test money (sandbox, partner test keys) lives apart from real money.
+    match /pay_test_balances/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    match /pay_test_business_balances/{uid} {
+      allow read: if isSignedIn() && request.auth.uid == uid;
+      allow write: if false;
+    }
+    // Sending between Oneova accounts: the sender and the receiver read it.
+    match /pay_sends/{sendId} {
+      allow read: if isSignedIn() && (resource.data.uid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow write: if false;
+    }
+    match /pay_requests/{requestId} {
+      allow read: if isSignedIn() && (resource.data.requesterUid == request.auth.uid || resource.data.payerUid == request.auth.uid);
+      allow write: if false;
+    }
+    // Oneova codes and daily limit counters: server only.
+    match /pay_codes/{codeId} { allow read, write: if false; }
+    match /pay_code_owner/{uid} { allow read, write: if false; }
+    match /pay_limits/{id} { allow read, write: if false; }
+    // Oneova cards: the owner reads their own cards and purchases; only the server writes.
+    // No card number or security code is ever stored (functions/src/pay/cards).
+    match /pay_cards/{cardId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /pay_card_txns/{id} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /pay_card_events/{id} { allow read, write: if false; }
+    match /pay_card_actions/{id} { allow read, write: if false; }
+    match /pay_card_views/{id} { allow read, write: if false; }
     match /pay_payouts/{payoutId} {
       allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
       allow write: if false;

@@ -63,6 +63,17 @@ class PaymentDeviceService {
 
   Future<String?> localDeviceId() async => _storage.read(key: _idKey(_uid));
 
+  /// Approves exactly [payload] (bytes the server prepared) with face or
+  /// fingerprint: the phone's secure chip signs it. Throws [DeviceKeyException]
+  /// when the person cancels, or a [StateError] when this phone isn't set up.
+  Future<({String deviceId, String signature})> approve(Uint8List payload, {required String title, String subtitle = ''}) async {
+    final uid = _uid;
+    final id = await _storage.read(key: _idKey(uid));
+    if (id == null || !await DeviceKey.exists(_alias(uid))) throw StateError('not_registered');
+    final sig = await DeviceKey.sign(_alias(uid), payload, title: title, subtitle: subtitle);
+    return (deviceId: id, signature: sig);
+  }
+
   Future<PaymentDeviceStatus> status() async {
     final a = await DeviceKey.availability();
     if (a == 'unsupported' || a == 'no_hardware') return PaymentDeviceStatus.unsupported;
