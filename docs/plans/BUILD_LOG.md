@@ -63,10 +63,17 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⛔ blocked (says why)
   prompts reach phones in the next build after 50.
 
   Left:
-  - ⛔ Server AI is down (found while checking this deploy, and it started before it): the main model
-    `google/gemini-2.5-flash` is no longer served by OpenRouter, and the backup Vertex model
-    `gemini-1.5-flash` is not available to the project, so text AI falls back to canned replies. The model
-    names are in `functions/src/vertexAi.ts`. The founder answer can only be checked live once this is fixed.
+  - ✅ Server AI is back (fixed 3 Dec 2026). OpenRouter had stopped serving `google/gemini-2.5-flash`. The
+    server now asks for `google/gemini-3.5-flash-lite` first, then `google/gemini-3.8-flash`, and moves on only
+    when a model is gone. The list is in `functions/src/vertexAi.ts`, can be changed with the `OPENROUTER_MODELS`
+    setting, and is checked by `functions/src/__tests__/ai_models.test.ts`. All 83 functions that use the AI
+    helper were redeployed on 3 Dec 2026 with the user's OK. Live check: support Ova now answers "Who built
+    Oneova?" with CJ Josh (Aboul Tuyizere).
+    `lsComment` and `lsLivekitWebhook` were left out because another session deployed them later.
+  - ⛔ The Vertex backup still fails: every model returns 404 for the project. Model access has to be turned
+    on in Google Cloud; until then OpenRouter is the only working path.
+  - The app still has old model names hard-coded in `lib/` (for example `ai_brain_service`). Fix in the next
+    build.
   - The AI settings and voice-model screens still show provider and model names. They move to the web
     admin in the Step 1 clean-up.
 
