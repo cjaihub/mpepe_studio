@@ -1,0 +1,526 @@
+# Oneova Work: jobs and hiring inside Oneova
+
+Written 2026-12-04. Plan only, nothing built or deployed yet. Waiting for CJ Josh's OK before any app code.
+Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
+
+**In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
+work** and **Hire**. People find **local jobs near them** and **remote jobs from anywhere in the
+world**, apply in one or two taps (even by voice, in their own language), and get picked because
+they **proved their skill**, not because they used the right keywords. Hirers post a job, get a short
+ranked list of proven people, talk and interview in Oneova chat and calls, and pay safely: the money is
+**held by Oneova until the work is approved**, then goes to the worker's Oneova balance and out to mobile
+money or bank. Same account, same ID check, same wallet. A web portal on **oneova.site/work** does the
+same in a browser, and everything is controlled from **oneova.site/admin**.
+
+Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). You can pick other names.
+
+---
+
+## Decisions still open
+
+My suggestion is in **bold**. Nothing below is built until you choose.
+
+1. **"Admin accessible in app": what did you mean?**
+   - **A. A link out (suggested).** People with the admin role see one extra row, "Admin", in Me ›
+     Settings. It opens oneova.site/admin in the browser, already signed in. The public app keeps no admin
+     screens, as the current rule says.
+   - B. A few admin-only screens inside the app (for example the job review queue and disputes) for quick
+     work from the phone. More to build and to keep safe, and it breaks the "admin only on the website" rule.
+2. **Fees.** Suggested, in plain words:
+   - **Freelance and project work: the worker keeps 90%**, Oneova keeps 10% of each paid milestone.
+     After a worker has earned USD 1,000 from the same hirer, it drops to **5%** for that hirer (rewards
+     long work together and keeps it on Oneova).
+   - **Hirers pay no fee on Oneova balance or mobile money.** On card payments (mostly international
+     hirers), the hirer pays a small handling fee shown before paying (the card partner's cost, about 3%).
+   - **Local day jobs and small gigs:** same 10%, or the hirer can choose **"Pay in person"**: no fee,
+     but also no held payment and no payment protection. The job page says so clearly.
+   - **Full-time and part-time positions** (salaried, paid by the employer outside Oneova): **posting is
+     free for verified hirers, up to 3 open positions**. More open positions or a "Featured" spot cost a
+     small flat price per month. No cut of anyone's salary.
+3. **How long before work is approved on its own.** When a worker submits work and the hirer says
+   nothing, **the milestone is approved automatically after 7 days** (3 days for local jobs). Protects
+   workers from hirers who vanish.
+4. **Money limits for workers.** Today a verified account can withdraw USD 200 a day and keep USD 500
+   (`LIMITS_USD` in `functions/src/pay/sendLogic.ts`). Real contracts are bigger. **Suggested: money
+   earned from a held job payment can be withdrawn up to the creator payout ceiling (USD 2,000 a day,
+   `MAX_WITHDRAW_USD`) once the person is verified, and isn't counted against the "keep" limit for 30
+   days.** Needs your OK because it is a money rule change.
+5. **Teens.** Money is 18+ already (`requireCapability('money')`). **Suggested: Work is 18+ only in this
+   version.** Later, maybe: 16–17 can show a portfolio and do unpaid school projects, never paid jobs.
+6. **Jobs that move people abroad** (for example "work in a hotel in another country"). This is where
+   the worst scams and trafficking happen. **Suggested: not allowed in this version.** Only local jobs
+   (same country, worker travels locally) and remote jobs (done from where the worker lives).
+7. **Hourly work with time tracking.** **Suggested: not in the first version.** Start with fixed price
+   and milestones (simpler, safer, works on cheap phones). Weekly hours with a simple timer and screenshots
+   the worker approves can come later.
+8. **Skills tests: who writes them?** **Suggested: Ova drafts tests per skill (Vertex AI / OpenRouter, as
+   today), an admin reviews and publishes them**, and trusted top workers can suggest questions that an
+   admin approves. No outside test company.
+
+---
+
+## 1. Where it lives
+
+- **No new tab, no change to the top row or bottom nav** (Reels | Chat | STUDIO(+) | Wallet | Me stay locked).
+- **Me tab › "Work"**: one compact row that opens the Work area (`/work`). Inside, a small switch at the
+  top: **Find work** · **Hire**. The app remembers the last side used.
+- **Public profile › "Work" section**: on anyone's profile, a thin row "Available for work · Graphic
+  design, Video editing · ★ 4.9 (23)" opens their work profile. Hidden when they're not open to work.
+- **Search** gets a **Jobs** filter and a **People to hire** filter.
+- **Ova**: "find me a driving job near me", "post a job for a plumber tomorrow in Kilimani", "how is my
+  application going?" all work by voice or text, in the person's language.
+- **Wallet**: a "Held for work" line when money is held for a contract, and work earnings show in the
+  history like other money.
+- **Chat**: each job conversation is a normal chat with a small job bar on top (title, status, next step).
+
+Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hire`, `/work/job/:id`,
+`/work/profile/:uid`, `/work/contract/:id`, `/work/apply/:jobId`, `/work/skills`, `/work/post`.
+
+---
+
+## 2. The worker's side (Find work)
+
+### Setting up a work profile (once, about 2 minutes)
+- Starts from the Oneova account: name, photo, country, languages are already known. The **verified name
+  from the ID check** (`kyc/{uid}`) shows with the blue verified badge; no second sign-up.
+- **Tell Ova what you do**: "I'm a tailor in Kisumu, I make dresses and suits, 6 years." Ova fills the
+  profile (headline, skills, years, area) and the person fixes anything with a tap. Works by voice for
+  people who don't like typing or don't have a CV.
+- **Skills**: pick from a skills list (grouped: trades, driving and delivery, care and home, farming,
+  beauty, building, tech, design, writing and languages, teaching, sales, office). Each skill shows its
+  **Skill Proof level** (section 4).
+- **Portfolio**: photos, videos, documents, links. Can reuse their own reels and photos with one tap
+  ("add to portfolio"). Each item says which skill it proves. For trades: before/after photos, a short
+  video of the work.
+- **Work history**: past jobs on Oneova fill in by themselves (with the rating). Past jobs outside Oneova
+  can be added; a past employer who is on Oneova can confirm it (then it gets a small "confirmed" tick).
+- **Endorsements**: people who hired them, or worked with them, can vouch for a skill in one line.
+  Endorsements from someone who actually paid them on Oneova count more and say so.
+- **How I work**: local, remote or both; how far they travel (2 / 5 / 10 / 25 km or the whole city);
+  days and hours; usual price ("from KES 1,500 a day", "USD 15 an hour"); time zone; languages and level.
+- **Remote ready** (only for remote): a quick internet speed check, a device check (phone only / laptop),
+  and the language level from a short test. Hirers see "Remote ready · laptop · good internet".
+- **Open to work** switch. Off means hirers can't find them and no new invites come.
+- Privacy: phone number, email and exact location are **never shown**. Hirers see the area ("Westlands,
+  Nairobi"), not the address. CV files are seen only by hirers they apply to.
+
+### Finding work
+- The Find work page opens on **For you**: a short list of jobs matched to their proven skills, with
+  three chips on top: **Near me** · **Remote** · **Saved**. More filters in one sheet: type (day job,
+  project, part-time, full-time), pay, distance, posted today, "Payment held" only, verified hirers only.
+- Each job is one compact row: title, hirer (verified badge), pay, "3 km away" or "Remote · from the UK",
+  posted time, and a small pink **Payment held** tag when the money is already held by Oneova.
+- Tapping opens the job page: what's needed, pay, when, where (area only), the skills it asks for and the
+  person's own level for each ("You: Tested ✓"), a short line **"Why this is a match for you"**, and
+  the hirer's record (jobs posted, paid on time, rating from workers).
+- **Job alerts**: a quiet notification when a strong new match appears (at most a few a day, settings
+  to change it). Later: SMS alerts for people with little data (costs money per SMS, so it's a later step).
+
+### Applying (easy on purpose)
+- **Quick apply** (local jobs and simple gigs): one tap. The profile and proofs go with it. Optional:
+  a short voice note ("I can come tomorrow at 8") in any language; the hirer hears it or reads it
+  translated (same translation as reels and chat).
+- **Proposal** (projects): price (or accept the hirer's budget), how many days, an optional milestone
+  split Ova suggests, a short note (Ova can help write it from what they say), and up to 3 portfolio items
+  picked for this job.
+- Before applying, a short check: "This job asks for a Tested level in Video editing. Take the 10-minute
+  check now?" Applying is still allowed; the hirer sees the level as it is.
+- **Fair limit**: a worker can send up to 20 applications a day (stops spam, gives hirers better lists).
+- **My applications**: Sent · Viewed · Shortlisted · Interview · Offer · Not chosen. A hirer who closes a
+  job must give a one-tap reason, so no one waits forever without an answer.
+
+### When working
+- **My work**: active contracts, the next step on each ("Submit milestone 2 by Friday"), money held,
+  money coming, money paid.
+- Submit work: files, photos, links, a note. Local jobs: the worker taps **"Job done"** and the hirer
+  confirms with a code or a tap, the same way buyers confirm deliveries today.
+
+---
+
+## 3. The hirer's side (Hire)
+
+### Who can hire
+- Any adult with a verified Oneova account (`kyc/{uid}` verified). A person hiring for themselves needs
+  only that.
+- **Companies** hire through their **business account** with the Oneova ID business check
+  (`functions/src/identity/business.ts`). Their jobs show the company name and the business badge.
+- New hirers start with limits (for example 3 open jobs, one contract at a time above USD 500) that lift
+  after paying workers on time.
+
+### Posting a job (under 2 minutes)
+- **Say it or type it**: "I need someone to paint a 3-bedroom house in Ruiru next week, budget 25,000."
+  Ova turns it into a clear job: title, what's needed, skills, place, dates, pay, and suggested
+  questions for applicants. The hirer checks and edits.
+- Job types:
+  - **Day job / gig** (local, one day to a few days): pay per day or per job.
+  - **Project** (local or remote): fixed price with milestones.
+  - **Part-time / full-time position** (local, remote or both): salary range required (no hidden pay),
+    contract type, start date. The employer pays the salary outside Oneova.
+- Choose **who can apply**: anyone, or only people at a skill level ("Tested or higher in Excel"), only
+  within X km, only in some countries or time zones, only some languages.
+- **Hold the payment now** (projects and gigs): the hirer can put the first milestone on hold when
+  posting; the job then shows the pink **Payment held** tag and gets more and better applicants.
+- Every job is checked before it goes live (section 6); most pass in seconds.
+
+### Choosing people
+- **Shortlist first**: the hirer sees the best 10 applicants ranked by skill proof and fit, each with
+  one line "why": "Proven in tiling · 31 jobs · 4.9 · 2 km away · can start Monday".
+- **Skills-first view** (on by default): the first look shows skills, proofs, ratings and price. Photo,
+  name and age details show after the hirer opens the person or shortlists them. This helps fair
+  choosing by skill. The hirer can switch it off.
+- **Invite**: the hirer can also invite proven people who didn't apply (they get one invite, can say no).
+- Compare 2–3 people side by side (skills, proofs, price, availability).
+- Simple statuses with one-tap actions: Shortlist, Message, Interview, Offer, Not this time (the person is
+  told politely, and the reason is never shared if the hirer chose "prefer not to say").
+
+### Interviews
+- **Reuse Oneova chat and calls**: "Invite to interview" sends times to pick; the worker picks one and it
+  goes into both calendars as a reminder. The interview is a normal Oneova voice or video call
+  (encrypted, as calls are today), started from the job chat.
+- **Practical check**: the hirer can ask for a short paid trial task (a small milestone) instead of or
+  after an interview.
+- After the call, Ova can write a short summary for the hirer **only if both agreed** to it at the start
+  of the call. No hidden recording.
+
+### Offer and contract
+- **Make an offer**: price, milestones (what, how much, by when), start date, place or remote, and any
+  extra terms. Ova writes the agreement in plain words from those details (a short page, not legal
+  language), in both people's languages.
+- **Both approve on their phones with face or fingerprint**, the same signed approval Oneova Pay already
+  uses (`pay/devices.ts`). The signed agreement is kept and can be downloaded as a PDF.
+- Full-time positions: the offer is a written offer letter both sign the same way; there is no held money
+  (salary is outside Oneova) unless they add a paid trial.
+
+---
+
+## 4. Skills check and matching
+
+### Skill Proof levels (shown on every skill)
+| Level | What it means | How someone gets it |
+|---|---|---|
+| **Claimed** | The person says they can do it | Adding the skill |
+| **Tested** | Passed an Oneova skill check | Test passed (section below) |
+| **Shown** | Real work reviewed and accepted as proof | Work samples or a live demo checked by a reviewer |
+| **Proven** | Paid work on Oneova with good ratings in this skill | At least 3 approved paid jobs in this skill rated 4+ |
+| **Certified** *(extra tick)* | A real certificate or licence was checked | Document checked with the issuer, or by a reviewer |
+
+Levels can go down: a run of poor ratings or a confirmed cheat removes "Proven" or "Tested".
+
+### Skill checks (tests)
+- Short (5–15 minutes), on the phone, low data, in the person's language where the skill allows it.
+- Kinds, picked per skill:
+  - **Questions** with a time limit for knowledge skills (bookkeeping rules, safety rules, grammar).
+  - **Practical task**: do a small real task and upload it (edit this 20-second clip, fix this spreadsheet,
+    translate this paragraph, write this product description). Ova marks it, a reviewer checks the
+    borderline ones.
+  - **Show it live** for trades: a short scheduled video call with a reviewer or a top worker in the
+    skill ("show me how you join these two pipes"), or a recorded video of the work being done in one take.
+  - **Language level**: short listening, reading and speaking check (helps remote jobs a lot).
+- Fair-play rules: each test is drawn from a large set of questions so no two are the same, a time limit,
+  copy-paste turned off in the test, the camera can be required for higher levels, and Ova looks for signs
+  of copied answers. One retake after 7 days, then 30 days.
+- Results are private until the person chooses to show them (they can retake before showing a low score).
+
+### Proof of work
+- Portfolio items can be sent for review as proof of a skill. A reviewer (admin or trusted top worker,
+  paid per review later) checks they're real and match the skill: no stolen photos (reverse image
+  check on our own Google Cloud), no AI-made fakes passed off as real work.
+- Certificates and licences (driving licence, nursing licence, trade certificate, degree): uploaded to the
+  same private storage as ID photos, checked by a reviewer, and with the issuer where it has a way to check.
+
+### How matching ranks people (and jobs)
+A score for each person and job, worked out on the server (never in the app):
+1. **Skill proof** for the skills the job needs (biggest part): Proven > Shown > Tested > Claimed,
+   plus Certified when the job needs a licence.
+2. **Track record in this kind of work**: ratings, jobs finished, on time, repeat hirers.
+3. **Fit**: distance and travel range (local), time zone and hours overlap (remote), languages, price
+   within budget, available on the dates.
+4. **Reliability**: replies fast, few cancelled contracts, few disputes lost.
+5. **Room for newcomers**: a share of every shortlist (about 2 of 10) goes to the best new people who are
+   Tested or Shown but have no jobs yet, marked "New on Oneova Work". Without this, new people never start.
+
+What never counts: gender, religion, tribe or ethnicity, age (beyond 18+), or paid boosts. Paid "Featured"
+jobs are labelled and never change how people are ranked. The text of the job and the profile still
+helps (Ova understands meaning, not just exact words), using the same meaning search already used in
+`globalSemanticSearch`.
+
+For workers, jobs are ranked the same way from the other side, plus how well the hirer pays and treats
+workers.
+
+---
+
+## 5. Ratings, reviews and endorsements
+
+- After every finished or ended contract, **both sides rate each other** within 14 days: stars plus 2–3
+  quick points (for workers: quality, on time, communication; for hirers: clear brief, paid on time,
+  respectful), and an optional short comment.
+- **Both reviews appear at the same time** (after both are in, or after 14 days), so no one rates in
+  revenge.
+- Only paid work on Oneova can be reviewed. No reviews from strangers, no buying reviews.
+- A person can reply once, publicly, to a review about them. Reviews with insults, personal data or lies
+  can be reported and removed by admins (with a reason kept).
+- **Job success**: one simple number per worker: of their contracts, how many ended well. Shown as
+  "96% of jobs ended well".
+- **Badges** (pink accents, small): Verified (ID check), Business verified, Remote ready, Top rated (top
+  10% in a skill with 10+ jobs), Fast reply, Rising (new and doing well). Kept few, so they mean something.
+
+---
+
+## 6. Trust and safety
+
+### Fake jobs and scams
+- **Every new job is checked** before it goes live: Ova reads it for scam signs and either lets it
+  through, sends it to the admin review queue, or blocks it with a plain reason. Known signs:
+  - asking the worker to **pay anything** (registration fee, training fee, uniform, "processing", visa),
+  - pay far above normal for the work ("earn USD 500 a day from home"),
+  - moving to another app or asking for phone numbers or ID copies early,
+  - travel abroad, "free visa", or jobs for young women far from home (see decision 6),
+  - copy-pasted jobs seen elsewhere from other accounts, many jobs from a brand-new account.
+- **Rule in plain words, everywhere: "No real job on Oneova ever asks you to pay to get it."** It shows
+  on job pages and in the first job chat.
+- New hirers' first jobs go through review, and hirers who **hold the payment** first get a faster check.
+- In job chats, Oneova gently warns (doesn't block) when someone shares a phone number, an outside payment
+  link, or asks to pay outside Oneova: "Paying outside Oneova means no payment protection."
+- A pattern of reports or of workers saying "this hirer didn't pay" freezes the hirer's jobs until an
+  admin looks.
+
+### Fake profiles
+- Applying for paid work and hiring both need the ID check (name on ID = name on work profile, face
+  matched to the ID; `functions/src/creator/kyc.ts`).
+- One person, one work profile: duplicate checks on ID number, face, device and payout method.
+- Portfolio and certificate checks (section 4). AI-made "work samples" are not accepted as proof.
+- Fake reviews are blocked by design (paid work only); rings of accounts rating each other are flagged.
+
+### Safety for local in-person jobs
+- Worker's exact address is never shown; the job's exact place is shown only after an offer is accepted.
+- **"Going to a job"** button: shares the job place and expected end time with a trusted contact, and
+  sends a check-in ("All good?") at the end time. No answer → the trusted contact is told.
+- Safety tips on the first in-person job (meet in a public place first, tell someone where you are).
+- Domestic and care work: hirer must be verified, the worker sees the hirer's record and reviews from
+  other workers, and an emergency "I need help" in the job chat reaches the trust team.
+
+### Fair treatment
+- Salary range required on positions. Pay below a minimum the admin sets per country and job type is
+  blocked ("This pay is below what Oneova allows for this work in Kenya").
+- Workers can report a hirer for harassment, unpaid work or unsafe work; these go to the top of the queue.
+
+---
+
+## 7. Money and fees (plain words)
+
+### How a paid job works
+1. **Hirer puts money on hold.** For each milestone (or the whole gig) the hirer pays into Oneova with
+   mobile money, card, bank or their Oneova balance (the existing pay-in flow, `payCreate` in
+   `functions/src/pay/intents.ts`, with a new purpose: work). The money sits **on hold for this contract**,
+   not with the worker and not spendable by the hirer. Both see "KES 20,000 held for Milestone 1".
+2. **Worker does the work** and submits it.
+3. **Hirer approves** (or asks for changes, up to 2 times, or opens a dispute). No answer in 7 days (3
+   for local jobs) = approved automatically.
+4. **Money is released**: the worker gets their share in their **Oneova balance** at once; Oneova's fee
+   goes to Oneova. The worker withdraws to mobile money or bank with the existing withdrawal
+   (`payWithdraw`, `functions/src/pay/balancePayouts.ts`, verified payout method from the ID check).
+5. **Cancelling**: if the contract is cancelled before work is submitted and both agree, the held money
+   goes back to the hirer. If they don't agree, it's a dispute (section 8).
+
+Built the same way as shop orders today (`escrow:{orderId}` in `functions/src/commerce/orderEscrow.ts`):
+the money is held in its own ledger account `job:{contractId}:{milestoneId}` in `pay_ledger`, every move
+is written once (a double tap can't pay twice), and **the amount always comes from the server**, never
+from the app.
+
+### Fees
+See decision 2. Every screen that involves money shows, before anyone pays, in one line:
+"You pay KES 20,000 · Wanjiru gets KES 18,000 · Oneova fee KES 2,000." No hidden charges.
+
+### Test money stays apart
+The current rule stays: countries not in `PAY_LIVE_COUNTRIES` run on test money. **A contract uses one
+kind of money only.** If the hirer or the worker is in a test-money country, the whole contract is on
+test money and says "Test money" on every screen. Real money and test money never meet.
+
+### Hirers abroad paying workers in Africa (cross-border)
+- The hirer pays in their own money by card (the card partners already wired: Flutterwave, Paystack;
+  mobile money where the hirer is in Africa). The contract has **one contract currency**, usually US
+  dollars for international jobs, chosen when the offer is made.
+- The money is held in that currency. When it's released, the worker can keep it in US dollars in their
+  Oneova balance, or change it to their own money at the day's rate (`fx_rates/USD`, refreshed every hour
+  by `fxRefresh`), shown before they accept: "USD 200 → about KES 25,700 today".
+- Withdrawing to mobile money or bank uses the local payout partner as today. The worker always sees what
+  will arrive on their phone before confirming.
+- Card payments from abroad can be taken back by the card owner's bank for some weeks. To protect workers:
+  a card payment from a new hirer is held a little longer before the worker can withdraw it (7 days, the
+  same hold creators have now), and Oneova carries the risk of a taken-back payment for approved work,
+  then blocks that hirer.
+- Paying between two African countries (a hirer in Nigeria, a worker in Kenya) works the same way, with
+  the contract currency in either side's money or US dollars.
+
+### Age and checks
+- Holding money, getting paid and withdrawing all go through `requireCapability('money')` (18+), the ID
+  check, the device approval with face or fingerprint, and the existing limits and fraud checks.
+- Earnings statement per month and per year (downloadable) for each worker, for their own tax. Taking tax
+  off at source is per country and comes later.
+
+---
+
+## 8. Disputes (when something goes wrong)
+
+1. **Talk first.** "Something's wrong" in the contract opens a short guided sheet: what happened, what
+   would fix it (redo, part payment, full refund, full payment). The other side has 3 days to answer.
+   Many end here with a **split** both accept (for example 60% to the worker, 40% back to the hirer).
+2. **Oneova help.** If they don't agree, the case goes to the trust team: both sides upload proof (the
+   chat history, files, photos, the agreement and what was delivered are attached automatically). Ova
+   writes a fair summary for the reviewer; **a person decides**, never Ova alone.
+3. **Decision within 7 days** in most cases, explained in plain words, with the money released or
+   returned as decided. One appeal, looked at by a different admin.
+- While a dispute is open the held money stays held. A worker who did the work and was approved
+  (or auto-approved) is protected: that money can't be pulled back except for proven fraud.
+- Losing many disputes lowers reliability and can freeze an account.
+
+---
+
+## 9. Web portal (oneova.site/work)
+
+Part of the existing site (`documentation_web/`, served on oneova.site), same Oneova sign-in.
+- **Public job pages** (`/work/job/:id`): anyone can read a job and share the link; search engines can
+  find them, which brings new users. Applying asks to sign in or get the app.
+- **Find work and search** on the web, the same filters as the app.
+- **Public work profiles** (`/work/:handle`): skills with Skill Proof levels, portfolio, reviews, badges,
+  and the "Check this ID" link to the existing Oneova ID check page (`/verify`). Workers can put this link
+  on their CV and social pages.
+- **Hirer desk** (made for laptops, for companies and international hirers): post jobs, see applicants
+  in a table, compare, message (synced with the app's chat), schedule interviews, send offers, hold and
+  release payments by card or balance, download agreements and receipts.
+- **Worker desk**: proposals with file uploads from a computer (useful for remote work), contracts,
+  earnings.
+- Same look as the rest of oneova.site: blue first, pink accents, compact rows, light and dark.
+
+---
+
+## 10. Admin tools (oneova.site/admin)
+
+New sections in `documentation_web/src/admin/AdminDashboard.jsx`, next to Feedback, Support tickets and
+Docs. Every admin action is a server call that checks the admin role (as `requireAdmin` in
+`functions/src/identity/common.ts` does) and writes an audit record (who, what, when, why).
+- **Jobs**: the review queue (jobs Ova flagged or from new hirers), with approve / ask for changes /
+  remove + reason. Search all jobs, take any job down.
+- **Reports and safety**: reports on jobs, hirers, workers and chats, sorted by danger; freeze or ban
+  accounts; see the account's history.
+- **People**: a person's work profile, levels, reviews, contracts, disputes, money held; change a skill
+  level with a reason.
+- **Skill checks**: the list of skills; tests per skill (questions, practical tasks, pass marks); review
+  Ova's drafted questions; see pass rates and cheating flags; book reviewers for live checks.
+- **Proof reviews**: portfolio items, certificates and live-check videos waiting for a decision.
+- **Disputes desk**: each case with both sides' proof and Ova's summary; buttons to release, refund or
+  split. Any decision above an amount you set (for example USD 500) needs **a second admin to approve**.
+- **Money view**: total held right now, released, refunded, fees earned, per country and per currency;
+  test money shown apart.
+- **Settings**: fees, auto-approve days, newcomer share, minimum pay per country and job type, allowed
+  countries and categories, application limits, scam words list. Changes take effect without an app update
+  (`work_settings/config`).
+- **Numbers**: jobs posted, filled, time to first applicant, time to hire, disputes, top skills by
+  country.
+
+And in the app (decision 1, suggestion A): admins see one "Admin" row that opens this site.
+
+---
+
+## 11. What makes it stand out (Oneova's own way)
+
+- **Skill first, proof first**: levels that mean something, and a fair share of every shortlist for
+  newcomers.
+- **Voice and own language**: set up a profile, apply and post a job by talking, in Swahili, Hausa,
+  French, Amharic and more; the other side reads it in theirs.
+- **Works for people without a CV**: a tailor, mechanic or farmer proves skill with photos, a short video
+  and a live check.
+- **Local and world in one place**: the same profile gets a plumbing job 3 km away and a remote
+  translation job from abroad.
+- **Payment held before work starts**, paid to mobile money, with pay shown up front in the worker's money.
+- **Low data**: lists are text first, images load on tap, works on cheap phones.
+- **Already in the app people use every day**: reels can be a portfolio, chat is where they already talk,
+  and the wallet is already there.
+
+---
+
+## 12. Firestore and Functions (in build order)
+
+Each phase is built, checked (`flutter analyze`, guard test, function tests) and recorded in
+`docs/plans/BUILD_LOG.md` before the next one starts. Server functions use test money first. **No deploy
+without your OK.**
+
+### New collections (server-written where it matters)
+| Collection | Holds | Who writes |
+|---|---|---|
+| `work_profiles/{uid}` | headline, skills claimed, how I work, open to work, area (rough place, geohash) | owner (checked fields) |
+| `work_profiles/{uid}/portfolio/{id}` | portfolio items and which skill each proves | owner |
+| `work_skills/{uid}` | Skill Proof level per skill, job success, badges | server only |
+| `work_history/{uid}/items/{id}` | past jobs (Oneova ones server-written; outside ones owner-written) | both, as marked |
+| `endorsements/{id}` | who vouches for whom, for which skill | server (via call) |
+| `skill_tests/{testId}` | questions, tasks, pass marks (questions never sent all at once) | admins only |
+| `skill_attempts/{id}` | one test attempt, answers, mark, flags | server only |
+| `proof_reviews/{id}` | portfolio, certificate and live-check reviews | server / admins |
+| `jobs/{jobId}` | the job, status (draft, review, open, closed), checks result | server (via call) |
+| `jobs/{jobId}/applications/{uid}` | application, voice note link, status | server (via call) |
+| `contracts/{id}` | both people, terms, signed approvals, currency, money kind (test or real) | server only |
+| `contracts/{id}/milestones/{mid}` | amount, due date, status (held, submitted, approved, released) | server only |
+| `work_reviews/{id}` | ratings both ways, hidden until both are in | server only |
+| `work_disputes/{id}` | the case, proof, decision, approvals | server only |
+| `work_reports/{id}` | reports on jobs, people, chats | server (via call) |
+| `work_settings/config` | fees, limits, countries, minimum pay | admins only |
+
+Rules: every collection above added to `firestore.rules` with the same pattern as the pay and KYC
+collections (server-only writes for money, levels, reviews and contracts; owner-only reads for private
+parts). Storage: `work/{uid}/...` for portfolio (public items readable by signed-in users), certificates
+under the existing private `kyc/` style rules.
+
+### Phases
+
+**Phase 1: Work profile (no money).**
+App: Me › Work, profile setup with Ova, skills, portfolio (reuse reels), how I work, public Work section
+on profiles. Functions: `workProfileSave`, `workProfileFromVoice` (Ova fills the profile),
+`workPortfolioAdd`. Admin: People section (read-only).
+
+**Phase 2: Jobs, search and applying (no money).**
+App: post a job (with Ova), Find work (For you, Near me, Remote, Saved), job page, quick apply and
+proposals, My applications, Hire shortlist, job chats with the job bar. Functions: `workJobCreate` (with
+the scam check), `workJobUpdate`, `workJobSearch` and `workMatch` (ranking on the server, meaning search
+from `globalSemanticSearch`, geohash for distance), `workApply`, `workApplicationStatus`, `workReport`,
+`workAlertsDaily` (scheduled job alerts). Admin: Jobs review queue, Reports. "Pay in person" gigs work
+from this phase.
+
+**Phase 3: Skill checks and proofs.**
+App: skill checks (questions, practical tasks, language), proof uploads, live check booking, levels shown
+everywhere. Functions: `skillTestStart`, `skillTestAnswer`, `skillTestFinish` (Ova marks; borderline to a
+reviewer), `proofSubmit`, `proofReview` (admin), `workLevelsRecompute` (scheduled). Admin: Skill checks,
+Proof reviews.
+
+**Phase 4: Contracts and held payments (test money first).**
+App: offers, plain-words agreement, sign with face or fingerprint, milestones, hold payment, submit, approve,
+"Held for work" in Wallet. Functions: `workOfferCreate`, `workOfferAccept` (signed via `pay/devices.ts`),
+`workMilestoneFund` (new pay-in purpose `work` in `payLogic.ts` / `intents.ts`; on paid: ledger lines into
+`job:{contractId}:{milestoneId}`), `workMilestoneSubmit`, `workMilestoneApprove` (release: worker share to
+`user:{uid}`, fee to platform), `workAutoApprove` (scheduled), `workContractCancel`. Cross-border: contract
+currency, rate shown from `fx_rates/USD`, card hold for new hirers. **Needs your OK before real money is
+switched on** (decision 4 and the limits).
+
+**Phase 5: Reviews, endorsements and disputes.**
+App: two-way reviews, endorsements, job success, badges, "Something's wrong" flow, safety check-in for
+local jobs. Functions: `workReviewSubmit`, `workReviewsReveal` (scheduled), `workEndorse`,
+`workDisputeOpen`, `workDisputeRespond`, `workDisputeDecide` (admin, second admin above the set amount),
+`workSafetyCheckin`. Admin: Disputes desk, Money view.
+
+**Phase 6: Web portal.**
+oneova.site/work: public job pages and work profiles, search, hirer desk and worker desk on the same
+functions as the app.
+
+**Phase 7: Polish and later pieces.**
+Positions and featured jobs pricing, admin Settings and Numbers, SMS alerts, hourly work (decision 7),
+teen portfolios (decision 5), tax statements by country.
+
+---
+
+## 13. How we'll know it works
+
+- A new worker can set up a profile by voice in under 2 minutes.
+- A hirer gets at least 5 good applicants on a typical local job within a day.
+- Most local jobs are filled within 3 days; most remote projects within 7.
+- Under 2% of contracts end in a dispute; most disputes settle at step 1.
+- No scam job stays visible for more than a few minutes after the first report.
+- Workers are paid within minutes of approval, and withdraw to mobile money the same day.
