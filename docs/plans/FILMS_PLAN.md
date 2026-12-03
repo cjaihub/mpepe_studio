@@ -24,6 +24,10 @@ Working name in this doc: **Oneova Films** (the pass: **Oneova Films pass**). Yo
 
 ## Decisions still open
 
+0. **Creator share of ads in Reels**: suggested **55% creator / 45% Oneova** for ads between reels,
+   60/40 for ads inside a creator's long video. Boosts: paid with Oneova Pay, or coins in the app if
+   Play's rules need it.
+
 My suggestion is in **bold**.
 
 1. *(decided, see above)*
@@ -196,8 +200,41 @@ Differences from Reels, and why:
 - **Partners can bring their own sponsor** for their own films ("Presented by…"). We still review the ad.
 - Price: advertisers pay per 1,000 ads seen, with a minimum price per country set by admins. Simple
   daily budget; spending stops when the budget is used.
-- Not in this version: outside ad networks, ads that follow a person across apps, ads between
-  normal reels or in chat.
+- Not in this version: outside ad networks, ads that follow a person across apps, ads in chat.
+
+### The same ad system for Boost and for Reels earnings (CJ Josh, 2026-12-04)
+One ad system serves films, boosted posts and reels. Same advertiser page, same review, same
+counting, same money record.
+
+**Boost (pay to show a reel or post to more people)**
+- Any adult account (person, creator, shop, film partner) taps **Boost** on their own reel, post,
+  live replay, shop product or film reel.
+- Simple screen: goal (more views / more followers / visits to my shop / watch my film), who
+  (countries, cities or "near me", age band, interests from the post's topic), budget per day and
+  number of days. It shows an estimate in plain words ("about 8,000–12,000 people").
+- Pay with Oneova Pay balance or card. In the app, if Play's rules require it for this kind of
+  purchase, pay with coins instead (to be checked with the Play rules before building).
+- A person reviews the post before the boost starts (fast lane for posts that already passed checks).
+- Boosted posts show in the feed with a small "Sponsored" label, never more than about 1 in 8 reels,
+  and never to teen accounts unless the post is family-safe.
+- Results while it runs and afterwards: people reached, views, follows, profile visits, shop visits,
+  money spent, in one small card on the post.
+- Businesses can also run boosts from oneova.site/ads with more options (several posts at once,
+  saved audiences, reports).
+
+**Ads in Reels and what creators earn**
+- Short ads (up to 15 s, skippable after 5 s) can show between reels, at most 1 in every 8–10 reels,
+  only from advertisers who passed review. The same family-safe rule for teens.
+- When an ad shows right after a creator's reel, or inside a creator's longer video (over 1 minute,
+  one ad break), that creator earns a share of that ad money. Suggested: **creator 55%, Oneova 45%**
+  for ads between reels, and the same 60/40 as films for ads inside a creator's long video.
+- Who can earn: adult accounts with the identity check done, and original content (no re-uploads,
+  checked with the same fingerprint check as films). Teens can't earn money (existing 18+ check).
+- **Every post shows what it earned**: on each reel, the owner sees a small "Earnings" line (views,
+  ad money, gifts, remix coins) and taps for the detail. A "My earnings" page in Me shows totals by
+  day, by post and by source (ads, gifts, remix, subscriptions, films), and the date money becomes
+  free to withdraw. Viewers never see someone else's earnings.
+- Earnings go to the same balance and payouts as gifts today (7-day hold, mobile money or bank).
 
 ### Who gets what (suggested, see decision 3)
 All on what Oneova actually receives, after Google Play's cut and tax.
@@ -314,8 +351,8 @@ New "Films" area in the existing admin dashboard (`documentation_web/src/admin/`
 - **Titles review queue**: watch the converted copy, check rights papers, set age rating, approve.
   Shows the fingerprint result.
 - **Rights calendar**: licences ending in the next 30 days, countries per title.
-- **Ads**: advertisers to check, ads waiting for review, running campaigns, minimum prices per country,
-  pause any ad at once.
+- **Ads and boosts**: advertisers to check, ads and boosted posts waiting for review, running
+  campaigns, minimum prices per country, ad caps in the feed, creator ad share, pause any ad or boost at once.
 - **Reports and takedowns**: viewer reports, copyright claims from outside owners (a public form on
   the website), takedown in one click with a reason, kept as a record.
 - **Money**: partner balances, payouts waiting, refunds, monthly statement runs. Money actions need a
@@ -401,6 +438,14 @@ Feed: film reels go through the existing recommendation service with an age and 
 - `adCampaignSave`, `adCampaignReview` (admin), `adBudgetSweep`.
 - Partner's share of ad money added monthly to their business balance.
 - Before release: Play listing updated (ads declaration, data safety).
+
+### Step 6b: Boost and Reels earnings (same ad system)
+- `boosts/{boostId}`: owner, post, goal, audience, daily budget, days, status, spend; review status.
+- `boostCreate`, `boostPause`, `boostReview` (admin), `boostResults`; spending stops at the budget.
+- Feed: the existing recommendation service places boosted posts and reel ads with the caps above.
+- `post_earnings/{postId}/days/{yyyy-mm-dd}` (owner and admins read only): views, ad money, gifts,
+  remix coins. `creatorEarningsDaily` (scheduled) adds the creator's ad share to their balance on hold.
+- App: Boost button and results card on own posts, Earnings line on own reels, My earnings page in Me.
 
 ### Step 7: Partner money and statements
 - `film_earnings/{partnerId}/months/{yyyy-mm}`: totals per title.
