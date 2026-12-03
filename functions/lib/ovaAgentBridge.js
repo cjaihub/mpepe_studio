@@ -1071,7 +1071,7 @@ async function runModelJsonTurn(params) {
                 'X-Title': 'Oneova Agent',
             },
             body: JSON.stringify({
-                model: 'google/gemini-2.5-flash',
+                model: vertexAi_1.OPENROUTER_TEXT_MODEL,
                 response_format: { type: 'json_object' },
                 messages: [
                     { role: 'system', content: params.systemInstruction },
@@ -1199,7 +1199,7 @@ exports.ovaAgentExecuteTurn = (0, https_1.onCall)({
                             'X-Title': 'Oneova Ova Flow',
                         },
                         body: JSON.stringify({
-                            model: 'google/gemini-2.5-flash',
+                            model: vertexAi_1.OPENROUTER_TEXT_MODEL,
                             messages: [
                                 { role: 'system', content: systemInstruction },
                                 { role: 'user', content: rawText },

@@ -6,6 +6,7 @@ import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import axios from 'axios';
 import { google } from 'googleapis';
 import { limit } from './guard/protect';
+import { OPENROUTER_TEXT_MODEL } from './vertexAi';
 
 const openRouterSecret = defineSecret('OPENROUTER_API_KEY');
 
@@ -246,7 +247,7 @@ Return ONLY a strictly valid JSON array of 3 objects with properties: "title" (s
 
   try {
     const response = await axios.post('https://openrouter.ai/api/v1/chat/completions', {
-      model: 'google/gemini-pro',
+      model: OPENROUTER_TEXT_MODEL,
       messages: [{ role: 'user', content: prompt }]
     }, {
       headers: {

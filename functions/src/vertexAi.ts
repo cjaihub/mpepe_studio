@@ -1,16 +1,45 @@
 /**
- * Gemini through Vertex AI (or OpenRouter Gemini 2.5 Flash fallback when
- * Vertex AI model endpoints return 404 or are unavailable in the region).
+ * Server text AI: OpenRouter first (models in OPENROUTER_TEXT_MODELS, tried in
+ * order), then Gemini through Vertex AI (GEMINI_FLASH_MODELS, tried in order).
+ * Model names live only here, so a retired model is a one-line change, or no
+ * change at all with the OPENROUTER_MODELS / GEMINI_MODEL settings.
  */
 import { GoogleGenAI, GenerateContentParameters, GenerateContentResponse } from '@google/genai';
 
 const LOCATION = process.env.VERTEX_LOCATION || 'us-central1';
 
 export const GEMINI_FLASH_MODELS: readonly string[] = [
-  process.env.GEMINI_MODEL || 'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-1.5-flash',
+  process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-2.5-flash',
 ];
+
+/**
+ * OpenRouter text models, tried in order. The first costs the same per word as
+ * the retired google/gemini-2.5-flash; the second is the stronger backup.
+ * Override with the OPENROUTER_MODELS setting (comma-separated).
+ */
+export const OPENROUTER_TEXT_MODELS: readonly string[] = (
+  process.env.OPENROUTER_MODELS || 'google/gemini-3.5-flash-lite,google/gemini-3.8-flash'
+)
+  .split(',')
+  .map((m) => m.trim())
+  .filter(Boolean);
+
+/** The main OpenRouter text model, for code that calls OpenRouter directly. */
+export const OPENROUTER_TEXT_MODEL: string = OPENROUTER_TEXT_MODELS[0];
+
+/** True when OpenRouter says the model itself is unknown or no longer served. */
+export function isOpenRouterModelGone(status: number, body: string): boolean {
+  const b = body.toLowerCase();
+  return (
+    status === 404 ||
+    b.includes('no longer available') ||
+    b.includes('not a valid model') ||
+    b.includes('no endpoints found') ||
+    b.includes('model not found')
+  );
+}
 
 let rawClient: GoogleGenAI | null = null;
 let wrappedClient: GoogleGenAI | null = null;
@@ -26,8 +55,7 @@ function getRawVertexClient(): GoogleGenAI {
 
 /**
  * Returns a GoogleGenAI client whose `models.generateContent` automatically
- * falls back to OpenRouter (`google/gemini-2.5-flash`) if Vertex AI returns 404
- * or fails.
+ * uses OpenRouter first (OPENROUTER_TEXT_MODELS) and Vertex AI as the backup.
  */
 export function vertexAi(): GoogleGenAI {
   if (wrappedClient) return wrappedClient;
@@ -216,7 +244,6 @@ async function generateViaOpenRouter(
   const openAiTools = convertGeminiToolsToOpenAi(cfg.tools);
 
   const body: Record<string, any> = {
-    model: 'google/gemini-2.5-flash',
     messages,
   };
   if (typeof cfg.temperature === 'number') {
@@ -232,20 +259,28 @@ async function generateViaOpenRouter(
     body.tools = openAiTools;
   }
 
-  const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${orKey.trim()}`,
-      'HTTP-Referer': 'https://mpepe-2b4bd.web.app',
-      'X-Title': 'Oneova',
-    },
-    body: JSON.stringify(body),
-  });
-
-  if (!resp.ok) {
+  let resp: Response | null = null;
+  let lastError = '';
+  for (const model of OPENROUTER_TEXT_MODELS) {
+    resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${orKey.trim()}`,
+        'HTTP-Referer': 'https://mpepe-2b4bd.web.app',
+        'X-Title': 'Oneova',
+      },
+      body: JSON.stringify({ ...body, model }),
+    });
+    if (resp.ok) break;
     const errBody = await resp.text().catch(() => '');
-    throw new Error(`OpenRouter HTTP ${resp.status}: ${errBody.slice(0, 240)}`);
+    lastError = `OpenRouter HTTP ${resp.status} (${model}): ${errBody.slice(0, 240)}`;
+    // Only a missing model moves on to the next one; other errors stop here.
+    if (!isOpenRouterModelGone(resp.status, errBody)) break;
+  }
+
+  if (!resp || !resp.ok) {
+    throw new Error(lastError || 'OpenRouter request failed');
   }
 
   const data = (await resp.json()) as Record<string, any>;
@@ -289,8 +324,8 @@ async function generateViaOpenRouter(
 }
 
 /**
- * Calls OpenRouter (`google/gemini-2.5-flash`) when `OPENROUTER_API_KEY` is
- * present (or falls back to it whenever Vertex AI returns 404/unavailable).
+ * Calls OpenRouter (OPENROUTER_TEXT_MODELS) when `OPENROUTER_API_KEY` is
+ * present, then Vertex AI (GEMINI_FLASH_MODELS) if OpenRouter fails.
  */
 export async function generateVertexContent(
   params: Omit<GenerateContentParameters, 'model'> & { model?: string },

@@ -22,7 +22,7 @@ import { defineSecret } from 'firebase-functions/params';
 import * as logger from 'firebase-functions/logger';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { Type } from '@google/genai';
-import { generateVertexContent } from './vertexAi';
+import { generateVertexContent, OPENROUTER_TEXT_MODEL } from './vertexAi';
 
 export const openRouterSecret = defineSecret('OPENROUTER_API_KEY');
 
@@ -209,7 +209,7 @@ export async function translateWithOpenRouter(
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Oneova Studio' },
     body: JSON.stringify({
-      model: 'google/gemini-2.5-flash',
+      model: OPENROUTER_TEXT_MODEL,
       temperature: 0.1,
       response_format: { type: 'json_object' },
       messages: [{ role: 'user', content: translatePrompt(texts, target, source, detectSource) }],

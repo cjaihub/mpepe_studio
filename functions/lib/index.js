@@ -52,6 +52,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const axios_1 = __importDefault(require("axios"));
 const googleapis_1 = require("googleapis");
 const protect_1 = require("./guard/protect");
+const vertexAi_1 = require("./vertexAi");
 const openRouterSecret = (0, params_1.defineSecret)('OPENROUTER_API_KEY');
 admin.initializeApp();
 const db = (0, firestore_1.getFirestore)();
@@ -267,7 +268,7 @@ exports.generateAbTests = (0, https_1.onCall)({ secrets: [openRouterSecret] }, a
 Return ONLY a strictly valid JSON array of 3 objects with properties: "title" (string), "description" (string), "hashtags" (array of strings). Do not use markdown blocks, just return the raw JSON array.`;
     try {
         const response = await axios_1.default.post('https://openrouter.ai/api/v1/chat/completions', {
-            model: 'google/gemini-pro',
+            model: vertexAi_1.OPENROUTER_TEXT_MODEL,
             messages: [{ role: 'user', content: prompt }]
         }, {
             headers: {

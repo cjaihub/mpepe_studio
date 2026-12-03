@@ -16,7 +16,7 @@ import * as crypto from 'crypto';
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
 import { FieldValue, Timestamp, getFirestore } from 'firebase-admin/firestore';
-import { generateVertexContent } from './vertexAi';
+import { generateVertexContent, OPENROUTER_TEXT_MODEL } from './vertexAi';
 import { limit } from './guard/protect';
 import { OVA_IDENTITY } from './ovaIdentity';
 
@@ -1125,7 +1125,7 @@ async function runModelJsonTurn(params: {
         'X-Title': 'Oneova Agent',
       },
       body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
+        model: OPENROUTER_TEXT_MODEL,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: params.systemInstruction },
@@ -1261,7 +1261,7 @@ export const ovaAgentExecuteTurn = onCall(
                 'X-Title': 'Oneova Ova Flow',
               },
               body: JSON.stringify({
-                model: 'google/gemini-2.5-flash',
+                model: OPENROUTER_TEXT_MODEL,
                 messages: [
                   { role: 'system', content: systemInstruction },
                   { role: 'user', content: rawText },
