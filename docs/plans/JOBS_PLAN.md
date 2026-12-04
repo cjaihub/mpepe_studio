@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. Eight decisions made 2026-12-04, three new ones open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. Nine decisions made 2026-12-04, two open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -45,20 +45,21 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Skill tests are written by Ova and checked by people.** Ova drafts the tests for each skill (Vertex AI /
   OpenRouter, as today), an admin reviews and publishes them, and trusted top workers can suggest
   questions that an admin approves. No outside test company.
+- **Applying stays free, with an optional Boost.** Up to 20 applications a day, free. A worker can
+  **Boost** one application so it's pinned near the top of the hirer's list, paid from their Oneova
+  balance (a small fixed price per country, for example KES 50). At most 3 boosted per job, always
+  labelled "Boosted", and the skill ranking below them doesn't change. No monthly plan for workers in
+  this version.
 - **Hourly work is in the first version**, next to fixed price and milestones: a weekly limit of hours,
   the hirer holds each week's money first, a timer on phone and computer, hours approved weekly
   (section 7, "Hourly work").
 
 ## Decisions still open
 
-The first eight were decided on 2026-12-04 (listed above). Three new ones came with the full freelance
-tools (section 3b). My suggestion is in **bold**.
+Decisions 1–9 were decided on 2026-12-04 (listed above). Two more came with the full freelance tools
+(section 3b). My suggestion is in **bold**.
 
-9. **Paying to stand out when applying.** **Suggested: applying stays free** (up to 20 a day). A worker
-   can **Boost** one application so it's pinned near the top of the hirer's list, paid from their Oneova
-   balance (a small fixed price per country, for example KES 50), at most 3 boosted per job, always
-   labelled "Boosted", and the hirer's skill ranking below it doesn't change. No monthly plan for
-   workers in this version.
+9. *(decided, see above)*
 10. **Fee on "Bring your own client"** (a worker brings a client from outside Oneova to pay safely
     here). **Suggested: 5%** instead of 10%, because Oneova didn't find the client. Same held payment and
     dispute help.
@@ -679,7 +680,7 @@ switched on**. The higher job-earnings limits (decided above) are built here, in
 **Phase 4b: Full freelance tools on top of contracts.**
 App: contract room (bonuses, change terms, offer to many), Bring your own client pay link, Work packages
 (with package reels and Hire › Services), paid consultations, focused profiles, the hirer's record,
-screening questions, saved searches, invite list, Boost (decision 9), receipts and earnings slips.
+screening questions, saved searches, invite list, Boost (decided above), receipts and earnings slips.
 Functions: `workBonusPay`, `workTermsChange`, `workDirectContractLink`, `workPackageSave`,
 `workPackageBuy`, `workConsultBook`, `workConsultSettle` (checks both joined the call), `workBoostApply`,
 `workInvoiceMake` (on every release). Admin: packages in the Jobs queue, Boost prices per country.
