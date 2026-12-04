@@ -209,6 +209,16 @@ Plan and status:
   gifts and chat, light and dark mode. iOS cut-out (Vision `VNGenerateForegroundInstanceMaskRequest`).
 
 ## Session notes
+- 2026-12-04 (build 52, branch `claude/release-52` = build 51 + `claude/live-studio-fixes`): uploaded 1.0.0 (52) to Play internal.
+  - **Root cause of "Joining live…" forever + empty host camera:** the self-hosted LiveKit VM `oneova-livekit-1`
+    (`africa-south1-a`, `wss://34-35-100-54.sslip.io`) had been stopped since 2026-11-29; `lsToken` kept succeeding
+    every ~3 min while the room connect failed. Started again on 2026-12-02 (same IP). If lives hang again, check
+    `gcloud compute instances list --project=mpepe-2b4bd` first.
+  - **App fixes (`lib/social_hub/live/studio_v2/`):** join banner shows "Can't reach the live · Tap to retry" after a
+    fatal join error or 25 s; empty goods table only in Sell Live (`liveKind: shop`); table tag no longer cut (Spacer
+    removed); no duplicate "On the table" heading; phone comment bar drops sparkles/GIF when narrow so Send isn't covered.
+  - Building in a worktree needs the untracked `.env`, `android/key.properties`, `android/app/upload-keystore.jks`
+    and `android/play-service-account.json` from the main checkout (linked, not copied).
 - 2026-11-29 (Play org account readiness + smart permissions, branch `claude/play-org-compliance`):
   - **Play readiness:** real account deletion (`deleteMyAccount` in `functions/src/accountDeletion.ts`; refuses while wallet money, earnings or a payout is pending; keeps legally required payment records), notices before notification access and screen control, advertising ID removed from the manifest (no ads), storage permission capped at Android 12, partial photo access on Android 14+. Play Console steps in `docs/play/ORG_ACCOUNT_PLAY_CHECKLIST.md` (links use `oneova.site`). **Not deployed yet:** `firebase deploy` failed because billing is off on `mpepe-2b4bd`, and live functions were returning 500/503 on 2026-11-29.
   - **Smart permissions (`lib/shared/permissions/oneova_permissions.dart`):** one helper remembers per signed-in person on this phone what was asked and the answer. Startup asks (notifications via FCM, full-screen call alerts, Bluetooth on calls) happen once; the full-screen call page no longer opens on every launch. Tapped features explain once, then ask Android, then offer Settings when blocked. `OvaPermissions.ensure`, the mic requests (Ova sheet, voice session, voice typing, reel comments, analytics search, AI voice manager, Wispr flow) and the Live device check go through it. New **Settings → App permissions** (`/settings/permissions`, `AppPermissionsScreen`) shows Allowed / Not asked yet / Not allowed / Turned off for each one, refreshes when you come back from Android Settings, and links to Ova abilities.
