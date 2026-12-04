@@ -238,6 +238,21 @@ Plan and status:
   gifts and chat, light and dark mode. iOS cut-out (Vision `VNGenerateForegroundInstanceMaskRequest`).
 
 ## Session notes
+- 2026-12-04 (build 53, branch `claude/release-53` = build 52 + `claude/me-profile-settings` +
+  `claude/africa-films-plan` (Dashboard steps 1–3) + `claude/ova-founder-deploy` + plan docs). Me tab →
+  Profile & Settings; Earnings stat → `/dashboard?tab=money`. Uploaded 1.0.0 (53) to Play internal.
+  - **Admin website:** new "Dashboard & money" tab on oneova.site/admin
+    (`documentation_web/src/admin/DashboardMoneyAdmin.jsx`), read-only: platform totals and per-day
+    chart from `creator_daily`, new accounts/posts, money held in wallets, withdrawals by status and
+    waiting, top creators by views and gifts, account lookup (reason required, logged in
+    `admin_audit`). Server: `adminPlatformSummary`, `adminAccountLookup`
+    (`functions/src/admin/dashboardAdmin.ts`), deployed. Hosting deployed from a full copy of the
+    live site with the new build on top (no live file removed). Money control (hold/release,
+    approvals), fake-activity checks and reports are still to build.
+  - **Still not deployed:** Dashboard step 3 counters + read rules (blocked by the permission check;
+    command in the step 3 note below). Live rules were checked: identical to release 52 apart from
+    these new read rules.
+  - Status plan drafted: `docs/plans/STATUS_PLAN.md` (waiting for decisions).
 - 2026-12-04 (branch `claude/me-profile-settings`, not in a build yet): **Me tab is now Profile & Settings** (`/me`,
   `lib/social_hub/me/me_hub_screen.dart`) instead of the side drawer. Profile tab: hero card, tappable Followers ·
   Following (new `/me/follows` list) · Likes · Earnings (opens the Dashboard Money tab, `/dashboard?tab=money`; the one Dashboard), quick
