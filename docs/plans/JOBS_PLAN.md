@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04 (all job money through the Oneova Wallet), one open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04 (all job money, salaries included, through the Oneova Wallet), two open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -34,9 +34,11 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
   person" or cash option. The hirer holds the money in the Wallet before the work starts, and the worker
   is paid into their Wallet when the job is confirmed (the same "Job done" code or tap). Every job is
   protected, and the one-time USD 20 and 10% work the same everywhere.
-- **Full-time and part-time positions** (salary paid by the employer outside Oneova): posting is free for
-  verified hirers, up to 3 open positions. More open positions or a "Featured" spot cost a small flat
-  price per month. No cut of anyone's salary.
+- **Full-time and part-time positions:** posting is free for verified hirers, up to 3 open positions.
+  More open positions or a "Featured" spot cost a small flat price per month.
+- **Salaries are paid through the Oneova Wallet too** (section 7, "Salaries"). The employer puts each
+  month's pay on hold before payday, and it lands in the worker's Wallet on payday. The fee on salaries
+  is open decision 12.
 - **Work is approved on its own** when a worker submits it and the hirer says nothing: after **7 days**,
   or **3 days for local jobs**. Protects workers from hirers who vanish. Admins can change the days in
   Settings without an app update.
@@ -59,13 +61,18 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 
 ## Decisions still open
 
-Decisions 1–10 were decided on 2026-12-04 (listed above). One is left. My suggestion is in **bold**.
+Decisions 1–10 were decided on 2026-12-04 (listed above). Two are left. My suggestion is in **bold**.
 
 9. *(decided, see above: no Boost, applying always free)*
 10. *(decided, see above: the same 10%)*
 11. **Hand-picked shortlist for bigger jobs** (an Oneova talent person, helped by Ova, picks 3–5 checked
     people within 24 hours). **Suggested: free for jobs above USD 1,000 in this version**, to win serious
     hirers; later it can be a paid service for companies.
+12. **Fee on salaries.** Earlier the plan said "no cut of anyone's salary"; the worker fee is now
+    "10% of every payment". **Suggested: a lower salary fee, 3% of each salary, paid by the employer on
+    top (the worker gets the full salary)**, because 10% taken from a monthly wage is a lot for a
+    full-time worker and makes Oneova look costly next to a bank transfer. The one-time USD 20 still
+    applies from the first salary. Other options: the same 10% from the worker, or no fee on salaries.
 
 ---
 
@@ -171,7 +178,7 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
   - **Hourly** (mostly remote, also local, for example a part-time helper): a rate per hour and a most
     hours per week; paid weekly for the hours worked (section 7, "Hourly work").
   - **Part-time / full-time position** (local, remote or both): salary range required (no hidden pay),
-    contract type, start date. The employer pays the salary outside Oneova.
+    contract type, start date, payday. The salary is paid into the worker's Oneova Wallet.
   - **Job abroad** (the worker moves to another country for the job): only for checked employers and
     agencies, with every job read by a person before it goes live (section 6, "Jobs abroad").
 - Choose **who can apply**: anyone, or only people at a skill level ("Tested or higher in Excel"), only
@@ -206,8 +213,8 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
   language), in both people's languages.
 - **Both approve on their phones with face or fingerprint**, the same signed approval Oneova Pay already
   uses (`pay/devices.ts`). The signed agreement is kept and can be downloaded as a PDF.
-- Full-time positions: the offer is a written offer letter both sign the same way; there is no held money
-  (salary is outside Oneova) unless they add a paid trial.
+- Full-time positions: the offer is a written offer letter both sign the same way, with the salary,
+  payday and notice period. The salary then runs through the Wallet (section 7, "Salaries").
 
 ---
 
@@ -418,9 +425,10 @@ Allowed, with these checks. A job abroad that fails any of them doesn't go live.
   job chat goes straight to the trust team, with the embassy contact ready.
 - **Track record shown:** how many workers this employer or agency has placed through Oneova, and their
   ratings from those workers. Low ratings or complaints remove them.
-- **Pay:** the salary is paid by the employer outside Oneova, as with other positions. The employer can
-  hold the first month's pay on Oneova (paid out to the worker at the end of month one), and jobs that do
-  get a **Payment held** tag and rank higher.
+- **Pay:** the salary goes through the Oneova Wallet like other positions. For jobs abroad the employer
+  **must hold the first month's salary before the worker travels**, and every later month before
+  payday. The worker can keep the salary in the destination money or change it to their home money and
+  send it to family by mobile money. A missed payday is reported to the trust team at once.
 - Admin Settings has a list of destination countries that are allowed, and a stop switch for any one.
 
 ### Safety for local in-person jobs
@@ -458,6 +466,21 @@ Built the same way as shop orders today (`escrow:{orderId}` in `functions/src/co
 the money is held in its own ledger account `job:{contractId}:{milestoneId}` in `pay_ledger`, every move
 is written once (a double tap can't pay twice), and **the amount always comes from the server**, never
 from the app.
+
+### Salaries (full-time and part-time positions)
+- **Held before payday.** The employer puts each month's (or each week's) salary on hold in the Wallet at
+  least 3 days before payday: from the business balance automatically if they turned that on, otherwise
+  with a pay request. On payday it lands in the worker's Wallet, with a payslip (gross, any fee, net).
+- **Pay many people at once.** Company accounts see a **Payroll** list: everyone on a salary, amounts,
+  next payday, and one "Hold this month's pay" for all of them (approved by a colleague with "Approve
+  payments", second approval above the set amount).
+- **Not covered in time:** the worker and the employer are told 3 days and 1 day before. A payday missed
+  by more than 7 days freezes the employer's new jobs and goes to the trust team.
+- **Changes:** pay rises, bonuses and the last salary when someone leaves (with notice pay) are all made
+  in the contract room and signed by both.
+- Fee: open decision 12. The higher job-earnings withdrawal limits apply to salaries.
+- Taking income tax and social contributions off salaries (what an employer must do in some countries)
+  is not done by Oneova in this version; the employer stays responsible, and the payslip says so.
 
 ### Hourly work
 - **Weekly limit and money held first.** An hourly contract has a rate and a most-hours-per-week
@@ -624,6 +647,7 @@ without your OK.**
 | `jobs/{jobId}/applications/{uid}` | application, voice note link, status | server (via call) |
 | `contracts/{id}` | both people, terms, signed approvals, currency, money kind (test or real) | server only |
 | `contracts/{id}/milestones/{mid}` | amount, due date, status (held, submitted, approved, released) | server only |
+| `contracts/{id}/paydays/{id}` | salaries: amount, payday, held, paid, payslip link | server only |
 | `contracts/{id}/weeks/{weekId}` | hourly: weekly limit held, hours approved, questioned, paid | server only |
 | `contracts/{id}/time/{blockId}` | hourly: one timer block (start, end, note, by hand or timer) | server (via call) |
 | `contracts/{id}/snapshots/{id}` | hourly, only when agreed: snapshot file link, deleted flag; kept 30 days | server (via call) |
@@ -672,7 +696,9 @@ each week: from the balance if the hirer agreed, else a pay request; holds the w
 checks no overlaps, no more than the weekly limit, no future time), `workTimeQuestion`, `workWeekRelease`
 (scheduled, day 5), `workSnapshotUpload` / `workSnapshotDelete`. Functions: `workOfferCreate`, `workOfferAccept` (signed via `pay/devices.ts`),
 `workMilestoneFund` (new pay-in purpose `work` in `payLogic.ts` / `intents.ts`; on paid: ledger lines into
-`job:{contractId}:{milestoneId}`), `workMilestoneSubmit`, `workMilestoneApprove` (release: worker share to
+`job:{contractId}:{milestoneId}`), salaries: `workPayrollFund` (holds the month in
+`job:{contractId}:{payday}`), `workPayday` (scheduled release with payslip), `workPayrollReminders`,
+`workMilestoneSubmit`, `workMilestoneApprove` (release: worker share to
 `user:{uid}`, 10% to platform, plus the one-time USD 20 from the first payment(s), at most half of
 each, tracked in `work_skills/{uid}.startFeeLeftMinor`), `workAutoApprove` (scheduled), `workContractCancel`. Cross-border: contract
 currency, rate shown from `fx_rates/USD`, card hold for new hirers. **Needs your OK before real money is
