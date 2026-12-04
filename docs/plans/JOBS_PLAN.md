@@ -40,6 +40,8 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Work is 18+ only in this version.** Teen accounts (`teen13`, `teen16`) don't see the Work row, job
   search, or work profiles, and every Work server call checks `requireCapability('money')`. Portfolios
   or unpaid school projects for 16–17 can be looked at later; paid jobs for under-18s never.
+- **Jobs abroad are allowed, with strict checks** (section 6, "Jobs abroad"). This is where the worst
+  scams and trafficking happen, so these jobs get the most checks in the whole system.
 
 ## Decisions still open
 
@@ -50,9 +52,7 @@ My suggestion is in **bold**. Nothing below is built until you choose.
 3. *(decided, see above)*
 4. *(decided, see above)*
 5. *(decided, see above)*
-6. **Jobs that move people abroad** (for example "work in a hotel in another country"). This is where
-   the worst scams and trafficking happen. **Suggested: not allowed in this version.** Only local jobs
-   (same country, worker travels locally) and remote jobs (done from where the worker lives).
+6. *(decided, see above)*
 7. **Hourly work with time tracking.** **Suggested: not in the first version.** Start with fixed price
    and milestones (simpler, safer, works on cheap phones). Weekly hours with a simple timer and screenshots
    the worker approves can come later.
@@ -159,6 +159,8 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
   - **Project** (local or remote): fixed price with milestones.
   - **Part-time / full-time position** (local, remote or both): salary range required (no hidden pay),
     contract type, start date. The employer pays the salary outside Oneova.
+  - **Job abroad** (the worker moves to another country for the job): only for checked employers and
+    agencies, with every job read by a person before it goes live (section 6, "Jobs abroad").
 - Choose **who can apply**: anyone, or only people at a skill level ("Tested or higher in Excel"), only
   within X km, only in some countries or time zones, only some languages.
 - **Hold the payment now** (projects and gigs): the hirer can put the first milestone on hold when
@@ -277,7 +279,8 @@ workers.
   - asking the worker to **pay anything** (registration fee, training fee, uniform, "processing", visa),
   - pay far above normal for the work ("earn USD 500 a day from home"),
   - moving to another app or asking for phone numbers or ID copies early,
-  - travel abroad, "free visa", or jobs for young women far from home (see decision 6),
+  - "free visa", "travel paid, pay us back later", or jobs far from home that skip the "Jobs abroad"
+    checks below,
   - copy-pasted jobs seen elsewhere from other accounts, many jobs from a brand-new account.
 - **Rule in plain words, everywhere: "No real job on Oneova ever asks you to pay to get it."** It shows
   on job pages and in the first job chat.
@@ -293,6 +296,37 @@ workers.
 - One person, one work profile: duplicate checks on ID number, face, device and payout method.
 - Portfolio and certificate checks (section 4). AI-made "work samples" are not accepted as proof.
 - Fake reviews are blocked by design (paid work only); rings of accounts rating each other are flagged.
+
+### Jobs abroad (worker moves to another country)
+Allowed, with these checks. A job abroad that fails any of them doesn't go live.
+- **Who can post:** only a **verified business** (Oneova ID business check) that is the real employer
+  in the destination country, or a **recruitment agency with a valid licence** in the worker's country
+  where the law asks for one (for example the national employment authority's list in Kenya). Admins
+  check the licence, and it is checked again every 6 months. No private persons, no new accounts.
+- **A person reads every job abroad** before it goes live, and again whenever it changes. Ova's scam
+  check runs too, but never approves one on its own.
+- **The worker never pays anything**: no recruitment fee, visa fee, ticket, medical or training cost
+  taken from the worker, now or "paid back from salary". The employer pays these. One report of a
+  worker being asked to pay freezes the employer's jobs.
+- **Everything written up front, before applying:** country and city, employer's real name, the job,
+  monthly pay in the destination money and about how much that is in the worker's money, hours and days
+  off, housing and food, who pays travel there and back, contract length, and how to leave early.
+- **The signed agreement must match the job page.** If the offer is worse than the job page (lower pay,
+  different job, different country), Oneova blocks it and warns the worker.
+- **The worker keeps their own passport and phone.** This is said on the job page, in the agreement and
+  in the first chat. An employer who asks for them is banned.
+- **Extra check on the worker's side:** a plain-words "Before you go" sheet: the real visa type for this
+  job, the worker's embassy in that country, the national labour office's help line, and what a fake
+  offer looks like. The worker must open it before accepting.
+- **After arrival:** the "Going to a job" check-in becomes a weekly "All good?" for the first 3 months,
+  with the trusted contact told if there's no answer two weeks in a row. An "I need help" button in the
+  job chat goes straight to the trust team, with the embassy contact ready.
+- **Track record shown:** how many workers this employer or agency has placed through Oneova, and their
+  ratings from those workers. Low ratings or complaints remove them.
+- **Pay:** the salary is paid by the employer outside Oneova, as with other positions. The employer can
+  hold the first month's pay on Oneova (paid out to the worker at the end of month one), and jobs that do
+  get a **Payment held** tag and rank higher.
+- Admin Settings has a list of destination countries that are allowed, and a stop switch for any one.
 
 ### Safety for local in-person jobs
 - Worker's exact address is never shown; the job's exact place is shown only after an offer is accepted.
@@ -406,6 +440,9 @@ Docs. Every admin action is a server call that checks the admin role (as `requir
 `functions/src/identity/common.ts` does) and writes an audit record (who, what, when, why).
 - **Jobs**: the review queue (jobs Ova flagged or from new hirers), with approve / ask for changes /
   remove + reason. Search all jobs, take any job down.
+- **Jobs abroad**: its own queue (every job abroad is read by a person), employer and agency licence
+  checks with the 6-month re-check date, allowed destination countries with a stop switch per country,
+  and the weekly check-ins that got no answer.
 - **Reports and safety**: reports on jobs, hirers, workers and chats, sorted by danger; freeze or ban
   accounts; see the account's history.
 - **People**: a person's work profile, levels, reviews, contracts, disputes, money held; change a skill
