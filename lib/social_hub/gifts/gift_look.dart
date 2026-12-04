@@ -147,6 +147,11 @@ String giftShowLabel(GiftType g) => switch (g.tier) {
       _ => 'Streak banner',
     };
 
+/// True when the phone asks for fewer animations (Android "Remove
+/// animations", iOS "Reduce motion"). Gifts then show as calm cards: no
+/// particles, rays or flying, just a short fade.
+bool giftCalm(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
 String formatCoins(int n) {
   final s = n.abs().toString();
   final b = StringBuffer(n < 0 ? '-' : '');

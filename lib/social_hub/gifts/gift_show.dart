@@ -324,7 +324,9 @@ class _StageRunnerState extends State<_StageRunner> with SingleTickerProviderSta
   @override
   void initState() {
     super.initState();
-    final base = _stageLength(widget.item.event.gift.tier);
+    // Calm mode keeps every moment short, whatever the gift.
+    final calm = WidgetsBinding.instance.platformDispatcher.accessibilityFeatures.disableAnimations;
+    final base = calm ? const Duration(milliseconds: 1600) : _stageLength(widget.item.event.gift.tier);
     _c = AnimationController(vsync: this, duration: base * widget.controller.pace);
     if (widget.item.event.gift.tier >= 3) {
       Future.delayed(const Duration(milliseconds: 280), HapticFeedback.heavyImpact);
@@ -381,6 +383,7 @@ class GiftCinematic extends StatelessWidget {
     final g = item.event.gift;
     final look = giftLook(g);
     final tier = g.tier;
+    final calm = giftCalm(context);
     final room = math.max(260.0, size.height - reserveBottom);
     final orbSize = math.min(
       math.min(size.width * 0.56, room * 0.5),
@@ -402,7 +405,7 @@ class GiftCinematic extends StatelessWidget {
       type: MaterialType.transparency,
       child: Stack(fit: StackFit.expand, children: [
         // 1 · backdrop
-        if (tier >= 2)
+        if (tier >= 2 && !calm)
           AnimatedBuilder(
             animation: animation,
             builder: (_, _) {
@@ -426,7 +429,7 @@ class GiftCinematic extends StatelessWidget {
             },
           ),
         // 2 · light rays
-        if (tier >= 2)
+        if (tier >= 2 && !calm)
           Align(
             alignment: orbAlign,
             child: AnimatedBuilder(
@@ -445,7 +448,7 @@ class GiftCinematic extends StatelessWidget {
             ),
           ),
         // 3 · shock rings (legend)
-        if (tier >= 3)
+        if (tier >= 3 && !calm)
           Align(
             alignment: orbAlign,
             child: AnimatedBuilder(
@@ -456,17 +459,18 @@ class GiftCinematic extends StatelessWidget {
               ),
             ),
           ),
-        // 4 · particles
-        Positioned.fill(
-          child: GiftParticleField(
-            gift: g,
-            progress: part(tier >= 2 ? 0.12 : 0.05, 1),
-            origin: orbAlign,
-            density: tier == 0 ? 0.8 : 1,
-            seed: item.serial,
+        // 4 · particles (none in calm mode)
+        if (!calm)
+          Positioned.fill(
+            child: GiftParticleField(
+              gift: g,
+              progress: part(tier >= 2 ? 0.12 : 0.05, 1),
+              origin: orbAlign,
+              density: tier == 0 ? 0.8 : 1,
+              seed: item.serial,
+            ),
           ),
-        ),
-        if (g.id == 'castle') ...[
+        if (g.id == 'castle' && !calm) ...[
           // Extra fireworks over the castle.
           Positioned.fill(child: GiftParticleField(gift: g, progress: part(0.3, 0.85), origin: const Alignment(-0.55, -0.6), density: 0.5, seed: item.serial + 1)),
           Positioned.fill(child: GiftParticleField(gift: g, progress: part(0.45, 1), origin: const Alignment(0.6, -0.5), density: 0.5, seed: item.serial + 2)),
@@ -476,7 +480,7 @@ class GiftCinematic extends StatelessWidget {
           alignment: orbAlign,
           child: AnimatedBuilder(
             animation: animation,
-            builder: (_, child) => _orbMotion(child!, animation.value, tier, g, size),
+            builder: (_, child) => calm ? _calmFade(child!, animation.value) : _orbMotion(child!, animation.value, tier, g, size),
             child: GiftOrb(gift: g, size: orbSize, animate: true),
           ),
         ),
@@ -496,6 +500,7 @@ class GiftCinematic extends StatelessWidget {
             animation: animation,
             builder: (_, child) {
               final t = animation.value;
+              if (calm) return _calmFade(child!, t);
               final inT = Curves.easeOutBack.transform(((t - 0.12) / 0.22).clamp(0.0, 1.0));
               final out = t > 0.86 ? (1 - t) / 0.14 : 1.0;
               return Opacity(
@@ -515,6 +520,12 @@ class GiftCinematic extends StatelessWidget {
         TweenSequenceItem(tween: ConstantTween(1.0), weight: 70),
         TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 15),
       ]));
+
+  /// Calm mode: fade in, hold, fade out. Nothing moves.
+  static Widget _calmFade(Widget child, double t) {
+    final o = t < 0.12 ? t / 0.12 : (t > 0.86 ? (1 - t) / 0.14 : 1.0);
+    return Opacity(opacity: o.clamp(0.0, 1.0), child: child);
+  }
 
   Widget _orbMotion(Widget orb, double t, int tier, GiftType g, Size screen) {
     final out = t > 0.84 ? Curves.easeInCubic.transform((t - 0.84) / 0.16) : 0.0;
