@@ -29,6 +29,9 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Full-time and part-time positions** (salary paid by the employer outside Oneova): posting is free for
   verified hirers, up to 3 open positions. More open positions or a "Featured" spot cost a small flat
   price per month. No cut of anyone's salary.
+- **Work is approved on its own** when a worker submits it and the hirer says nothing: after **7 days**,
+  or **3 days for local jobs**. Protects workers from hirers who vanish. Admins can change the days in
+  Settings without an app update.
 
 ## Decisions still open
 
@@ -36,9 +39,7 @@ My suggestion is in **bold**. Nothing below is built until you choose.
 
 1. *(decided, see above)*
 2. *(decided, see above)*
-3. **How long before work is approved on its own.** When a worker submits work and the hirer says
-   nothing, **the milestone is approved automatically after 7 days** (3 days for local jobs). Protects
-   workers from hirers who vanish.
+3. *(decided, see above)*
 4. **Money limits for workers.** Today a verified account can withdraw USD 200 a day and keep USD 500
    (`LIMITS_USD` in `functions/src/pay/sendLogic.ts`). Real contracts are bigger. **Suggested: money
    earned from a held job payment can be withdrawn up to the creator payout ceiling (USD 2,000 a day,
