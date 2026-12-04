@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. Nine decisions made 2026-12-04, two open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04, one open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -20,8 +20,14 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Admin from the app is a link out.** People with the admin role see one extra row, "Admin", in
   Me › Settings. It opens oneova.site/admin in the browser, already signed in. The public app keeps no
   admin screens; all admin work happens on the website.
-- **Worker's share on paid work: the worker keeps 90%**, Oneova keeps 10% of each paid milestone.
-  After a worker has earned USD 1,000 from the same hirer, Oneova's share drops to **5%** for that hirer.
+- **How Oneova earns from workers: a one-time USD 20, then 10% of each payment. Nothing else.**
+  - **Applying is always free.** No credits, no paying to apply, no paying to stand out.
+  - **One-time USD 20**, once per worker for life, only when they get their **first paid job**. It is
+    taken from that first payment, never asked for up front (so the rule "no real job asks you to pay
+    to get it" stays true). If the first payment is small, at most half of each payment goes to it until
+    the USD 20 is covered. Shown in local money ("one-time KES 2,580").
+  - **10% of every payment** a worker receives (milestones, hours, packages, paid calls, bonuses), on every
+    job, with every hirer. The worker keeps 90%. No lower rate after a set amount.
 - **Hirers pay no fee** on Oneova balance or mobile money. On card payments (mostly international
   hirers), the hirer pays a small handling fee shown before paying (the card partner's cost, about 3%).
 - **"Pay in person" for local day jobs and small gigs:** no fee, but also no held payment and no payment
@@ -45,24 +51,16 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Skill tests are written by Ova and checked by people.** Ova drafts the tests for each skill (Vertex AI /
   OpenRouter, as today), an admin reviews and publishes them, and trusted top workers can suggest
   questions that an admin approves. No outside test company.
-- **Applying stays free, with an optional Boost.** Up to 20 applications a day, free. A worker can
-  **Boost** one application so it's pinned near the top of the hirer's list, paid from their Oneova
-  balance (a small fixed price per country, for example KES 50). At most 3 boosted per job, always
-  labelled "Boosted", and the skill ranking below them doesn't change. No monthly plan for workers in
-  this version.
 - **Hourly work is in the first version**, next to fixed price and milestones: a weekly limit of hours,
   the hirer holds each week's money first, a timer on phone and computer, hours approved weekly
   (section 7, "Hourly work").
 
 ## Decisions still open
 
-Decisions 1–9 were decided on 2026-12-04 (listed above). Two more came with the full freelance tools
-(section 3b). My suggestion is in **bold**.
+Decisions 1–10 were decided on 2026-12-04 (listed above). One is left. My suggestion is in **bold**.
 
-9. *(decided, see above)*
-10. **Fee on "Bring your own client"** (a worker brings a client from outside Oneova to pay safely
-    here). **Suggested: 5%** instead of 10%, because Oneova didn't find the client. Same held payment and
-    dispute help.
+9. *(decided, see above: no Boost, applying always free)*
+10. *(decided, see above: the same 10%)*
 11. **Hand-picked shortlist for bigger jobs** (an Oneova talent person, helped by Ova, picks 3–5 checked
     people within 24 hours). **Suggested: free for jobs above USD 1,000 in this version**, to win serious
     hirers; later it can be a paid service for companies.
@@ -230,7 +228,7 @@ Everything a complete freelance marketplace needs, in Oneova's own design and wo
 ### Bring your own client
 - A worker who already has a client outside Oneova can send them a **pay link** for a contract
   (milestones or hourly). The client signs in or makes a free account, pays, and the money is held the
-  same way, with the same dispute help. Fee: decision 10.
+  same way, with the same dispute help. Same 10% fee as any other payment.
 
 ### Ready services ("Work packages")
 - Workers can sell **ready services** with a fixed price, as well as waiting for jobs: "Logo design, 3
@@ -337,7 +335,7 @@ A score for each person and job, worked out on the server (never in the app):
 5. **Room for newcomers**: a share of every shortlist (about 2 of 10) goes to the best new people who are
    Tested or Shown but have no jobs yet, marked "New on Oneova Work". Without this, new people never start.
 
-What never counts: gender, religion, tribe or ethnicity, age (beyond 18+), or paid boosts. Paid "Featured"
+What never counts: gender, religion, tribe or ethnicity, age (beyond 18+), or payments of any kind. Paid "Featured"
 jobs are labelled and never change how people are ranked. The text of the job and the profile still
 helps (Ova understands meaning, not just exact words), using the same meaning search already used in
 `globalSemanticSearch`.
@@ -473,8 +471,7 @@ from the app.
   by hand", and the hirer must approve them one by one.
 - **Weekly approval.** The week ends Sunday night (in the hirer's time zone). The hirer has **5 days** to
   look at the hours and question any block. Hours not questioned are paid on their own on day 5, from the
-  money already held: the worker's 90% to their Oneova balance, Oneova's 10% (5% after USD 1,000 with
-  this hirer).
+  money already held: the worker's 90% to their Oneova balance, Oneova's 10%.
 - **Questioned hours** follow the dispute steps in section 8. Only the questioned hours stay on hold; the
   rest is paid on time.
 - **Pausing or ending**: the hirer can pause (no new week funded) or end the contract at any time; hours
@@ -482,8 +479,8 @@ from the app.
 - Fits the 18+, ID check, test-money and cross-border rules above, unchanged.
 
 ### Fees
-Decided: the worker keeps 90% of each paid milestone (Oneova 10%), and Oneova's share drops to 5% once
-a worker has earned USD 1,000 from the same hirer. Hirers pay no fee except a card handling fee (about 3%); "Pay in person" gigs have no fee and no
+Decided: applying is free; a worker pays a one-time USD 20, taken from their first paid job; after that
+Oneova keeps 10% of every payment and the worker keeps 90%. Hirers pay no fee except a card handling fee (about 3%); "Pay in person" gigs have no fee and no
 protection; up to 3 open positions are free to post (see Decided). Every screen that involves money shows, before anyone pays, in one line:
 "You pay KES 20,000 · Wanjiru gets KES 18,000 · Oneova fee KES 2,000." No hidden charges.
 
@@ -567,7 +564,7 @@ Docs. Every admin action is a server call that checks the admin role (as `requir
 - **Skill checks**: the list of skills; tests per skill (questions, practical tasks, pass marks); review
   Ova's drafted questions; see pass rates and cheating flags; book reviewers for live checks.
 - **Proof reviews**: portfolio items, certificates and live-check videos waiting for a decision.
-- **Freelance tools**: packages waiting for review, Boost prices per country, hand-picked shortlist
+- **Freelance tools**: packages waiting for review, hand-picked shortlist
   requests with a 24-hour timer, Oneova Expert interviews, teams and company accounts.
 - **Disputes desk**: each case with both sides' proof and Ova's summary; buttons to release, refund or
   split. Any decision above an amount you set (for example USD 500) needs **a second admin to approve**.
@@ -672,7 +669,8 @@ checks no overlaps, no more than the weekly limit, no future time), `workTimeQue
 (scheduled, day 5), `workSnapshotUpload` / `workSnapshotDelete`. Functions: `workOfferCreate`, `workOfferAccept` (signed via `pay/devices.ts`),
 `workMilestoneFund` (new pay-in purpose `work` in `payLogic.ts` / `intents.ts`; on paid: ledger lines into
 `job:{contractId}:{milestoneId}`), `workMilestoneSubmit`, `workMilestoneApprove` (release: worker share to
-`user:{uid}`, fee to platform), `workAutoApprove` (scheduled), `workContractCancel`. Cross-border: contract
+`user:{uid}`, 10% to platform, plus the one-time USD 20 from the first payment(s), at most half of
+each, tracked in `work_skills/{uid}.startFeeLeftMinor`), `workAutoApprove` (scheduled), `workContractCancel`. Cross-border: contract
 currency, rate shown from `fx_rates/USD`, card hold for new hirers. **Needs your OK before real money is
 switched on**. The higher job-earnings limits (decided above) are built here, in `sendLogic.ts` and
 `balancePayouts.ts`.
@@ -680,10 +678,10 @@ switched on**. The higher job-earnings limits (decided above) are built here, in
 **Phase 4b: Full freelance tools on top of contracts.**
 App: contract room (bonuses, change terms, offer to many), Bring your own client pay link, Work packages
 (with package reels and Hire › Services), paid consultations, focused profiles, the hirer's record,
-screening questions, saved searches, invite list, Boost (decided above), receipts and earnings slips.
+screening questions, saved searches, invite list, receipts and earnings slips.
 Functions: `workBonusPay`, `workTermsChange`, `workDirectContractLink`, `workPackageSave`,
-`workPackageBuy`, `workConsultBook`, `workConsultSettle` (checks both joined the call), `workBoostApply`,
-`workInvoiceMake` (on every release). Admin: packages in the Jobs queue, Boost prices per country.
+`workPackageBuy`, `workConsultBook`, `workConsultSettle` (checks both joined the call),
+`workInvoiceMake` (on every release). Admin: packages in the Jobs queue.
 
 **Phase 5: Reviews, endorsements and disputes.**
 App: two-way reviews, endorsements, job success, badges, "Something's wrong" flow, safety check-in for
