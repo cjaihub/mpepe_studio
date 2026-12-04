@@ -696,9 +696,8 @@ class _NavActionsList extends StatelessWidget {
 
   List<Object> _buildActionItems(BuildContext context, Content content) => [
         const _NavDivider('CREATOR'),
-        _NavItem(Icons.analytics_rounded, 'Analytics', '/creator/insights', _kPanelBlue),
+        _NavItem(Icons.space_dashboard_rounded, 'Dashboard', '/dashboard', _kPanelBlue),
         _NavItem(Icons.video_library, 'My Videos', '/profile/me', _kPanelBlue),
-        _NavItem(Icons.star_rate_rounded, 'Monetization', '/profile/monetization', const Color(0xFFD4AF37)),
         _NavItem(Icons.trending_up_rounded, 'Video Insights', '/creator/insights/clip/${content.id}', _kPanelBlue),
         const _NavDivider('SOCIAL'),
         _NavItem(Icons.notifications_active_rounded, 'Interactions', '/notifications', const Color(0xFF22C55E)),

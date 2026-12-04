@@ -48,7 +48,7 @@ class DeepLinkResolver {
         case 'subscription':
           return '/studio/subscriptions';
         case 'payment':
-          return '/studio/monetization?tab=payments&id=$id';
+          return '/dashboard?tab=money';
         case 'ai_activity':
           return '/automations/$id/history';
         default:

@@ -39,14 +39,13 @@ Future<void> showOwnerProfileMenu(BuildContext context, WidgetRef ref, {required
 
       final quick = <_MenuItem>[
         _MenuItem(Icons.account_balance_wallet_rounded, 'Wallet', route: '/wallet'),
-        _MenuItem(Icons.insights_rounded, 'Insights', route: '/creator/insights'),
+        _MenuItem(Icons.space_dashboard_rounded, 'Dashboard', route: '/dashboard'),
         _MenuItem(Icons.qr_code_2_rounded, 'Share', onTap: () {
           Navigator.of(sheetCtx).pop();
           SharePlus.instance.share(ShareParams(
             text: 'Follow me on Oneova\nhttps://${OneovaShareEngine.webDomain}/profile/$uid',
           ));
         }),
-        _MenuItem(Icons.monetization_on_rounded, 'Monetize', route: '/profile/monetization'),
       ];
 
       final groups = <String, List<_MenuItem>>{

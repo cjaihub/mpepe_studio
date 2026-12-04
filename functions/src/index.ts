@@ -300,7 +300,7 @@ export { kycLinkAccount } from './creator/kycIdentity';
 export { voiceStatus, voiceEnrollStart, voiceEnrollFinish, voiceDisable, voiceSpeakOwn, voiceConvertOwn, voiceStreamToken } from './voice/voice';
 export * from './identity';
 export { verifySubscriptionPurchase, playBillingNotifications } from './creator/planSubscriptions';
-export { insightsOnView, insightsOnLike, insightsOnUnlike, insightsOnShare, insightsOnComment, insightsOnFollow, insightsOnEarning, recordWatchTime } from './creator/insights';
+export { insightsOnView, insightsOnLike, insightsOnUnlike, insightsOnShare, insightsOnComment, insightsOnFollow, insightsOnEarning, recordWatchTime, insightsAudienceRefresh } from './creator/insights';
 export { quoteDelivery, createOrderCheckout, acceptDelivery, startJourney, confirmDelivery, cancelOrder, payPayoutStatus } from './commerce/orderEscrow';
 // Oneova Pay: pay-ins (phone prompt / partner page / balance), balance payouts.
 export { payMethods, payCreate, payStatus, payCancel, payReconcileIntents, payWebhookMpesa, payWebhookMomo, payReturn } from './pay/intents';

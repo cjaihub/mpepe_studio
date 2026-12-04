@@ -68,7 +68,7 @@ class OneovaProfileSidebarDrawer extends ConsumerStatefulWidget {
       _SideLink(Icons.hub_outlined, 'Connected accounts', '/social_hub'),
     ]),
     _SideSection('GROW', [
-      _SideLink(Icons.insights_rounded, 'Insights', '/social_hub/analytics'),
+      _SideLink(Icons.space_dashboard_rounded, 'Dashboard', '/dashboard'),
       _SideLink(Icons.assistant_outlined, 'Ova assistant', '/hub/ova_assistant'),
     ]),
     _SideSection('DEVICES', [

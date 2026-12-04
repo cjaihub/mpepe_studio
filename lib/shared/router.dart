@@ -110,10 +110,9 @@ import '../social_hub/tiktok_ai_assistant_screen.dart';
 import '../social_hub/notifications/notification_center_screen.dart';
 import '../hub/connect_screen.dart';
 import '../hub/qr_scanner_screen.dart';
-import '../looks/marketplace/ui/oneova_wallet_screen.dart';
 import '../social_hub/money/clip_insights_screen.dart';
 import '../social_hub/money/coin_shop_screen.dart';
-import '../social_hub/money/creator_insights_screen.dart';
+import '../social_hub/dashboard/dashboard_screen.dart';
 import '../social_hub/money/payout_status_screens.dart';
 import '../identity/screens/oneova_id_screen.dart';
 import '../identity/screens/business_verify_screen.dart';
@@ -129,7 +128,6 @@ import '../pay/cards/card_settings_screen.dart';
 import '../security/screens/security_center_screen.dart';
 import '../auth/security/login_activity_screen.dart';
 import '../auth/security/sign_in_methods_screen.dart';
-import '../social_hub/creator_studio/monetization/monetization_dashboard.dart';
 import '../hub/remote_chat_screen.dart';
 import '../hub/remote_monitor_screen.dart';
 import '../hub/desktop_remote_screen.dart';
@@ -541,7 +539,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/biz/orders/:id', redirect: _requireAuth, builder: (context, state) => OrderDetailScreen(orderId: state.pathParameters['id']!)),
       GoRoute(path: '/biz/payouts', redirect: _requireAuth, builder: (context, state) => const PayoutsScreen()),
       GoRoute(path: '/hub/discover', redirect: _requireAuth, builder: (context, state) => const GlobalSearchScreen()),
-      GoRoute(path: '/profile/earnings', redirect: _requireAuth, builder: (context, state) => const OneovaWalletScreen()),
+      // Earnings, Monetize and Insights now live in the Dashboard (docs/plans/DASHBOARD_PLAN.md).
+      GoRoute(
+        path: '/dashboard',
+        redirect: _requireAuth,
+        builder: (context, state) => DashboardScreen(initialTab: DashboardTab.parse(state.uri.queryParameters['tab'])),
+      ),
+      GoRoute(path: '/profile/earnings', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard?tab=money'),
       // One wallet: every wallet link opens the Wallet tab.
       GoRoute(path: '/wallet', redirect: (context, state) => '/hub/wallet'),
       GoRoute(path: '/hub/ai', redirect: _requireAuth, builder: (context, state) => const HubAiScreen()),
@@ -570,13 +574,13 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/id/devices', redirect: _requireAuth, builder: (context, state) => const TrustedDevicesScreen()),
       GoRoute(path: '/wallet/withdrawals', redirect: _requireAuth, builder: (context, state) => const WithdrawalsScreen()),
       GoRoute(path: '/wallet/withdrawals/:id', redirect: _requireAuth, builder: (context, state) => WithdrawalDetailScreen(id: state.pathParameters['id']!)),
-      GoRoute(path: '/creator/insights', redirect: _requireAuth, builder: (context, state) => const CreatorInsightsScreen()),
+      GoRoute(path: '/creator/insights', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard'),
       GoRoute(path: '/creator/insights/clip/:id', redirect: _requireAuth, builder: (context, state) => ClipInsightsScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/profile/security', redirect: _requireAuth, builder: (context, state) => const SecurityCenterScreen()),
       GoRoute(path: '/social_hub/gmail', redirect: _requireAuth, builder: (context, state) => const GmailInboxScreen()),
       GoRoute(path: '/social_hub/gmail/:id', redirect: _requireAuth, builder: (context, state) => GmailMessageScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/auth/email_code', redirect: _requireAuth, builder: (context, state) => EmailCodeScreen(purpose: state.uri.queryParameters['purpose'] ?? 'verify_email')),
-      GoRoute(path: '/profile/monetization', redirect: _requireAuth, builder: (context, state) => const MonetizationDashboard()),
+      GoRoute(path: '/profile/monetization', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard?tab=money'),
       GoRoute(path: '/me', redirect: _requireAuth, builder: (context, state) => MeHubScreen(initialTab: state.uri.queryParameters['tab'] == 'settings' ? 1 : 0)),
       GoRoute(path: '/me/follows', redirect: _requireAuth, builder: (context, state) => FollowListScreen(showFollowing: state.uri.queryParameters['tab'] == 'following')),
       GoRoute(path: '/profile/me', redirect: _requireAuth, builder: (context, state) => const PublicProfileScreen(targetUserId: 'current')),

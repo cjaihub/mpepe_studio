@@ -48,10 +48,17 @@ enum _Metric {
       };
 }
 
-/// Creator insights (`/creator/insights`): growth over time in plain words,
-/// from `creator_daily` and the creator's own clips.
+/// Creator insights: growth over time in plain words, from `creator_daily`
+/// and the creator's own clips. Shown as the Overview tab of the Dashboard
+/// (`/dashboard`) with [embedded] true and the clips list in its own tab.
 class CreatorInsightsScreen extends ConsumerStatefulWidget {
-  const CreatorInsightsScreen({super.key});
+  const CreatorInsightsScreen({super.key, this.embedded = false, this.showClips = true});
+
+  /// True inside the Dashboard: no page bar of its own.
+  final bool embedded;
+
+  /// False when the clips list is shown elsewhere (Dashboard › Content).
+  final bool showClips;
 
   @override
   ConsumerState<CreatorInsightsScreen> createState() => _CreatorInsightsScreenState();
@@ -74,9 +81,7 @@ class _CreatorInsightsScreenState extends ConsumerState<CreatorInsightsScreen> {
     final head = headline(t, p, _days);
     final tips = creatorTips(clips);
 
-    return MoneyScaffold(
-      title: 'Insights',
-      body: RefreshIndicator(
+    final body = RefreshIndicator(
         color: AppColors.brandBlue,
         onRefresh: () async => ref.invalidate(followerCountProvider),
         child: ListView(
@@ -123,8 +128,10 @@ class _CreatorInsightsScreenState extends ConsumerState<CreatorInsightsScreen> {
                 ),
               ),
             ],
-            SectionTitle('Your clips', trailing: Text('Tap one for details', style: TextStyle(fontSize: 11, color: context.textMuted))),
-            if (clips.isEmpty)
+            if (widget.showClips) SectionTitle('Your clips', trailing: Text('Tap one for details', style: TextStyle(fontSize: 11, color: context.textMuted))),
+            if (!widget.showClips)
+              const SizedBox.shrink()
+            else if (clips.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Text('Post your first clip to see how it does here.', style: TextStyle(fontSize: 12.5, color: context.textSecondary)),
@@ -143,8 +150,8 @@ class _CreatorInsightsScreenState extends ConsumerState<CreatorInsightsScreen> {
               ),
           ],
         ),
-      ),
     );
+    return widget.embedded ? body : MoneyScaffold(title: 'Insights', body: body);
   }
 
   Widget _periods() {

@@ -122,6 +122,53 @@ final clipProvider = StreamProvider.family<ClipStat?, String>((ref, id) {
   return _db.doc('content/$id').snapshots().map((d) => d.exists ? ClipStat.fromDoc(d) : null);
 });
 
+/// Followers by country, language and age. Asks the server to recount when
+/// it never has, or not for a week (followers from before the counters).
+final creatorAudienceProvider = StreamProvider<AudienceTotals>((ref) {
+  final uid = _uid;
+  if (uid == null) return Stream.value(const AudienceTotals());
+  var asked = false;
+  return _db.doc('creator_audience/$uid').snapshots().map((d) {
+    final a = AudienceTotals.fromMap(d.data());
+    final old = a.recountedAt == null || DateTime.now().difference(a.recountedAt!) > const Duration(days: 7);
+    if (old && !asked) {
+      asked = true;
+      _call('insightsAudienceRefresh').catchError((Object e) {
+        debugPrint('[Audience] $e');
+        return <String, dynamic>{};
+      });
+    }
+    return a;
+  });
+});
+
+/// Where people stopped watching one of your clips.
+final clipStopsProvider = StreamProvider.family<StopPoints, String>((ref, id) {
+  return _db.doc('content_stats/$id').snapshots().map((d) => StopPoints.fromMap(d.data())).handleError((_) {});
+});
+
+/// Plays of one of your clips by where they came from (all days counted so far).
+final clipSourcesProvider = StreamProvider.family<Map<String, int>, String>((ref, id) {
+  final uid = _uid;
+  if (uid == null) return Stream.value(const {});
+  return _db
+      .collection('content_daily/$id/days')
+      .where('authorId', isEqualTo: uid)
+      .snapshots()
+      .map((s) {
+    final out = <String, int>{};
+    for (final d in s.docs) {
+      final src = d.data()['src'];
+      if (src is Map) {
+        for (final e in src.entries) {
+          out['${e.key}'] = (out['${e.key}'] ?? 0) + ((e.value as num?)?.toInt() ?? 0);
+        }
+      }
+    }
+    return out;
+  }).handleError((_) {});
+});
+
 final followerCountProvider = FutureProvider<int>((ref) async {
   final uid = _uid;
   if (uid == null) return 0;
@@ -287,9 +334,11 @@ class WatchTimeRecorder {
   final _items = <Map<String, Object>>[];
   Timer? _timer;
 
-  void add(String contentId, int watchMs, int durationMs) {
+  /// [source] says where the play came from: 'forYou', 'following',
+  /// 'profile', 'search', 'share' or 'other'.
+  void add(String contentId, int watchMs, int durationMs, {String source = 'other'}) {
     if (_uid == null || watchMs < 500 || durationMs < 1000) return;
-    _items.add({'contentId': contentId, 'watchMs': watchMs, 'durationMs': durationMs});
+    _items.add({'contentId': contentId, 'watchMs': watchMs, 'durationMs': durationMs, 'source': source});
     if (_items.length >= 10) {
       flush();
     } else {
