@@ -152,10 +152,11 @@ class TableChrome extends StatelessWidget {
           left: m.headerInset,
           top: m.headerInset,
           right: m.headerRight,
-          child: Row(children: [
+          // No Spacer: with one the tag only got half the row and was cut
+          // ("PRESENTER’S …", "SCREEN S…").
+          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
             Flexible(child: TableTagPill(TableModeCopy.tag(mode), m: m)),
-            const Spacer(),
-            if (mode.isStream) TableLivePill(m: m),
+            if (mode.isStream) ...[SizedBox(width: m.liveGap * 2), TableLivePill(m: m)],
           ]),
         ),
         Positioned(

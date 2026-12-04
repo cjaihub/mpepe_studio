@@ -7,18 +7,28 @@ import '../theme/live_studio_tokens.dart';
 import 'shell_widgets.dart';
 
 /// Media link phase shown by [StudioConnectionBanner].
-enum StudioLinkPhase { connected, connecting, reconnecting }
+/// [failed]: joining failed or has taken too long; the pill offers a retry.
+enum StudioLinkPhase { connected, connecting, reconnecting, failed }
 
 /// Small pill at the top of the stage while the room is not connected.
 class StudioConnectionBanner extends StatelessWidget {
-  const StudioConnectionBanner({super.key, required this.phase});
+  const StudioConnectionBanner({super.key, required this.phase, this.onRetry});
   final StudioLinkPhase phase;
+
+  /// Called when the pill is tapped in the [StudioLinkPhase.failed] phase.
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) {
     final visible = phase != StudioLinkPhase.connected;
-    final label = phase == StudioLinkPhase.reconnecting ? 'Reconnecting…' : 'Joining live…';
+    final failed = phase == StudioLinkPhase.failed;
+    final label = switch (phase) {
+      StudioLinkPhase.reconnecting => 'Reconnecting…',
+      StudioLinkPhase.failed => "Can't reach the live · Tap to retry",
+      _ => 'Joining live…',
+    };
     return IgnorePointer(
+      ignoring: !failed,
       child: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -29,27 +39,32 @@ class StudioConnectionBanner extends StatelessWidget {
             child: AnimatedOpacity(
               opacity: visible ? 1 : 0,
               duration: const Duration(milliseconds: 200),
-              child: Container(
+              child: GestureDetector(
+                onTap: failed ? onRetry : null,
+                child: Container(
                 margin: const EdgeInsets.only(top: 64),
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 decoration: BoxDecoration(
                   color: LiveStudioWorld.inWindow,
                   borderRadius: BorderRadius.circular(999),
                   border: Border.all(
-                    color: phase == StudioLinkPhase.reconnecting
+                    color: phase == StudioLinkPhase.reconnecting || failed
                         ? LiveStudioAccent.pinkA(0.7)
                         : LiveStudioWorld.nameplateBorder,
                   ),
                 ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: phase == StudioLinkPhase.reconnecting ? LiveStudioAccent.pink : LiveStudioAccent.blue,
+                  if (failed)
+                    const Icon(Icons.refresh_rounded, size: 16, color: LiveStudioAccent.pink)
+                  else
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: phase == StudioLinkPhase.reconnecting ? LiveStudioAccent.pink : LiveStudioAccent.blue,
+                      ),
                     ),
-                  ),
                   const SizedBox(width: 10),
                   Text(label, style: LiveStudioType.s(13, FontWeight.w700, LiveStudioWorld.textHigh)),
                   if (phase == StudioLinkPhase.reconnecting) ...[
@@ -57,6 +72,7 @@ class StudioConnectionBanner extends StatelessWidget {
                     const Icon(Icons.wifi_off_rounded, size: 15, color: LiveStudioWorld.textMedium),
                   ],
                 ]),
+                ),
               ),
             ),
           ),

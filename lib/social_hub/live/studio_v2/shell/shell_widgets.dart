@@ -1128,6 +1128,12 @@ class _CommentBarState extends ConsumerState<CommentBar> {
     final small = p ? 32.0 : 40.0;
     return LayoutBuilder(builder: (context, box) {
       if (box.hasBoundedWidth) _width = math.max(240, box.maxWidth);
+      // Phone bar next to the other round buttons can be narrow: drop the
+      // extras first so the text field and Send keep their room (they used
+      // to overflow under the next button).
+      final w = box.hasBoundedWidth ? box.maxWidth : double.infinity;
+      final roomForSparkles = !p || w >= 240;
+      final roomForGif = !p || w >= 196;
       return OverlayPortal(
         controller: _tray,
         overlayChildBuilder: _trayView,
@@ -1181,9 +1187,10 @@ class _CommentBarState extends ConsumerState<CommentBar> {
                     ),
                   ),
                 ),
-                StudioRoundButton(
-                  tokens: t,
-                  icon: Icons.gif_box_rounded,
+                if (roomForGif)
+                  StudioRoundButton(
+                    tokens: t,
+                    icon: Icons.gif_box_rounded,
                   label: 'Send a GIF',
                   size: small,
                   iconSize: p ? 20 : 22,
@@ -1192,7 +1199,7 @@ class _CommentBarState extends ConsumerState<CommentBar> {
                   color: LiveStudioAccent.blue,
                   onTap: _sendGif,
                 ),
-                if (!p || !open)
+                if ((!p || !open) && roomForSparkles)
                   StudioRoundButton(
                     tokens: t,
                     icon: Icons.auto_awesome,

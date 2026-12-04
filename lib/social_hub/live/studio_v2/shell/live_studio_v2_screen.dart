@@ -79,6 +79,12 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
   StudioLinkPhase _phase = StudioLinkPhase.connecting;
   bool _connectedOnce = false;
 
+  /// Joining (or reconnecting) has taken longer than [_stuckAfter]: the
+  /// banner stops spinning and offers a retry instead.
+  static const _stuckAfter = Duration(seconds: 25);
+  Timer? _stuckTimer;
+  bool _stuck = false;
+
   /// Set when this client saw the live end (host tapped End, or heartbeat
   /// learned the server closed it); value is the end reason.
   String? _endedReason;
@@ -102,11 +108,34 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
   void initState() {
     super.initState();
     WakelockPlus.enable();
+    _armStuckTimer();
+  }
+
+  void _armStuckTimer() {
+    _stuckTimer?.cancel();
+    _stuckTimer = Timer(_stuckAfter, () {
+      if (mounted && _phase != StudioLinkPhase.connected) setState(() => _stuck = true);
+    });
+  }
+
+  /// Banner phase: [StudioLinkPhase.failed] once joining hit a fatal error or
+  /// has been stuck for [_stuckAfter].
+  StudioLinkPhase _bannerPhase(StudioRoomPort room) {
+    if (_phase == StudioLinkPhase.connected) return _phase;
+    final fatal = room is LiveKitStudioRoom && room.fatalError != null;
+    return fatal || _stuck ? StudioLinkPhase.failed : _phase;
+  }
+
+  void _retryJoin(StudioRoomPort room) {
+    setState(() => _stuck = false);
+    _armStuckTimer();
+    if (room is LiveKitStudioRoom) unawaited(room.rejoin());
   }
 
   @override
   void dispose() {
     WakelockPlus.disable();
+    _stuckTimer?.cancel();
     _heartbeat?.cancel();
     _presenceTimer?.cancel();
     _leader?.dispose();
@@ -156,6 +185,12 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
     }
     final room = _boundRoom;
     final fatal = room is LiveKitStudioRoom && room.fatalError != null;
+    if (next == StudioLinkPhase.connected) {
+      _stuckTimer?.cancel();
+      _stuck = false;
+    } else if (_phase == StudioLinkPhase.connected) {
+      _armStuckTimer();
+    }
     if ((next != _phase || fatal) && mounted) setState(() => _phase = next);
   }
 
@@ -498,7 +533,10 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
             orientation: o,
             isSpeaking: room.isSpeaking,
             isMuted: (uid) => !(members[uid]?.micOn ?? true) || room.isMicMuted(uid),
-            showTable: !gaming,
+            // An empty goods table only belongs in Sell Live; in other lives the
+            // stage shows the table once the host puts something on it.
+            showTable: !gaming &&
+                !(state.table.mode == TableMode.goods && state.table.goods == null && doc?['liveKind'] != 'shop'),
             videoBuilder: (uid, size) {
               if (gaming) {
                 return gamingVideoFor(
@@ -719,7 +757,7 @@ class _LiveStudioV2ScreenState extends ConsumerState<LiveStudioV2Screen> {
                 ),
               ),
             ),
-            Positioned.fill(child: StudioConnectionBanner(phase: _phase)),
+            Positioned.fill(child: StudioConnectionBanner(phase: _bannerPhase(room), onRetry: () => _retryJoin(room))),
             if (gaming) ...[
               if (state.gameTitle case final game?)
                 Positioned.fill(
@@ -1422,8 +1460,7 @@ class _LiveFeaturesDrawer extends ConsumerWidget {
       title: 'Live features',
       children: [
         if (!gaming) ...[
-          Text('On the table', style: LiveStudioType.s(12, FontWeight.w600, t.textMedium, height: 16)),
-          const SizedBox(height: 6),
+          // The grid picker draws its own "On the table" heading.
           TableModePicker(streamId: streamId, kind: TableModePickerKind.grid, tokens: t),
           const SizedBox(height: 8),
           if (role.isManager)
