@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04, one open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04 (all job money through the Oneova Wallet), one open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -30,8 +30,10 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
     job, with every hirer. The worker keeps 90%. No lower rate after a set amount.
 - **Hirers pay no fee** on Oneova balance or mobile money. On card payments (mostly international
   hirers), the hirer pays a small handling fee shown before paying (the card partner's cost, about 3%).
-- **"Pay in person" for local day jobs and small gigs:** no fee, but also no held payment and no payment
-  protection. The job page says so clearly. Paid through Oneova, they take the same 10%.
+- **All job money goes through the Oneova Wallet.** Local day jobs and small gigs too: no "pay in
+  person" or cash option. The hirer holds the money in the Wallet before the work starts, and the worker
+  is paid into their Wallet when the job is confirmed (the same "Job done" code or tap). Every job is
+  protected, and the one-time USD 20 and 10% work the same everywhere.
 - **Full-time and part-time positions** (salary paid by the employer outside Oneova): posting is free for
   verified hirers, up to 3 open positions. More open positions or a "Featured" spot cost a small flat
   price per month. No cut of anyone's salary.
@@ -377,7 +379,9 @@ workers.
   on job pages and in the first job chat.
 - New hirers' first jobs go through review, and hirers who **hold the payment** first get a faster check.
 - In job chats, Oneova gently warns (doesn't block) when someone shares a phone number, an outside payment
-  link, or asks to pay outside Oneova: "Paying outside Oneova means no payment protection."
+  link, or asks to pay outside Oneova: "Jobs on Oneova are paid only through the Oneova Wallet. Paying
+  outside it means no protection." Repeated attempts to take payment outside the Wallet freeze the
+  account until an admin looks.
 - A pattern of reports or of workers saying "this hirer didn't pay" freezes the hirer's jobs until an
   admin looks.
 
@@ -480,8 +484,8 @@ from the app.
 
 ### Fees
 Decided: applying is free; a worker pays a one-time USD 20, taken from their first paid job; after that
-Oneova keeps 10% of every payment and the worker keeps 90%. Hirers pay no fee except a card handling fee (about 3%); "Pay in person" gigs have no fee and no
-protection; up to 3 open positions are free to post (see Decided). Every screen that involves money shows, before anyone pays, in one line:
+Oneova keeps 10% of every payment and the worker keeps 90%. Hirers pay no fee except a card handling fee (about 3%); all job money goes through the Oneova
+Wallet (no pay in person); up to 3 open positions are free to post (see Decided). Every screen that involves money shows, before anyone pays, in one line:
 "You pay KES 20,000 · Wanjiru gets KES 18,000 · Oneova fee KES 2,000." No hidden charges.
 
 ### Test money stays apart
@@ -651,8 +655,8 @@ App: post a job (with Ova), Find work (For you, Near me, Remote, Saved), job pag
 proposals, My applications, Hire shortlist, job chats with the job bar. Functions: `workJobCreate` (with
 the scam check), `workJobUpdate`, `workJobSearch` and `workMatch` (ranking on the server, meaning search
 from `globalSemanticSearch`, geohash for distance), `workApply`, `workApplicationStatus`, `workReport`,
-`workAlertsDaily` (scheduled job alerts). Admin: Jobs review queue, Reports. "Pay in person" gigs work
-from this phase.
+`workAlertsDaily` (scheduled job alerts). Admin: Jobs review queue, Reports. No money moves
+in this phase: paid jobs open once the Wallet hold in Phase 4 is built.
 
 **Phase 3: Skill checks and proofs.**
 App: skill checks (questions, practical tasks, language), proof uploads, live check booking, levels shown
