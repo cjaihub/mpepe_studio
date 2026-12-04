@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. Waiting for CJ Josh's OK before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. All decisions made 2026-12-04; waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -42,24 +42,17 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
   or unpaid school projects for 16–17 can be looked at later; paid jobs for under-18s never.
 - **Jobs abroad are allowed, with strict checks** (section 6, "Jobs abroad"). This is where the worst
   scams and trafficking happen, so these jobs get the most checks in the whole system.
+- **Skill tests are written by Ova and checked by people.** Ova drafts the tests for each skill (Vertex AI /
+  OpenRouter, as today), an admin reviews and publishes them, and trusted top workers can suggest
+  questions that an admin approves. No outside test company.
 - **Hourly work is in the first version**, next to fixed price and milestones: a weekly limit of hours,
   the hirer holds each week's money first, a timer on phone and computer, hours approved weekly
   (section 7, "Hourly work").
 
 ## Decisions still open
 
-My suggestion is in **bold**. Nothing below is built until you choose.
-
-1. *(decided, see above)*
-2. *(decided, see above)*
-3. *(decided, see above)*
-4. *(decided, see above)*
-5. *(decided, see above)*
-6. *(decided, see above)*
-7. *(decided, see above)*
-8. **Skills tests: who writes them?** **Suggested: Ova drafts tests per skill (Vertex AI / OpenRouter, as
-   today), an admin reviews and publishes them**, and trusted top workers can suggest questions that an
-   admin approves. No outside test company.
+None. All eight were decided on 2026-12-04 (listed above). The plan is ready to build, starting with
+Phase 1, once CJ Josh says go. Real money (Phase 4) and any deploy still need a separate OK.
 
 ---
 
@@ -594,7 +587,7 @@ functions as the app.
 
 **Phase 7: Polish and later pieces.**
 Positions and featured jobs pricing, admin Settings and Numbers, SMS alerts,
-teen portfolios (decision 5), tax statements by country.
+teen portfolios (16–17, unpaid only), tax statements by country.
 
 ---
 
