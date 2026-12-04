@@ -1,6 +1,7 @@
 # One dashboard for every account: stats, money and engagement
 
-Written 2026-12-04. Plan only, nothing built or deployed. Waiting for CJ Josh's OK before app code.
+Written 2026-12-04. Plan approved 2026-12-04 (name "Dashboard", free Professional mode, 90 days of
+daily detail). Nothing built or deployed yet.
 Branch: `claude/africa-films-plan`. Goes with `FILMS_PLAN.md` (ads, boosts, subscriptions, films):
 this is where people see what all of that earns them.
 
@@ -31,7 +32,7 @@ for spending, sending and withdrawing; the dashboard links to it for withdrawals
 
 ---
 
-## Decisions I need from you
+## Decisions (approved by CJ Josh, 2026-12-04, as suggested below)
 
 1. **Name.** Suggested **"Dashboard"** on the button. Careful with "Pro": Oneova already sells plans
    called Plus / **Pro** / Biz (`oneova_pro`), so "Pro dashboard" would sound paid.
