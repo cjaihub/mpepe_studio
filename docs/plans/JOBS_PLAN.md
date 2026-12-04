@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04 (all job money, salaries included, through the Oneova Wallet), two open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. Ten decisions made 2026-12-04 (all job money, salaries included, through the Oneova Wallet), two open (section "Decisions still open"); live interviews and the AI skills check added the same day; waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -199,13 +199,54 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
   told politely, and the reason is never shared if the hirer chose "prefer not to say").
 
 ### Interviews
-- **Reuse Oneova chat and calls**: "Invite to interview" sends times to pick; the worker picks one and it
-  goes into both calendars as a reminder. The interview is a normal Oneova voice or video call
-  (encrypted, as calls are today), started from the job chat.
-- **Practical check**: the hirer can ask for a short paid trial task (a small milestone) instead of or
-  after an interview.
-- After the call, Ova can write a short summary for the hirer **only if both agreed** to it at the start
-  of the call. No hidden recording.
+Three ways to interview, all inside Oneova. Recording, notes by Ova and scoring only happen when the
+candidate agreed at the start; a small pink dot shows the whole time they're on. No hidden recording.
+
+**1. Live interview with the hirer (Interview room)**
+- "Invite to interview" sends times to pick (in each person's own time); the worker picks one and both
+  get reminders. The interview is an Oneova voice or video call (encrypted, as calls are today), opened
+  from the job chat, and works on phone, desktop app and oneova.site.
+- **Interview room tools**, in one small tray that hides when not used:
+  - the job, the candidate's profile, Skill Scores and proofs on one side panel (hirer only);
+  - **question list** prepared before the call (Ova suggests questions for the job's skills), tick them
+    off as you go;
+  - **live notes** and a **scorecard** per skill (1–5 with a word on why), only the hirer sees them;
+  - **Ova quiet helper** (hirer only, if turned on): suggests a follow-up question when an answer is
+    vague, and shows live subtitles translated when the two speak different languages;
+  - **shared space** for practical tasks: share screen, a shared document or code pad, a whiteboard, or
+    "show me" with the back camera for trades (the candidate shows the work in their hands);
+  - **panel interviews**: up to 4 people from the hiring company join; each fills their own scorecard.
+- After the call: Ova's short summary (what was asked, the strong and weak answers with times in the
+  call), the scorecards side by side, and **Compare candidates** for everyone interviewed for the job.
+- Low data: switch to voice only with one tap; the call keeps going on a weak connection.
+
+**2. Ova interview (live AI interview, any time)**
+- Ova runs a live voice or video interview on its own, in the candidate's language, any time of day
+  (Ova Live voice on Vertex AI, as Ova uses today). Used two ways:
+  - **for a job**: the hirer turns on "Ova first interview" so every applicant can do a 10–20 minute
+    interview at once, and the hirer gets a ranked list with scores and the best moments;
+  - **for a skill**: part of the skills check (section 4), so a worker can earn a Skill Score without
+    waiting for a person.
+- Ova asks the questions for the skill or job, **asks follow-ups based on the answers** (so memorised or
+  copied answers don't work), and can ask for a practical part: share the screen and do a small task,
+  or show something on the camera ("show me the stitches on this hem").
+- At the end the candidate sees a short "how it went" with what they did well and what to practise, and
+  can do it again later (retake rules in section 4).
+- The hirer sees only what the candidate agreed to share: the score per skill, a short summary, and the
+  best moments as short clips or quotes.
+
+**3. Recorded answers (when live doesn't fit)**
+- The hirer sets up to 5 questions; the candidate records short video or voice answers when it suits
+  them (good for weak internet: answers upload when connected). Ova adds a transcript and translation,
+  and can score the answers on the same skill scale.
+
+**Fair scoring rules for all interviews (Ova and people)**
+- Ova scores **only what was said and shown**: correct knowledge, the quality of the work, how clearly the
+  task was explained. **Never** looks, face, skin, age, accent, gender, tribe, background, or a stammer
+  or disability. Ova doesn't read emotions or "personality" from faces or voices.
+- Every Ova score comes with the reasons and the moments it's based on, so a person can check it.
+- A candidate can **ask for a person to look again** at any Ova score once per interview.
+- **Practical check**: the hirer can also ask for a short paid trial task (a small milestone).
 
 ### Offer and contract
 - **Make an offer**: price, milestones (what, how much, by when), start date, place or remote, and any
@@ -311,20 +352,70 @@ Everything a complete freelance marketplace needs, in Oneova's own design and wo
 
 Levels can go down: a run of poor ratings or a confirmed cheat removes "Proven" or "Tested".
 
-### Skill checks (tests)
-- Short (5–15 minutes), on the phone, low data, in the person's language where the skill allows it.
-- Kinds, picked per skill:
-  - **Questions** with a time limit for knowledge skills (bookkeeping rules, safety rules, grammar).
-  - **Practical task**: do a small real task and upload it (edit this 20-second clip, fix this spreadsheet,
-    translate this paragraph, write this product description). Ova marks it, a reviewer checks the
-    borderline ones.
-  - **Show it live** for trades: a short scheduled video call with a reviewer or a top worker in the
-    skill ("show me how you join these two pipes"), or a recorded video of the work being done in one take.
-  - **Language level**: short listening, reading and speaking check (helps remote jobs a lot).
-- Fair-play rules: each test is drawn from a large set of questions so no two are the same, a time limit,
-  copy-paste turned off in the test, the camera can be required for higher levels, and Ova looks for signs
-  of copied answers. One retake after 7 days, then 30 days.
-- Results are private until the person chooses to show them (they can retake before showing a low score).
+### Skills check for every kind of skill (scored by Ova)
+
+**All kinds of skills.** The skills list covers every kind of work, not only office and tech, grouped
+for easy picking, for example:
+- **Trades and building**: plumbing, electrical, carpentry, masonry, welding, painting, tiling, roofing.
+- **Driving, delivery and machines**: driving (car, motorbike, truck), forklift, mechanics, phone repair.
+- **Home, care and beauty**: cleaning, cooking, child care, elder care, hair, nails, make-up, tailoring.
+- **Farming and food**: crops, animals, irrigation, food processing, catering.
+- **Sales and customer care**: selling, call centre, shop keeping, market work.
+- **Office and money**: bookkeeping, data entry, Excel, admin, HR, mobile money agent work.
+- **Tech**: coding (many languages), websites, apps, data, IT support, networks, cyber safety.
+- **Design and media**: graphic design, video editing, photography, music, animation, 3D.
+- **Writing and languages**: writing, translation, transcription, teaching languages, interpreting.
+- **Teaching and health**: tutoring, nursing, pharmacy, community health (licence needed for some).
+- **Professional**: law, accounting, marketing, project work, research.
+Admins can add skills at any time (no app update). Each skill has its own **check recipe**.
+
+**How a check works.** Each skill's recipe mixes the parts that fit it. A tailor isn't asked to write an
+essay, and a coder isn't asked to show a hem:
+| Part | What happens | Good for |
+|---|---|---|
+| **Quick questions** | timed questions, drawn from a large set so no two people get the same | rules, safety, knowledge |
+| **Practical task** | do a small real task in the app and send it (edit a clip, fix a spreadsheet, write code that runs, translate a paragraph) | office, tech, design, writing |
+| **Ova interview** | a short live talk with Ova about the work, with follow-up questions | every skill, especially for people who don't read or write much |
+| **Show it on camera** | do or show the work live or in one recorded take, Ova looks at it | trades, beauty, care, cooking, farming |
+| **Work samples** | photos, videos or files of past work, checked as real | everyone |
+| **Certificate or licence** | uploaded and checked | jobs that need one by law |
+
+All of it works in the person's language (spoken or written), on the phone, with low data. People who
+can't read well can do the whole check by voice.
+
+**How Ova scores it.** Our own AI only: Ova's Vertex AI and OpenRouter models for talk and text (as today),
+and open vision models running on our own Google Cloud for photos and videos of work. No outside
+testing company.
+- Each skill has a **marking guide** (what a beginner, a good worker and an expert would do), written by
+  Ova and approved by an admin, with real example answers for each level so marking stays steady.
+- Ova marks every part against the guide **twice, separately**; if the two marks are far apart, or the
+  result is close to a level line, a person (admin or trusted top worker) checks it.
+- Code is run, not just read. Spreadsheets and translations are checked against the right answers.
+
+**The Skill Score.** Each checked skill gets a **score from 0 to 100** and a plain label:
+| Score | Label |
+|---|---|
+| 0–49 | Still learning (not shown on the profile) |
+| 50–69 | Good |
+| 70–84 | Strong |
+| 85–100 | Expert |
+- With the score, the person sees what they did well and what to practise, part by part.
+- A score of 50+ gives the **Tested** level; a score of 85+ plus a passed Ova interview with a person
+  checking is needed for the **Oneova Expert** tier (section 3b).
+- Scores are **private until the person chooses to show them**. Shown scores appear on the profile next
+  to the skill ("Video editing · Strong · 78"), and hirers can filter by them ("Strong or higher").
+- Scores last 2 years; after that "checked in 2026" shows until the person takes it again. Paid work on
+  Oneova keeps a skill up to date on its own.
+
+**Fair play.**
+- At the start the camera checks it's the same face as the ID check (the existing ID selfie).
+- During the check: time limits, copy-paste off, leaving the app pauses the check, and for higher scores
+  the camera stays on. Ova notices a second voice giving answers or answers read from somewhere else, and
+  marks the attempt for a person to check (never bans on its own).
+- Retakes: after 7 days, then 30 days. A confirmed cheat removes the score and blocks checks for 6 months.
+
+**Fair to everyone.** Admins see pass rates and average scores per skill by country and language. If a
+check is much harder for one language or country, it is fixed before more people take it.
 
 ### Proof of work
 - Portfolio items can be sent for review as proof of a skill. A reviewer (admin or trusted top worker,
@@ -336,7 +427,8 @@ Levels can go down: a run of poor ratings or a confirmed cheat removes "Proven" 
 ### How matching ranks people (and jobs)
 A score for each person and job, worked out on the server (never in the app):
 1. **Skill proof** for the skills the job needs (biggest part): Proven > Shown > Tested > Claimed,
-   plus Certified when the job needs a licence.
+   plus Certified when the job needs a licence, and the **Skill Score** (and the Ova interview score
+   for this job, when the hirer used one) within each level.
 2. **Track record in this kind of work**: ratings, jobs finished, on time, repeat hirers.
 3. **Fit**: distance and travel range (local), time zone and hours overlap (remote), languages, price
    within budget, available on the dates.
@@ -588,6 +680,12 @@ Docs. Every admin action is a server call that checks the admin role (as `requir
   accounts; see the account's history.
 - **People**: a person's work profile, levels, reviews, contracts, disputes, money held; change a skill
   level with a reason.
+- **Skills list and recipes**: add or change skills and groups, each skill's check recipe and marking
+  guide, example answers per level, which parts need a licence.
+- **Score reviews**: Ova marks that were far apart or close to a level line, cheat flags, and "look again"
+  requests, with the recording, transcript and Ova's reasons side by side.
+- **Fairness numbers**: pass rates and average scores per skill by country and language, with an alert
+  when one group does much worse.
 - **Skill checks**: the list of skills; tests per skill (questions, practical tasks, pass marks); review
   Ova's drafted questions; see pass rates and cheating flags; book reviewers for live checks.
 - **Proof reviews**: portfolio items, certificates and live-check videos waiting for a decision.
@@ -610,6 +708,9 @@ else sees it, and the website checks the admin role again on every action.
 
 ## 11. What makes it stand out (Oneova's own way)
 
+- **Ova interviews and Skill Scores for every kind of work**: a live AI interview in your own language,
+  any time, and a 0–100 score with feedback, from a plumber to a coder, marked by our own AI and checked
+  by people.
 - **Skill first, proof first**: levels that mean something, and a fair share of every shortlist for
   newcomers.
 - **Voice and own language**: set up a profile, apply and post a job by talking, in Swahili, Hausa,
@@ -642,6 +743,11 @@ without your OK.**
 | `endorsements/{id}` | who vouches for whom, for which skill | server (via call) |
 | `skill_tests/{testId}` | questions, tasks, pass marks (questions never sent all at once) | admins only |
 | `skill_attempts/{id}` | one test attempt, answers, mark, flags | server only |
+| `skills_catalog/{skillId}` | the skill, its group, its check recipe and marking guide with example answers | admins only |
+| `skill_scores/{uid}/skills/{skillId}` | Skill Score 0–100, label, parts, date, shown or private | server only |
+| `work_interviews/{id}` | live interviews: times, people, agreed recording/notes, scorecards, Ova summary | server (via call) |
+| `ai_interviews/{id}` | Ova interviews: job or skill, transcript, scores with reasons and moments, review asked | server only |
+| `recorded_answers/{id}` | recorded answers: questions, answer files, transcripts, scores | server (via call) |
 | `proof_reviews/{id}` | portfolio, certificate and live-check reviews | server / admins |
 | `jobs/{jobId}` | the job, status (draft, review, open, closed), checks result | server (via call) |
 | `jobs/{jobId}/applications/{uid}` | application, voice note link, status | server (via call) |
@@ -682,11 +788,18 @@ from `globalSemanticSearch`, geohash for distance), `workApply`, `workApplicatio
 `workAlertsDaily` (scheduled job alerts). Admin: Jobs review queue, Reports. No money moves
 in this phase: paid jobs open once the Wallet hold in Phase 4 is built.
 
-**Phase 3: Skill checks and proofs.**
-App: skill checks (questions, practical tasks, language), proof uploads, live check booking, levels shown
-everywhere. Functions: `skillTestStart`, `skillTestAnswer`, `skillTestFinish` (Ova marks; borderline to a
-reviewer), `proofSubmit`, `proofReview` (admin), `workLevelsRecompute` (scheduled). Admin: Skill checks,
-Proof reviews.
+**Phase 3: Skills check, Skill Scores and interviews.**
+App: the full skills list, skill checks by recipe (quick questions, practical tasks, Ova interview, show on
+camera, samples, certificates), Skill Scores with feedback, proof uploads, the Interview room (scheduling,
+question list, notes, scorecards, shared space, panel, Ova quiet helper), Ova interviews for jobs and
+skills, recorded answers, Compare candidates. Functions: `skillTestStart` (face matched to the ID selfie),
+`skillTestAnswer`, `skillTestFinish`, `skillScoreMark` (Ova marks twice against the marking guide;
+far-apart or borderline marks go to a person), `skillTaskRun` (runs code and checks files in a closed
+sandbox), `skillVisionMark` (open vision model on our own Google Cloud), `aiInterviewStart` (short-lived
+Ova Live session for this interview only), `aiInterviewFinish` (scores with reasons and moments),
+`interviewSchedule`, `interviewScorecardSave`, `interviewSummary` (only with agreement),
+`recordedAnswersSave`, `scoreReviewAsk`, `proofSubmit`, `proofReview` (admin), `workLevelsRecompute`
+(scheduled). Admin: Skills list and recipes, Skill checks, Score reviews, Proof reviews, fairness numbers.
 
 **Phase 4: Contracts and held payments (test money first).**
 App: offers, plain-words agreement, sign with face or fingerprint, milestones, hold payment, submit, approve,
