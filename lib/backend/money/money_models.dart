@@ -60,7 +60,10 @@ class LedgerItem {
   final int qty;
   final DateTime? createdAt;
 
-  const LedgerItem({required this.id, required this.amount, required this.type, required this.status, this.giftId, this.qty = 1, this.createdAt});
+  /// Who sent it, for gifts received.
+  final String? fromUid;
+
+  const LedgerItem({required this.id, required this.amount, required this.type, required this.status, this.giftId, this.qty = 1, this.createdAt, this.fromUid});
 
   factory LedgerItem.fromDoc(DocumentSnapshot<Map<String, dynamic>> d) {
     final m = d.data() ?? const {};
@@ -72,6 +75,7 @@ class LedgerItem {
       giftId: m['giftId'] as String?,
       qty: _i(m['qty']) == 0 ? 1 : _i(m['qty']),
       createdAt: _t(m['createdAt']),
+      fromUid: m['fromUid'] as String?,
     );
   }
 

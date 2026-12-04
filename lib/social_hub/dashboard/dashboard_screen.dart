@@ -10,12 +10,15 @@ import '../../backend/money/money_service.dart';
 import '../../shared/theme/app_theme.dart';
 import '../money/creator_insights_screen.dart';
 import '../money/money_widgets.dart';
+import 'dashboard_tabs.dart';
 
 /// Tabs of the Dashboard, in order. The name is what `?tab=` takes.
 enum DashboardTab {
   overview('Overview'),
   money('Money'),
-  content('Content');
+  content('Content'),
+  audience('Audience'),
+  engagement('Engagement');
 
   const DashboardTab(this.label);
   final String label;
@@ -78,6 +81,8 @@ class DashboardScreen extends StatelessWidget {
             CreatorInsightsScreen(embedded: true, showClips: false),
             _MoneyTab(),
             _ContentTab(),
+            AudienceTab(),
+            EngagementTab(),
           ],
         ),
       ),
