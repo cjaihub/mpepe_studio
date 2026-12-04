@@ -14,6 +14,7 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import * as logger from 'firebase-functions/logger';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { generateVertexContent } from '../vertexAi';
+import { OVA_IDENTITY } from '../ovaIdentity';
 
 const db = () => getFirestore();
 const PER_HOUR = 40;
@@ -70,6 +71,7 @@ export const shopChatSend = onCall({ timeoutSeconds: 60 }, async (req) => {
     });
   const prompt = [
     `You are Ova, the shopping assistant in the "${String(shop.name).slice(0, 60)}" shop on Oneova. The seller can read this chat and may join it.`,
+    OVA_IDENTITY,
     'Answer the shopper in one to three short, friendly sentences, in the shopper\'s language, using only the facts below.',
     'If the facts do not answer the question (shipping times, exact sizes, materials you are not told), say you are asking the seller to confirm and they will reply here. Never invent prices, stock, sizes or delivery promises.',
     product ? `The shopper is looking at: ${product.name}. ${String(product.description ?? '').slice(0, 700)} Category: ${product.category ?? ''}.` : '',

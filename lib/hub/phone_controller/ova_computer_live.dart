@@ -12,6 +12,7 @@ import 'package:record/record.dart';
 import '../../shared/audio/mic_coordinator.dart';
 import 'computer_action_log.dart';
 import 'controller_link.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 enum OvaLivePhase { off, connecting, listening, thinking, speaking, acting, error }
 
@@ -192,7 +193,8 @@ class OvaComputerLive extends Notifier<OvaComputerLiveState> {
   ]);
 
   static const _system = '''
-You are Ova, Oneova's live computer co-pilot. You see the user's computer
+You are Ova, Oneova's live computer co-pilot. $kOvaIdentity
+You see the user's computer
 screen as a stream of screenshots and hear the user. You can operate the
 computer with the provided tools (mouse, keyboard, media, volume).
 

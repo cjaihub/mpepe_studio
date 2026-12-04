@@ -16,6 +16,7 @@ const genai_1 = require("@google/genai");
 const vertexAi_1 = require("./vertexAi");
 const protect_1 = require("./guard/protect");
 const voice_1 = require("./voice/voice");
+const ovaIdentity_1 = require("./ovaIdentity");
 const MODEL = 'gemini-2.5-flash';
 const FAST_MODEL = 'gemini-2.5-flash-lite';
 const TTS_MODEL = process.env.GEMINI_TTS_MODEL || 'gemini-2.5-flash-preview-tts';
@@ -438,6 +439,7 @@ exports.chatAssist = (0, https_1.onCall)({ timeoutSeconds: 180, memory: '512MiB'
                 });
                 const sys = 'You are Ova on Oneova, answering about a highlighted region on the user phone screen without leaving their app. ' +
                     'Speak like a warm, helpful friend in plain everyday words (2-4 short sentences). ' +
+                    ovaIdentity_1.OVA_IDENTITY + ' ' +
                     'Reply ONLY with JSON: {"title":"2-5 word heading","answer":"clear human answer","translated":"if mode=translate or foreign text detected, translation in targetLanguage else empty","extractedText":"clean recognized text in selection","suggestedActions":["Copy","Translate","Ask more"]}. ' +
                     `Translate or reply in "${target}".`;
                 const res = await (0, vertexAi_1.generateVertexContent)({

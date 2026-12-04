@@ -12,6 +12,7 @@ import '../../backend/ai_brain_service.dart';
 import '../../backend/security/secure_api_key_vault.dart';
 import '../../backend/security/oneova_ai_gateway.dart';
 import '../services/ova_task_center.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 enum OvaMediaKind { image, video, audio, pdf, document }
 
@@ -270,7 +271,7 @@ class OvaMediaBrain {
     final mime = _mimeFor(kind, file.path);
     final bytes = await file.readAsBytes();
     final data = base64Encode(bytes);
-    const system = 'You are Ova, the premium creative and brand assistant inside the Oneova app. '
+    const system = 'You are Ova, the premium creative and brand assistant inside the Oneova app. $kOvaIdentity '
         'Answer in clean plain text with short paragraphs or "-" bullets, no markdown headings, no preamble.';
 
     var orKey = _brain.openRouterKey;

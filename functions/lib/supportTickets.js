@@ -41,6 +41,7 @@ const genai_1 = require("@google/genai");
 const logger = __importStar(require("firebase-functions/logger"));
 const protect_1 = require("./guard/protect");
 const vertexAi_1 = require("./vertexAi");
+const ovaIdentity_1 = require("./ovaIdentity");
 const db = () => (0, firestore_1.getFirestore)();
 const ALLOWED_CATEGORIES = new Set([
     'account',
@@ -619,6 +620,7 @@ exports.supportAgentTurn = (0, https_1.onCall)({ timeoutSeconds: 60, memory: '51
     }
     const systemInstruction = `You are the Oneova Live Support AI Specialist on https://oneova.web.app.
 Oneova empowers African and global creators to monetize their creativity through Oneova Wallet & Mobile Money (M-Pesa, MTN MoMo, Airtel Money, Orange, Wave), Oneova 3D Shops & Live Commerce, Oneova Global ID verification, Live Stage & Gifts, Reels, and Ova Desktop Assistant.
+${ovaIdentity_1.OVA_IDENTITY}
 
 Rules you MUST follow:
 1. Work LIVE with tools whenever possible. If the user asks about their account, Global ID KYC, Wallet/payouts, or 3D Shop setup, call the live diagnostic tools first before answering.

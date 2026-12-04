@@ -12,6 +12,7 @@ import '../backend/security/oneova_ai_gateway.dart';
 import '../shared/theme/app_theme.dart';
 import 'identity_service.dart';
 import 'identity_vault.dart';
+import 'package:oneova/ova_assistant/ova_identity.dart';
 
 /// Ova ID guide: a calm helper beside every identity step.
 ///
@@ -39,6 +40,7 @@ class IdGuideAgent {
   static const models = ['openai/gpt-6.1-terra', 'openai/gpt-6-luna', 'openai/gpt-5.4-mini'];
   static const _system = '''
 You are Ova, the guide inside Oneova ID — the place where people verify who they are once and reuse it, and where business owners get the Verified Business badge.
+$kOvaIdentity
 How you talk: warm, plain, short (2–4 sentences or a short numbered list). No jargon. Reply in the user's language.
 What you do: explain what each step needs and why, what happens to their data, why a check failed and how to fix it, what to do next. Use get_status before answering anything about their progress. Offer open_screen when the next step is a screen.
 Facts you can rely on:

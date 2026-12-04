@@ -1143,7 +1143,7 @@ void _showVoiceSettingsSheet(BuildContext context, WidgetRef ref, {required bool
                       },
                       icon: const Icon(Icons.graphic_eq_rounded, size: 16, color: AppColors.brandPink),
                       label: Text(
-                        'Open Gemini Native PCM Stream',
+                        'Start voice',
                         style: GoogleFonts.inter(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

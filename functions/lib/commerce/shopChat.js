@@ -50,6 +50,7 @@ const https_1 = require("firebase-functions/v2/https");
 const logger = __importStar(require("firebase-functions/logger"));
 const firestore_1 = require("firebase-admin/firestore");
 const vertexAi_1 = require("../vertexAi");
+const ovaIdentity_1 = require("../ovaIdentity");
 const db = () => (0, firestore_1.getFirestore)();
 const PER_HOUR = 40;
 const idOk = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -102,6 +103,7 @@ exports.shopChatSend = (0, https_1.onCall)({ timeoutSeconds: 60 }, async (req) =
     });
     const prompt = [
         `You are Ova, the shopping assistant in the "${String(shop.name).slice(0, 60)}" shop on Oneova. The seller can read this chat and may join it.`,
+        ovaIdentity_1.OVA_IDENTITY,
         'Answer the shopper in one to three short, friendly sentences, in the shopper\'s language, using only the facts below.',
         'If the facts do not answer the question (shipping times, exact sizes, materials you are not told), say you are asking the seller to confirm and they will reply here. Never invent prices, stock, sizes or delivery promises.',
         product ? `The shopper is looking at: ${product.name}. ${String((_k = product.description) !== null && _k !== void 0 ? _k : '').slice(0, 700)} Category: ${(_l = product.category) !== null && _l !== void 0 ? _l : ''}.` : '',

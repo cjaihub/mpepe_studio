@@ -40,9 +40,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.insightsOnView = exports.playBillingNotifications = exports.verifySubscriptionPurchase = exports.voiceStreamToken = exports.voiceConvertOwn = exports.voiceSpeakOwn = exports.voiceDisable = exports.voiceEnrollFinish = exports.voiceEnrollStart = exports.voiceStatus = exports.kycLinkAccount = exports.kycReview = exports.kycRefresh = exports.kycSubmit = exports.kycStart = exports.paystackWebhook = exports.flutterwaveWebhook = exports.reviewWithdrawal = exports.cancelWithdrawal = exports.requestWithdrawal = exports.deletePayoutMethod = exports.savePayoutMethod = exports.payoutBanks = exports.payoutOptions = exports.walletSync = exports.remixOnDelete = exports.remixOnCreate = exports.sendUserGift = exports.verifyCoinPurchase = exports.connectorStatus = exports.shareToAudience = exports.onAppReleasePublished = exports.onFeedTuned = exports.suggestProfileDetails = exports.chatAssist = exports.generateLiveApiToken = exports.aiGateway = exports.guardBackfillContacts = exports.accountLookup = exports.guardSweep = exports.guardReverseAction = exports.guardCheckLinks = exports.guardOnProfileWrite = exports.guardScanContentComment = exports.guardScanPostComment = exports.contentOpenDestination = exports.contentSetDestination = exports.generateAbTests = exports.publishToSocials = exports.processAiCommand = void 0;
-exports.tiktokExchangeCode = exports.arMakeupSuggest = exports.arEffectFavoriteRemoved = exports.arEffectFavoriteAdded = exports.arEffectUse = exports.arEffectCreateFromUpload = exports.arEffectGenerate = exports.reelTranslate = exports.studioTranslate = exports.studioCaptions = exports.aiProxy = exports.library3d = exports.model3dAdmin = exports.productAi = exports.model3d = exports.payDeviceRevoke = exports.payDeviceList = exports.payDeviceVerify = exports.payDeviceTrust = exports.payDeviceRegister = exports.payDeviceChallenge = exports.payMoveToPersonal = exports.payQrDisable = exports.payQrList = exports.payQrResolve = exports.payQrCreate = exports.payBalanceReconcile = exports.payWithdraw = exports.payReturn = exports.payWebhookMomo = exports.payWebhookMpesa = exports.payReconcileIntents = exports.payCancel = exports.payStatus = exports.payCreate = exports.payMethods = exports.payPayoutStatus = exports.cancelOrder = exports.confirmDelivery = exports.startJourney = exports.acceptDelivery = exports.createOrderCheckout = exports.quoteDelivery = exports.recordWatchTime = exports.insightsOnEarning = exports.insightsOnFollow = exports.insightsOnComment = exports.insightsOnShare = exports.insightsOnUnlike = exports.insightsOnLike = void 0;
-exports.wishOnCommentDeleted = exports.wishOnCommentCreated = exports.wishOnIdeaUpdated = exports.wishOnIdeaDeleted = exports.wishOnIdeaCreated = exports.lsPool = exports.lsYouTubeSearch = exports.lsWatch = exports.lsGifSearch = exports.lsLivekitWebhook = exports.lsShare = exports.lsReact = exports.lsMuteChat = exports.lsDeleteComment = exports.lsComment = exports.lsSetJoinRequests = exports.lsSetChatMode = exports.lsSecOnMemberWrite = exports.lsSecOnBlock = exports.lsSecOnIncident = exports.lsMediaKey = exports.lsPlayback = exports.lsSetTable = exports.lsLeaveStage = exports.lsModerate = exports.lsRespondRequest = exports.lsCancelRequest = exports.lsRequestJoin = exports.lsSetLayout = exports.lsRecordingDecision = exports.lsBroadcast = exports.lsDestinations = exports.lsGift = exports.lsFun = exports.lsSweepOrphanLives = exports.lsHeartbeat = exports.lsSetSettings = exports.lsSetOwnMedia = exports.lsStateFull = exports.lsTime = exports.lsEnd = exports.lsToken = exports.lsStart = exports.globalSemanticSearch = exports.tiktokWebhook = exports.tiktokPublish = exports.tiktokCreatorInfo = exports.tiktokVideos = exports.tiktokProfile = exports.tiktokDisconnect = void 0;
-exports.pollSupportSession = exports.supportSessionSendMessage = exports.supportAgentTurn = exports.lookupSupportTicket = exports.submitSupportTicket = exports.sweepExpiredChatMessages = exports.onChatMessagePush = exports.mapsGateway = exports.ledgerOutboxRetry = exports.ledgerOutboxDeliver = exports.shopChatSend = exports.shareLinkOpen = exports.shareLinkEvent = exports.shareLinkCreate = exports.fxRefresh = exports.shopListingDraft = exports.model3dSweep = exports.model3dWorker = exports.model3dEngineStatus = exports.model3dUnlinkProvider = exports.model3dLinkProvider = exports.model3dDelete = exports.model3dAttach = exports.model3dResume = exports.model3dGenerate = exports.model3dCreate = exports.textureCreate = exports.textureLibrary = exports.bizCheckCode = exports.bizTrackEvent = exports.bizSubmitReview = exports.bizSetFulfilment = exports.payoutReconcile = exports.coinVoidSweep = exports.wishSummarizeNow = exports.wishSummarize = exports.wishOnReactionDeleted = exports.wishOnReactionCreated = void 0;
+exports.arEffectFavoriteRemoved = exports.arEffectFavoriteAdded = exports.arEffectUse = exports.arEffectCreateFromUpload = exports.arEffectGenerate = exports.reelsHlsOnDelete = exports.reelsHlsOnCreate = exports.reelTranslate = exports.studioTranslate = exports.studioCaptions = exports.aiProxy = exports.library3d = exports.model3dAdmin = exports.productAi = exports.model3d = exports.payDeviceRevoke = exports.payDeviceList = exports.payDeviceVerify = exports.payDeviceTrust = exports.payDeviceRegister = exports.payDeviceChallenge = exports.payMoveToPersonal = exports.payQrDisable = exports.payQrList = exports.payQrResolve = exports.payQrCreate = exports.payBalanceReconcile = exports.payWithdraw = exports.payReturn = exports.payWebhookMomo = exports.payWebhookMpesa = exports.payReconcileIntents = exports.payCancel = exports.payStatus = exports.payCreate = exports.payMethods = exports.payPayoutStatus = exports.cancelOrder = exports.confirmDelivery = exports.startJourney = exports.acceptDelivery = exports.createOrderCheckout = exports.quoteDelivery = exports.recordWatchTime = exports.insightsOnEarning = exports.insightsOnFollow = exports.insightsOnComment = exports.insightsOnShare = exports.insightsOnUnlike = exports.insightsOnLike = void 0;
+exports.lsShare = exports.lsReact = exports.lsMuteChat = exports.lsDeleteComment = exports.lsComment = exports.lsSetJoinRequests = exports.lsSetChatMode = exports.lsSecOnMemberWrite = exports.lsSecOnBlock = exports.lsSecOnIncident = exports.lsMediaKey = exports.lsPlayback = exports.lsSetTable = exports.lsLeaveStage = exports.lsModerate = exports.lsRespondRequest = exports.lsCancelRequest = exports.lsRequestJoin = exports.lsSetLayout = exports.lsScheduleReminderCount = exports.lsScheduleTick = exports.lsSchedule = exports.lsRecordingDecision = exports.lsBroadcast = exports.lsDestinations = exports.lsBattle = exports.lsGiftWrapUp = exports.lsGiftDeal = exports.lsGiftThanks = exports.lsGiftGoal = exports.lsGift = exports.lsFun = exports.lsSweepOrphanLives = exports.lsHeartbeat = exports.lsSetSettings = exports.lsSetOwnMedia = exports.lsStateFull = exports.lsTime = exports.lsEnd = exports.lsToken = exports.lsStart = exports.globalSemanticSearch = exports.tiktokWebhook = exports.tiktokPublish = exports.tiktokCreatorInfo = exports.tiktokVideos = exports.tiktokProfile = exports.tiktokDisconnect = exports.tiktokExchangeCode = exports.arMakeupSuggest = void 0;
+exports.setBirthDate = exports.deleteMyAccount = exports.pollSupportSession = exports.supportSessionSendMessage = exports.supportAgentTurn = exports.lookupSupportTicket = exports.submitSupportTicket = exports.sweepExpiredChatMessages = exports.onChatMessagePush = exports.mapsGateway = exports.ledgerOutboxRetry = exports.ledgerOutboxDeliver = exports.shopChatSend = exports.shareLinkOpen = exports.shareLinkEvent = exports.shareLinkCreate = exports.fxRefresh = exports.shopListingDraft = exports.model3dSweep = exports.model3dWorker = exports.model3dEngineStatus = exports.model3dUnlinkProvider = exports.model3dLinkProvider = exports.model3dDelete = exports.model3dAttach = exports.model3dResume = exports.model3dGenerate = exports.model3dCreate = exports.textureCreate = exports.textureLibrary = exports.bizCheckCode = exports.bizTrackEvent = exports.bizSubmitReview = exports.bizSetFulfilment = exports.payoutReconcile = exports.coinVoidSweep = exports.wishSummarizeNow = exports.wishSummarize = exports.wishOnReactionDeleted = exports.wishOnReactionCreated = exports.wishOnCommentDeleted = exports.wishOnCommentCreated = exports.wishOnIdeaUpdated = exports.wishOnIdeaDeleted = exports.wishOnIdeaCreated = exports.lsPool = exports.lsYouTubeSearch = exports.lsWatch = exports.lsGifSearch = exports.lsLivekitWebhook = void 0;
+exports.updateTeenSettings = exports.acceptParentCode = exports.createParentCode = exports.getAgeStatus = void 0;
 require("./globalOptions");
 const https_1 = require("firebase-functions/v2/https");
 const params_1 = require("firebase-functions/params");
@@ -51,6 +52,7 @@ const firestore_1 = require("firebase-admin/firestore");
 const axios_1 = __importDefault(require("axios"));
 const googleapis_1 = require("googleapis");
 const protect_1 = require("./guard/protect");
+const vertexAi_1 = require("./vertexAi");
 const openRouterSecret = (0, params_1.defineSecret)('OPENROUTER_API_KEY');
 admin.initializeApp();
 const db = (0, firestore_1.getFirestore)();
@@ -74,7 +76,7 @@ exports.processAiCommand = (0, https_1.onCall)({ secrets: [openRouterSecret] }, 
         transcript.toLowerCase().includes('share');
     const model = isComplex ? 'openai/gpt-4o' : 'openai/gpt-4o-mini';
     const systemPrompt = `
-You are an AI Upload Manager for MPEPE Studio, a multi-platform video management tool.
+You are Ova's Upload Manager in Oneova, a multi-platform video app.
 Determine the user's intent from the following types:
 - generateMetadata
 - checkStatus
@@ -266,7 +268,7 @@ exports.generateAbTests = (0, https_1.onCall)({ secrets: [openRouterSecret] }, a
 Return ONLY a strictly valid JSON array of 3 objects with properties: "title" (string), "description" (string), "hashtags" (array of strings). Do not use markdown blocks, just return the raw JSON array.`;
     try {
         const response = await axios_1.default.post('https://openrouter.ai/api/v1/chat/completions', {
-            model: 'google/gemini-pro',
+            model: vertexAi_1.OPENROUTER_TEXT_MODEL,
             messages: [{ role: 'user', content: prompt }]
         }, {
             headers: {
@@ -426,6 +428,10 @@ Object.defineProperty(exports, "studioCaptions", { enumerable: true, get: functi
 Object.defineProperty(exports, "studioTranslate", { enumerable: true, get: function () { return studioAi_1.studioTranslate; } });
 var reelTranslate_1 = require("./reelTranslate");
 Object.defineProperty(exports, "reelTranslate", { enumerable: true, get: function () { return reelTranslate_1.reelTranslate; } });
+// Reels HLS: convert posted reels to small chunks (packages/reels_worker).
+var reelsHls_1 = require("./reelsHls");
+Object.defineProperty(exports, "reelsHlsOnCreate", { enumerable: true, get: function () { return reelsHls_1.reelsHlsOnCreate; } });
+Object.defineProperty(exports, "reelsHlsOnDelete", { enumerable: true, get: function () { return reelsHls_1.reelsHlsOnDelete; } });
 var arEffects_1 = require("./arEffects");
 Object.defineProperty(exports, "arEffectGenerate", { enumerable: true, get: function () { return arEffects_1.arEffectGenerate; } });
 Object.defineProperty(exports, "arEffectCreateFromUpload", { enumerable: true, get: function () { return arEffects_1.arEffectCreateFromUpload; } });
@@ -460,10 +466,20 @@ var fun_1 = require("./liveStudio/fun");
 Object.defineProperty(exports, "lsFun", { enumerable: true, get: function () { return fun_1.lsFun; } });
 var gifts_1 = require("./liveStudio/gifts");
 Object.defineProperty(exports, "lsGift", { enumerable: true, get: function () { return gifts_1.lsGift; } });
+Object.defineProperty(exports, "lsGiftGoal", { enumerable: true, get: function () { return gifts_1.lsGiftGoal; } });
+Object.defineProperty(exports, "lsGiftThanks", { enumerable: true, get: function () { return gifts_1.lsGiftThanks; } });
+Object.defineProperty(exports, "lsGiftDeal", { enumerable: true, get: function () { return gifts_1.lsGiftDeal; } });
+Object.defineProperty(exports, "lsGiftWrapUp", { enumerable: true, get: function () { return gifts_1.lsGiftWrapUp; } });
+var battles_1 = require("./liveStudio/battles");
+Object.defineProperty(exports, "lsBattle", { enumerable: true, get: function () { return battles_1.lsBattle; } });
 var broadcast_1 = require("./liveStudio/broadcast");
 Object.defineProperty(exports, "lsDestinations", { enumerable: true, get: function () { return broadcast_1.lsDestinations; } });
 Object.defineProperty(exports, "lsBroadcast", { enumerable: true, get: function () { return broadcast_1.lsBroadcast; } });
 Object.defineProperty(exports, "lsRecordingDecision", { enumerable: true, get: function () { return broadcast_1.lsRecordingDecision; } });
+var schedule_1 = require("./liveStudio/schedule");
+Object.defineProperty(exports, "lsSchedule", { enumerable: true, get: function () { return schedule_1.lsSchedule; } });
+Object.defineProperty(exports, "lsScheduleTick", { enumerable: true, get: function () { return schedule_1.lsScheduleTick; } });
+Object.defineProperty(exports, "lsScheduleReminderCount", { enumerable: true, get: function () { return schedule_1.lsScheduleReminderCount; } });
 var layout_1 = require("./liveStudio/layout");
 Object.defineProperty(exports, "lsSetLayout", { enumerable: true, get: function () { return layout_1.lsSetLayout; } });
 var roles_1 = require("./liveStudio/roles");
@@ -564,4 +580,12 @@ Object.defineProperty(exports, "lookupSupportTicket", { enumerable: true, get: f
 Object.defineProperty(exports, "supportAgentTurn", { enumerable: true, get: function () { return supportTickets_1.supportAgentTurn; } });
 Object.defineProperty(exports, "supportSessionSendMessage", { enumerable: true, get: function () { return supportTickets_1.supportSessionSendMessage; } });
 Object.defineProperty(exports, "pollSupportSession", { enumerable: true, get: function () { return supportTickets_1.pollSupportSession; } });
+var accountDeletion_1 = require("./accountDeletion");
+Object.defineProperty(exports, "deleteMyAccount", { enumerable: true, get: function () { return accountDeletion_1.deleteMyAccount; } });
+var teenAccounts_1 = require("./teen/teenAccounts");
+Object.defineProperty(exports, "setBirthDate", { enumerable: true, get: function () { return teenAccounts_1.setBirthDate; } });
+Object.defineProperty(exports, "getAgeStatus", { enumerable: true, get: function () { return teenAccounts_1.getAgeStatus; } });
+Object.defineProperty(exports, "createParentCode", { enumerable: true, get: function () { return teenAccounts_1.createParentCode; } });
+Object.defineProperty(exports, "acceptParentCode", { enumerable: true, get: function () { return teenAccounts_1.acceptParentCode; } });
+Object.defineProperty(exports, "updateTeenSettings", { enumerable: true, get: function () { return teenAccounts_1.updateTeenSettings; } });
 //# sourceMappingURL=index.js.map

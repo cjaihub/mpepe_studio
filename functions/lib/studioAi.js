@@ -243,7 +243,7 @@ async function translateWithOpenRouter(texts, target, source, detectSource = fal
         method: 'POST',
         headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'X-Title': 'Oneova Studio' },
         body: JSON.stringify({
-            model: 'google/gemini-2.5-flash',
+            model: vertexAi_1.OPENROUTER_TEXT_MODEL,
             temperature: 0.1,
             response_format: { type: 'json_object' },
             messages: [{ role: 'user', content: translatePrompt(texts, target, source, detectSource) }],

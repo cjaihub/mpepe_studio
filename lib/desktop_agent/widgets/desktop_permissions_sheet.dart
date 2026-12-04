@@ -325,7 +325,7 @@ class _DesktopPermissionsSheetState extends State<DesktopPermissionsSheet> {
                         icon: Icons.mic_rounded,
                         title: 'Microphone & Vertex Live Voice',
                         subtitle:
-                            'Used for hands-free Wispr typing and live voice sessions.',
+                            'Used for hands-free voice typing and live voice sessions.',
                         granted: p.microphone,
                         actionLabel: p.microphone ? 'Settings' : 'Allow Mic',
                         onAction: () => _bridge.requestPermission('microphone'),

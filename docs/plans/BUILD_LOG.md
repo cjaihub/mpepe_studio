@@ -48,6 +48,35 @@ Status: ✅ done · 🔨 in progress · ⏳ next · ⛔ blocked (says why)
   first, issues and Fix on tap), slim profile row. Me sidebar: plain row icons, stats on one text line,
   borderless quick actions, unread as pink dots. All routes, health dots and live hints kept.
 
+- 🔨 A5. Ova knows who built Oneova: one shared founder text (`functions/src/ovaIdentity.ts` and
+  `lib/ova_assistant/ova_identity.dart`, kept identical by `test/ova/ova_identity_test.dart`) goes into
+  every Ova conversation prompt: Ova Agent, Ova chat and voice, screen help, shop assistant, Oneova ID guide,
+  map, media, support and the AI gateway. Ova says CJ Josh (Aboul Tuyizere) created Oneova and never
+  credits features to other companies. Changes in the same step:
+  - The "Ova Wispr Flow" dictation mode is now "Ova Flow".
+  - Error messages no longer say "add your Gemini/OpenRouter key".
+  - The "Open Gemini…" button is now "Start voice".
+  - Old names (ONEROVA, ONEOVA, MPEPE Studio) in AI prompts are fixed.
+
+  Deployed 2 Dec 2026, 05:31 EAT (with the user's OK): `ovaAgentExecuteTurn`, `chatAssist`, `shopChatSend`,
+  `supportAgentTurn`, `aiGateway` and `processAiCommand` are all updated, with no new errors. The app-side
+  prompts reach phones in the next build after 50.
+
+  Left:
+  - ✅ Server AI is back (fixed 3 Dec 2026). OpenRouter had stopped serving `google/gemini-2.5-flash`. The
+    server now asks for `google/gemini-3.5-flash-lite` first, then `google/gemini-3.8-flash`, and moves on only
+    when a model is gone. The list is in `functions/src/vertexAi.ts`, can be changed with the `OPENROUTER_MODELS`
+    setting, and is checked by `functions/src/__tests__/ai_models.test.ts`. All 83 functions that use the AI
+    helper were redeployed on 3 Dec 2026 with the user's OK. Live check: support Ova now answers "Who built
+    Oneova?" with CJ Josh (Aboul Tuyizere).
+    `lsComment` and `lsLivekitWebhook` were left out because another session deployed them later.
+  - ⛔ The Vertex backup still fails: every model returns 404 for the project. Model access has to be turned
+    on in Google Cloud; until then OpenRouter is the only working path.
+  - The app still has old model names hard-coded in `lib/` (for example `ai_brain_service`). Fix in the next
+    build.
+  - The AI settings and voice-model screens still show provider and model names. They move to the web
+    admin in the Step 1 clean-up.
+
 ## Stage B: Compact UI everywhere (one area per release, each checked in light and dark)
 - 🔨 B1. Business portal and shop tools (next).
 - ⏳ B2. Chats: bubble padding 10–12, inline small previews for links, payments, gifts and reels;

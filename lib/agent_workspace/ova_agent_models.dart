@@ -8,7 +8,7 @@ enum OvaWorkspaceViewMode {
 
   String get label => switch (this) {
         OvaWorkspaceViewMode.agentChat => 'Agentic',
-        OvaWorkspaceViewMode.wisprStudio => 'Wispr Flow',
+        OvaWorkspaceViewMode.wisprStudio => 'Ova Flow',
         OvaWorkspaceViewMode.inputDeck => 'Input Deck',
       };
 
@@ -27,7 +27,7 @@ enum OvaWisprTarget {
   String get label => switch (this) {
         OvaWisprTarget.composer => 'To Composer',
         OvaWisprTarget.autoSendAgent => 'Voice → Agent',
-        OvaWisprTarget.macCursor => 'Wispr → Mac Cursor',
+        OvaWisprTarget.macCursor => 'Voice → Mac Cursor',
       };
 
   String get shortLabel => switch (this) {

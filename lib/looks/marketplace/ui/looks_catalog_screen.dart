@@ -5,7 +5,7 @@ import '../../models/oneova_look.dart';
 import '../controllers/looks_marketplace_controller.dart';
 import 'looks_pack_details_screen.dart';
 
-/// 100+ Server-driven Looks Catalog with CapCut-style categories, remix, and Biz marketplace packs.
+/// 100+ Server-driven Looks Catalog with clear categories, remix, and Biz marketplace packs.
 class LooksCatalogScreen extends ConsumerStatefulWidget {
   const LooksCatalogScreen({super.key});
 
