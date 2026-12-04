@@ -139,7 +139,7 @@ class _ProfileTab extends ConsumerWidget {
           _Stat(value: formatProfileCount(stats.followers), label: 'Followers', onTap: () => push('/me/follows?tab=followers')),
           _Stat(value: formatProfileCount(stats.following), label: 'Following', onTap: () => push('/me/follows?tab=following')),
           _Stat(value: formatProfileCount(stats.likes), label: 'Likes', onTap: () => push('/profile/me')),
-          _Stat(value: _money(wallet.lifetimeUsd), label: 'Earnings', accent: true, onTap: () => push('/creator/insights')),
+          _Stat(value: _money(wallet.lifetimeUsd), label: 'Earnings', accent: true, onTap: () => push('/dashboard?tab=money')),
         ]),
         const SizedBox(height: 12),
         Row(children: [
@@ -167,7 +167,7 @@ class _ProfileTab extends ConsumerWidget {
             title: 'Dashboard',
             subtitle: 'Earnings, views and how your posts do',
             value: _money(wallet.availableUsd),
-            onTap: () => push('/creator/insights'),
+            onTap: () => push('/dashboard'),
           ),
         ]),
         CompactGroup(title: 'Social', children: [

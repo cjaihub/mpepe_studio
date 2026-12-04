@@ -240,7 +240,7 @@ Plan and status:
 ## Session notes
 - 2026-12-04 (branch `claude/me-profile-settings`, not in a build yet): **Me tab is now Profile & Settings** (`/me`,
   `lib/social_hub/me/me_hub_screen.dart`) instead of the side drawer. Profile tab: hero card, tappable Followers ·
-  Following (new `/me/follows` list) · Likes · Earnings (opens `/creator/insights`, the future one Dashboard), quick
+  Following (new `/me/follows` list) · Likes · Earnings (opens the Dashboard Money tab, `/dashboard?tab=money`; the one Dashboard), quick
   actions, Money / Social / Shop / Ova Connect groups. Settings tab: search, quick switches, 9 groups (Shop kept apart).
   Profile editor: username now checked + claimed via `OneovaUsernameService` (invalid/taken names are never saved);
   business fields moved out to Store settings → new "Business details" tab (`users/{uid}.businessDetails`), and
