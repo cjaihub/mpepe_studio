@@ -28,7 +28,6 @@ import '../desktop_agent/desktop_agent_screen.dart';
 import 'splash/animated_splash_screen.dart';
 import 'widgets/oneova_bottom_nav.dart';
 import 'widgets/creation_type_modal.dart';
-import 'widgets/oneova_profile_sidebar_drawer.dart';
 import 'widgets/oneova_feature_tour_bubble.dart';
 import 'services/oneova_feature_tour_service.dart';
 import 'search/global_search_screen.dart';
@@ -152,6 +151,8 @@ import '../wishes/feedback_sheet.dart';
 import '../settings/screens/personalization_screen.dart';
 import '../voice/my_voice_wizard_screen.dart';
 import '../settings/screens/app_permissions_screen.dart';
+import '../social_hub/me/me_hub_screen.dart';
+import '../social_hub/me/follow_list_screen.dart';
 
 export '../backend/social/services/video_playback_manager.dart'
     show mainFeedRouteObserver, homeBranchRouteObserver;
@@ -318,7 +319,7 @@ class _HubShellState extends ConsumerState<HubShell> with RouteAware {
                     onChat: () => widget.navigationShell.goBranch(2),
                     onStudio: () => CreationTypeModal.show(context),
                     onWallet: () => widget.navigationShell.goBranch(3),
-                    onMe: () => OneovaProfileSidebarDrawer.show(context),
+                    onMe: () => context.push('/me'),
                   ),
                 ),
               ),
@@ -521,7 +522,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/business/settings',
         redirect: _requireAuth,
-        builder: (context, state) => BusinessSettingsScreen(initialTab: state.uri.queryParameters['tab'] == 'codes' ? 1 : 0),
+        builder: (context, state) => BusinessSettingsScreen(initialTab: switch (state.uri.queryParameters['tab']) { 'business' => 0, 'codes' => 2, _ => 1 }),
       ),
       GoRoute(path: '/shops', redirect: _requireAuth, builder: (context, state) => const ShopsFeedScreen()),
       GoRoute(path: '/shops/saved', redirect: _requireAuth, builder: (context, state) => const SavedProductsScreen()),
@@ -576,6 +577,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/social_hub/gmail/:id', redirect: _requireAuth, builder: (context, state) => GmailMessageScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/auth/email_code', redirect: _requireAuth, builder: (context, state) => EmailCodeScreen(purpose: state.uri.queryParameters['purpose'] ?? 'verify_email')),
       GoRoute(path: '/profile/monetization', redirect: _requireAuth, builder: (context, state) => const MonetizationDashboard()),
+      GoRoute(path: '/me', redirect: _requireAuth, builder: (context, state) => MeHubScreen(initialTab: state.uri.queryParameters['tab'] == 'settings' ? 1 : 0)),
+      GoRoute(path: '/me/follows', redirect: _requireAuth, builder: (context, state) => FollowListScreen(showFollowing: state.uri.queryParameters['tab'] == 'following')),
       GoRoute(path: '/profile/me', redirect: _requireAuth, builder: (context, state) => const PublicProfileScreen(targetUserId: 'current')),
       GoRoute(path: '/profile/:uid', redirect: _requireAuth, builder: (context, state) => PublicProfileScreen(targetUserId: state.pathParameters['uid']!)),
       GoRoute(path: '/hub/ova_assistant', redirect: _requireAuth, builder: (context, state) => const OvaAssistantScreen()),

@@ -209,6 +209,13 @@ Plan and status:
   gifts and chat, light and dark mode. iOS cut-out (Vision `VNGenerateForegroundInstanceMaskRequest`).
 
 ## Session notes
+- 2026-12-04 (branch `claude/me-profile-settings`, not in a build yet): **Me tab is now Profile & Settings** (`/me`,
+  `lib/social_hub/me/me_hub_screen.dart`) instead of the side drawer. Profile tab: hero card, tappable Followers ·
+  Following (new `/me/follows` list) · Likes · Earnings (opens `/creator/insights`, the future one Dashboard), quick
+  actions, Money / Social / Shop / Ova Connect groups. Settings tab: search, quick switches, 9 groups (Shop kept apart).
+  Profile editor: username now checked + claimed via `OneovaUsernameService` (invalid/taken names are never saved);
+  business fields moved out to Store settings → new "Business details" tab (`users/{uid}.businessDetails`), and
+  Shipping & policies now autosaves (no Save button). Old drawer file still exists but is no longer opened.
 - 2026-12-04 (build 52, branch `claude/release-52` = build 51 + `claude/live-studio-fixes`): uploaded 1.0.0 (52) to Play internal.
   - **Root cause of "Joining live…" forever + empty host camera:** the self-hosted LiveKit VM `oneova-livekit-1`
     (`africa-south1-a`, `wss://34-35-100-54.sslip.io`) had been stopped since 2026-11-29; `lsToken` kept succeeding

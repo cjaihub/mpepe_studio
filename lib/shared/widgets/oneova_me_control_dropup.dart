@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../backend/remote_connect_service.dart';
 import '../../shared/theme/app_theme.dart';
-import 'oneova_profile_sidebar_drawer.dart';
 
 final currentUserProfileProvider = StreamProvider.autoDispose<Map<String, dynamic>?>((ref) {
   final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -25,7 +24,7 @@ class OneOvaMeControlDropUp extends ConsumerWidget {
   const OneOvaMeControlDropUp({super.key});
 
   static void show(BuildContext context) {
-    OneovaProfileSidebarDrawer.show(context);
+    context.push('/me');
   }
 
   @override

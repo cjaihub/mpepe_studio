@@ -9,6 +9,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../auth/services/oneova_biometrics_service.dart';
+import '../../auth/services/oneova_username_service.dart';
 import '../../backend/storage_service.dart';
 import '../../backend/user_service.dart';
 import '../../providers/settings_provider.dart';
@@ -50,13 +51,6 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   final _usernameController = TextEditingController();
   final _bioController = TextEditingController();
   final _locationController = TextEditingController();
-  final _bizEmailController = TextEditingController();
-  final _bizPhoneController = TextEditingController();
-  final _bizHoursController = TextEditingController();
-  final _bizShopUrlController = TextEditingController();
-  final _bizLegalNameController = TextEditingController();
-  final _bizRegNumberController = TextEditingController();
-  final _bizCurrencyController = TextEditingController();
 
   bool _initialized = false;
   Timer? _debounce;
@@ -67,6 +61,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   bool _isCheckingUsername = false;
   bool? _isUsernameValid;
   String _usernameStatusMessage = '';
+  String _savedUsername = '';
 
   // Uploading state
   bool _isUploadingAvatar = false;
@@ -121,13 +116,6 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     _usernameController.dispose();
     _bioController.dispose();
     _locationController.dispose();
-    _bizEmailController.dispose();
-    _bizPhoneController.dispose();
-    _bizHoursController.dispose();
-    _bizShopUrlController.dispose();
-    _bizLegalNameController.dispose();
-    _bizRegNumberController.dispose();
-    _bizCurrencyController.dispose();
     super.dispose();
   }
 
@@ -146,31 +134,55 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     _usernameDebounce?.cancel();
     final clean = newUsername.trim().toLowerCase().replaceAll('@', '');
 
-    if (clean.length < 3) {
+    if (clean == _savedUsername) {
       setState(() {
         _isCheckingUsername = false;
-        _isUsernameValid = false;
-        _usernameStatusMessage = 'Username must be at least 3 characters';
+        _isUsernameValid = null;
+        _usernameStatusMessage = '';
       });
       return;
     }
 
     setState(() {
       _isCheckingUsername = true;
-      _usernameStatusMessage = 'Checking availability…';
+      _isUsernameValid = null;
+      _usernameStatusMessage = 'Checking…';
     });
 
-    _usernameDebounce = Timer(const Duration(milliseconds: 500), () async {
-      final available = await ref.read(userProvider.notifier).isUsernameAvailable(clean, currentUid);
-      if (!mounted) return;
-      setState(() {
-        _isCheckingUsername = false;
-        _isUsernameValid = available;
-        _usernameStatusMessage = available ? 'Username is available!' : 'Username is already taken';
-      });
-
-      if (available) {
+    _usernameDebounce = Timer(const Duration(milliseconds: 600), () async {
+      final service = ref.read(oneovaUsernameServiceProvider);
+      final result = await service.validateAndCheckAvailability(
+        clean,
+        currentUserId: currentUid,
+        accountType: currentProfile['accountType'] as String?,
+      );
+      if (!mounted || _usernameController.text.trim().toLowerCase().replaceAll('@', '') != clean) return;
+      if (!result.isValidAndAvailable) {
+        setState(() {
+          _isCheckingUsername = false;
+          _isUsernameValid = false;
+          _usernameStatusMessage = result.message ?? 'This username can\'t be used';
+        });
+        return;
+      }
+      // Valid and free: claim it right away so nobody else can take it.
+      try {
+        await service.claimUsername(currentUid, clean);
+        if (!mounted) return;
+        _savedUsername = clean;
+        setState(() {
+          _isCheckingUsername = false;
+          _isUsernameValid = true;
+          _usernameStatusMessage = 'Saved · you are now @$clean';
+        });
         _autoSave(currentProfile);
+      } catch (_) {
+        if (!mounted) return;
+        setState(() {
+          _isCheckingUsername = false;
+          _isUsernameValid = false;
+          _usernameStatusMessage = 'Someone just took @$clean. Try another.';
+        });
       }
     });
   }
@@ -182,19 +194,10 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     final newProfile = {
       ...currentProfile,
       'displayName': _displayNameController.text.trim(),
-      'username': _usernameController.text.trim().toLowerCase().replaceAll('@', ''),
+      if (_savedUsername.isNotEmpty) 'username': _savedUsername,
       'bio': _bioController.text.trim(),
       'location': _locationController.text.trim(),
-      'businessDetails': {
-        'email': _bizEmailController.text.trim(),
-        'phone': _bizPhoneController.text.trim(),
-        'hours': _bizHoursController.text.trim(),
-        'shopUrl': _bizShopUrlController.text.trim(),
-        'legalName': _bizLegalNameController.text.trim(),
-        'regNumber': _bizRegNumberController.text.trim(),
-        'currency': _bizCurrencyController.text.trim(),
-      },
-    };
+    }..remove('businessDetails');
 
     final command = UpdateSettingCommand(
       ref: ref,
@@ -211,11 +214,8 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     ref.read(userProvider.notifier).updateUserProfile(uid, {
       'fullName': _displayNameController.text.trim(),
       'displayName': _displayNameController.text.trim(),
-      if (_usernameController.text.trim().isNotEmpty)
-        'username': _usernameController.text.trim().toLowerCase().replaceAll('@', ''),
       'bio': _bioController.text.trim(),
       'location': _locationController.text.trim(),
-      'businessDetails': newProfile['businessDetails'],
       'accountType': newProfile['accountType'] ?? 'personal',
       'category': newProfile['category'] ?? '',
       'pronouns': newProfile['pronouns'] ?? '',
@@ -596,18 +596,10 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
           if (!_initialized) {
             _displayNameController.text = profile['displayName'] ?? appUser?.fullName ?? '';
-            _usernameController.text = profile['username'] ?? appUser?.username ?? '';
+            _usernameController.text = appUser?.username ?? profile['username'] ?? '';
+            _savedUsername = _usernameController.text.trim().toLowerCase();
             _bioController.text = profile['bio'] ?? appUser?.bio ?? '';
             _locationController.text = profile['location'] ?? appUser?.location ?? '';
-
-            final biz = profile['businessDetails'] as Map<String, dynamic>? ?? appUser?.businessDetails ?? {};
-            _bizEmailController.text = biz['email'] ?? '';
-            _bizPhoneController.text = biz['phone'] ?? '';
-            _bizHoursController.text = biz['hours'] ?? '';
-            _bizShopUrlController.text = biz['shopUrl'] ?? '';
-            _bizLegalNameController.text = biz['legalName'] ?? '';
-            _bizRegNumberController.text = biz['regNumber'] ?? '';
-            _bizCurrencyController.text = biz['currency'] ?? '';
 
             _lastSavedProfile = profile;
             _initialized = true;
@@ -995,240 +987,18 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
                     ],
                   ),
                   if (selectedAccountType == 'business') ...[
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 14),
                     const Divider(height: 1),
-                    const SizedBox(height: 16),
-                    // Auto-Detect Business Details action banner
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.brandBlue.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(color: AppColors.brandBlue.withValues(alpha: 0.25), width: 1.0),
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: AppColors.brandBlue.withValues(alpha: 0.15),
-                              shape: BoxShape.circle,
-                            ),
-                            child: const Icon(Icons.auto_fix_high_rounded, size: 18, color: AppColors.brandBlue),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Auto-Detect Business Details',
-                                  style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700, color: context.textPrimary),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  'Fill location, phone dial code & currency automatically from device GPS',
-                                  style: GoogleFonts.inter(fontSize: 11, color: context.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          OneovaAutoLocationButton(
-                            asPill: true,
-                            onLocationDetected: (result) {
-                              _locationController.text = result.formattedLocation;
-                              if (_bizPhoneController.text.trim().isEmpty && result.phoneDialCode != null) {
-                                _bizPhoneController.text = '${result.phoneDialCode} ';
-                              }
-                              if (result.currency != null && result.currency!.isNotEmpty) {
-                                _bizCurrencyController.text = result.currency!;
-                              }
-                              if (_bizHoursController.text.trim().isEmpty) {
-                                _bizHoursController.text = 'Mon - Fri: 9:00 AM - 6:00 PM';
-                              }
-                              _onFieldChanged(profile);
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildInputLabel('REGISTERED LEGAL BUSINESS NAME'),
                     const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizLegalNameController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'e.g. Acme Studio Africa Ltd',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizLegalNameController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildInputLabel('BUSINESS REGISTRATION / TAX ID'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizRegNumberController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'e.g. RC-1092834 or Tax Identification No.',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizRegNumberController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildInputLabel('PRIMARY OPERATING CURRENCY'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizCurrencyController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'e.g. USD, KES, NGN, ZAR, EUR, GBP',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizCurrencyController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildInputLabel('BUSINESS EMAIL'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizEmailController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      keyboardType: TextInputType.emailAddress,
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'contact@business.com',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizEmailController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildInputLabel('BUSINESS PHONE / WHATSAPP'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizPhoneController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      keyboardType: TextInputType.phone,
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: '+1 (555) 000-0000',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizPhoneController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildInputLabel('BUSINESS HOURS'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizHoursController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'Mon - Fri: 9:00 AM - 6:00 PM',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizHoursController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    _buildInputLabel('CATALOG / SHOP URL'),
-                    const SizedBox(height: 6),
-                    TextField(
-                      controller: _bizShopUrlController,
-                      onChanged: (_) => _onFieldChanged(profile),
-                      style: GoogleFonts.inter(fontSize: 13, color: context.textPrimary),
-                      decoration: _inputDecoration(
-                        context,
-                        hint: 'https://shop.oneova.app/...',
-                        suffixIcon: OneovaVoiceTypingButton(
-                          controller: _bizShopUrlController,
-                          onChanged: (_) => _onFieldChanged(profile),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    // Business Trust & Verification Card
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: appUser?.isVerified == true
-                            ? const Color(0xFF10B981).withValues(alpha: 0.1)
-                            : AppColors.brandBlue.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: appUser?.isVerified == true
-                              ? const Color(0xFF10B981).withValues(alpha: 0.35)
-                              : AppColors.brandBlue.withValues(alpha: 0.25),
-                          width: 1.0,
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            appUser?.isVerified == true ? Icons.verified_rounded : Icons.verified_user_outlined,
-                            color: appUser?.isVerified == true ? const Color(0xFF10B981) : AppColors.brandBlue,
-                            size: 22,
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  appUser?.isVerified == true ? 'Verified Business Enterprise' : 'Apply for Business Verification',
-                                  style: GoogleFonts.inter(fontSize: 12.5, fontWeight: FontWeight.w700, color: context.textPrimary),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  appUser?.isVerified == true
-                                      ? 'Official Oneova enterprise trust badge active on your profile and shop listings.'
-                                      : 'Submit registration and storefront proof to receive the verified business checkmark.',
-                                  style: GoogleFonts.inter(fontSize: 11, color: context.textSecondary),
-                                ),
-                              ],
-                            ),
-                          ),
-                          if (appUser?.isVerified != true) ...[
-                            const SizedBox(width: 8),
-                            ElevatedButton(
-                              onPressed: () {
-                                context.push('/id/business');
-                              },
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: AppColors.brandBlue,
-                                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                                elevation: 0,
-                              ),
-                              child: Text(
-                                'Verify',
-                                style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.storefront_rounded, color: AppColors.brandBlue),
+                      title: Text('Business details live in Store settings',
+                          style: GoogleFonts.inter(fontSize: 13, fontWeight: FontWeight.w700, color: context.textPrimary)),
+                      subtitle: Text('Business email, phone, hours, legal name and currency',
+                          style: GoogleFonts.inter(fontSize: 11.5, color: context.textSecondary)),
+                      trailing: Icon(Icons.chevron_right_rounded, color: context.textSecondary),
+                      onTap: () => context.push('/business/settings?tab=business'),
                     ),
                   ],
                 ],

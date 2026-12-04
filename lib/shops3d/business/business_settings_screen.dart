@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,9 +11,10 @@ import '../data/shop3d_repository.dart';
 import '../models/shop_models.dart';
 import 'business_data.dart';
 
-/// `/business/settings` — shipping, policies, low-stock line and discount codes.
+/// `/business/settings` — business details, shipping, policies, low-stock line
+/// and discount codes. Everything except codes saves itself as you type.
 class BusinessSettingsScreen extends ConsumerStatefulWidget {
-  const BusinessSettingsScreen({super.key, this.initialTab = 0});
+  const BusinessSettingsScreen({super.key, this.initialTab = 1});
   final int initialTab;
 
   @override
@@ -20,7 +25,7 @@ class _BusinessSettingsScreenState extends ConsumerState<BusinessSettingsScreen>
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       initialIndex: widget.initialTab,
       child: Scaffold(
         backgroundColor: context.bg,
@@ -32,10 +37,12 @@ class _BusinessSettingsScreenState extends ConsumerState<BusinessSettingsScreen>
             indicatorColor: AppColors.brandBlue,
             labelColor: AppColors.brandBlue,
             unselectedLabelColor: context.textSecondary,
-            tabs: const [Tab(text: 'Shipping & policies'), Tab(text: 'Discount codes')],
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: const [Tab(text: 'Business details'), Tab(text: 'Shipping & policies'), Tab(text: 'Discount codes')],
           ),
         ),
-        body: const TabBarView(children: [_PoliciesTab(), _CodesTab()]),
+        body: const TabBarView(children: [_BusinessDetailsTab(), _PoliciesTab(), _CodesTab()]),
       ),
     );
   }
@@ -59,9 +66,22 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
   List<String> _countries = [];
   bool _loaded = false;
   bool _saving = false;
+  String _status = '';
+  Timer? _debounce;
+
+  /// Called after every change: waits for typing to pause, then saves.
+  void _changed() {
+    _debounce?.cancel();
+    setState(() => _status = 'Saving…');
+    _debounce = Timer(const Duration(milliseconds: 800), _save);
+  }
 
   @override
   void dispose() {
+    if (_debounce?.isActive ?? false) {
+      _debounce!.cancel();
+      _save();
+    }
     for (final c in [_returns, _shipping, _contact, _country]) {
       c.dispose();
     }
@@ -81,8 +101,11 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
   }
 
   Future<void> _save() async {
-    setState(() => _saving = true);
-    final messenger = ScaffoldMessenger.of(context);
+    if (_saving) {
+      _debounce = Timer(const Duration(milliseconds: 400), _save);
+      return;
+    }
+    _saving = true;
     try {
       await ref.read(shop3dRepositoryProvider).saveStoreSettings(StoreSettings(
             returnsPolicy: _returns.text,
@@ -93,11 +116,11 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
             countries: _countries,
             lowStockAt: _low,
           ));
-      messenger.showSnackBar(const SnackBar(content: Text('Store settings saved.')));
+      if (mounted) setState(() => _status = 'All changes saved');
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Couldn’t save: $e')));
+      if (mounted) setState(() => _status = 'Couldn’t save. Check your connection.');
     } finally {
-      if (mounted) setState(() => _saving = false);
+      _saving = false;
     }
   }
 
@@ -113,13 +136,17 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.md), borderSide: BorderSide(color: context.border)),
         );
     return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
+      _SaveStatus(_status),
       Text('How buyers get their order', style: AppTypography.sectionTitle(context.textPrimary)),
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
         title: const Text('Pickup from my shop'),
         value: _pickup,
         activeTrackColor: AppColors.brandBlue,
-        onChanged: (v) => setState(() => _pickup = v),
+        onChanged: (v) {
+          setState(() => _pickup = v);
+          _changed();
+        },
       ),
       SwitchListTile.adaptive(
         contentPadding: EdgeInsets.zero,
@@ -127,13 +154,19 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
         subtitle: const Text('Priced live from your pickup spot to the buyer'),
         value: _delivery,
         activeTrackColor: AppColors.brandBlue,
-        onChanged: (v) => setState(() => _delivery = v),
+        onChanged: (v) {
+          setState(() => _delivery = v);
+          _changed();
+        },
       ),
       const SizedBox(height: 8),
       Text('Countries you sell to', style: AppTypography.callout(context.textPrimary)),
       const SizedBox(height: 6),
       Wrap(spacing: 6, runSpacing: 6, children: [
-        for (final c in _countries) InputChip(label: Text(c), onDeleted: () => setState(() => _countries.remove(c))),
+        for (final c in _countries) InputChip(label: Text(c), onDeleted: () {
+          setState(() => _countries.remove(c));
+          _changed();
+        }),
         SizedBox(
           width: 120,
           child: TextField(
@@ -143,7 +176,10 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
             decoration: const InputDecoration(isDense: true, counterText: '', hintText: 'Add code, e.g. KE'),
             onSubmitted: (v) {
               final c = v.trim().toUpperCase();
-              if (RegExp(r'^[A-Z]{2}$').hasMatch(c) && !_countries.contains(c)) setState(() => _countries.add(c));
+              if (RegExp(r'^[A-Z]{2}$').hasMatch(c) && !_countries.contains(c)) {
+                setState(() => _countries.add(c));
+                _changed();
+              }
               _country.clear();
             },
           ),
@@ -153,18 +189,12 @@ class _PoliciesTabState extends ConsumerState<_PoliciesTab> {
       const SizedBox(height: 16),
       Text('Policies buyers see', style: AppTypography.sectionTitle(context.textPrimary)),
       const SizedBox(height: 8),
-      TextField(controller: _returns, maxLines: 3, maxLength: 600, decoration: deco('Returns and exchanges')),
-      TextField(controller: _shipping, maxLines: 2, maxLength: 300, decoration: deco('Shipping times and notes')),
-      TextField(controller: _contact, maxLength: 120, decoration: deco('Contact (phone, email or hours)')),
+      TextField(controller: _returns, maxLines: 3, maxLength: 600, decoration: deco('Returns and exchanges'), onChanged: (_) => _changed()),
+      TextField(controller: _shipping, maxLines: 2, maxLength: 300, decoration: deco('Shipping times and notes'), onChanged: (_) => _changed()),
+      TextField(controller: _contact, maxLength: 120, decoration: deco('Contact (phone, email or hours)'), onChanged: (_) => _changed()),
       const SizedBox(height: 8),
       Text('Low-stock alert at $_low', style: AppTypography.callout(context.textPrimary)),
-      Slider(value: _low.toDouble(), min: 0, max: 50, divisions: 50, activeColor: AppColors.brandPink, onChanged: (v) => setState(() => _low = v.round())),
-      const SizedBox(height: 12),
-      FilledButton(
-        style: FilledButton.styleFrom(backgroundColor: AppColors.brandBlue, foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48)),
-        onPressed: _saving ? null : _save,
-        child: Text(_saving ? 'Saving…' : 'Save'),
-      ),
+      Slider(value: _low.toDouble(), min: 0, max: 50, divisions: 50, activeColor: AppColors.brandPink, onChanged: (v) => setState(() => _low = v.round()), onChangeEnd: (_) => _changed()),
     ]);
   }
 }
@@ -320,5 +350,143 @@ class _CodesTab extends ConsumerWidget {
               },
             ),
     );
+  }
+}
+
+/// Small line at the top of an autosaving tab: "Saving…" / "All changes saved".
+class _SaveStatus extends StatelessWidget {
+  const _SaveStatus(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = text.startsWith('Couldn');
+    final saved = text == 'All changes saved';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Icon(
+          failed ? Icons.cloud_off_rounded : (saved ? Icons.cloud_done_rounded : Icons.cloud_sync_rounded),
+          size: 16,
+          color: failed ? AppColors.brandPink : AppColors.brandBlue,
+        ),
+        const SizedBox(width: 6),
+        Text(text.isEmpty ? 'Changes save automatically' : text, style: AppTypography.caption(context.textSecondary)),
+      ]),
+    );
+  }
+}
+
+/// Business details buyers and Oneova see: kept on users/{uid}.businessDetails
+/// (moved here from the personal profile editor so shop and profile don't mix).
+class _BusinessDetailsTab extends StatefulWidget {
+  const _BusinessDetailsTab();
+
+  @override
+  State<_BusinessDetailsTab> createState() => _BusinessDetailsTabState();
+}
+
+class _BusinessDetailsTabState extends State<_BusinessDetailsTab> {
+  static const _fields = <(String, String, String, TextInputType)>[
+    ('legalName', 'Registered business name', 'As written on your papers', TextInputType.name),
+    ('regNumber', 'Registration number', 'Optional', TextInputType.text),
+    ('email', 'Business email', 'orders@yourshop.com', TextInputType.emailAddress),
+    ('phone', 'Business phone', '+254 7…', TextInputType.phone),
+    ('hours', 'Opening hours', 'Mon – Fri: 9:00 AM – 6:00 PM', TextInputType.text),
+    ('shopUrl', 'Website', 'Optional', TextInputType.url),
+    ('currency', 'Currency', 'e.g. KES', TextInputType.text),
+  ];
+
+  final _controllers = {for (final f in _fields) f.$1: TextEditingController()};
+  bool _loaded = false;
+  String _status = '';
+  Timer? _debounce;
+
+  String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final uid = _uid;
+    if (uid == null) return;
+    try {
+      final doc = await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final biz = doc.data()?['businessDetails'];
+      if (biz is Map) {
+        for (final f in _fields) {
+          _controllers[f.$1]!.text = (biz[f.$1] ?? '').toString();
+        }
+      }
+      if (_controllers['currency']!.text.isEmpty) _controllers['currency']!.text = deviceCurrency().toUpperCase();
+    } catch (_) {
+      _status = 'Couldn’t load. Check your connection.';
+    }
+    if (mounted) setState(() => _loaded = true);
+  }
+
+  void _changed() {
+    _debounce?.cancel();
+    setState(() => _status = 'Saving…');
+    _debounce = Timer(const Duration(milliseconds: 800), _save);
+  }
+
+  Future<void> _save() async {
+    final uid = _uid;
+    if (uid == null) return;
+    try {
+      await FirebaseFirestore.instance.collection('users').doc(uid).set({
+        'businessDetails': {for (final f in _fields) f.$1: _controllers[f.$1]!.text.trim()},
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+      if (mounted) setState(() => _status = 'All changes saved');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'Couldn’t save. Check your connection.');
+    }
+  }
+
+  @override
+  void dispose() {
+    if (_debounce?.isActive ?? false) {
+      _debounce!.cancel();
+      _save();
+    }
+    for (final c in _controllers.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_loaded) return const Center(child: CircularProgressIndicator(color: AppColors.brandBlue));
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
+      _SaveStatus(_status),
+      Text('About your business', style: AppTypography.sectionTitle(context.textPrimary)),
+      const SizedBox(height: 4),
+      Text('Shown to buyers on your shop and used for orders and payouts.', style: AppTypography.caption(context.textSecondary)),
+      const SizedBox(height: 12),
+      for (final f in _fields) ...[
+        TextField(
+          controller: _controllers[f.$1],
+          keyboardType: f.$4,
+          textCapitalization: f.$1 == 'currency' ? TextCapitalization.characters : TextCapitalization.none,
+          maxLength: f.$1 == 'currency' ? 3 : null,
+          onChanged: (_) => _changed(),
+          decoration: InputDecoration(
+            labelText: f.$2,
+            hintText: f.$3,
+            counterText: '',
+            filled: true,
+            fillColor: context.surface,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.md), borderSide: BorderSide(color: context.border)),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ],
+    ]);
   }
 }
