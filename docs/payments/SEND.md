@@ -41,7 +41,7 @@ stopped with a plain message.
   leaves Google's key store. A changed letter or a code made elsewhere fails the check.
 - The code holds no money, no password and no personal details; the server maps it to the owner.
 - `payCodeMine({ renew: true })` makes a new code and the old one stops working everywhere.
-- Until `PAY_CODE_KMS_KEY` is set, codes say "opens soon" and people pay by @name.
+- If `PAY_CODE_KMS_KEY` is missing, codes say "opens soon" and people pay by @name.
 
 ## Requests
 
@@ -53,5 +53,7 @@ stopped with a plain message.
 
 - The app screens (send, request, my code, pay file) use these calls; screens come next.
 - Sending between countries or currencies (piece 7).
-- The Cloud KMS key must be created (needs your OK): key ring `oneova-pay`, key `pay-code-seal`,
-  purpose asymmetric sign, EC P-256 SHA-256, and the functions service account allowed to sign.
+- (Done 2026-12-04) The Cloud KMS key is live: key ring `oneova-pay` (us-central1), key `pay-code-seal`,
+  EC P-256 SHA-256, version 1. The functions service account can sign and read the public key.
+  `PAY_CODE_KMS_KEY` is in `functions/.env.mpepe-2b4bd` in the main checkout. Copy that file before
+  deploying the send functions from any worktree: a deploy without it turns codes off again.
