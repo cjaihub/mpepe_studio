@@ -37,6 +37,9 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
   job payment can be withdrawn **up to USD 2,000 a day** (the creator payout ceiling, `MAX_WITHDRAW_USD`),
   and **isn't counted against the "keep" limit for 30 days**. Other money keeps today's limits. The
   usual fraud checks and the 7-day hold on card money from new hirers still apply.
+- **Work is 18+ only in this version.** Teen accounts (`teen13`, `teen16`) don't see the Work row, job
+  search, or work profiles, and every Work server call checks `requireCapability('money')`. Portfolios
+  or unpaid school projects for 16–17 can be looked at later; paid jobs for under-18s never.
 
 ## Decisions still open
 
@@ -46,8 +49,7 @@ My suggestion is in **bold**. Nothing below is built until you choose.
 2. *(decided, see above)*
 3. *(decided, see above)*
 4. *(decided, see above)*
-5. **Teens.** Money is 18+ already (`requireCapability('money')`). **Suggested: Work is 18+ only in this
-   version.** Later, maybe: 16–17 can show a portfolio and do unpaid school projects, never paid jobs.
+5. *(decided, see above)*
 6. **Jobs that move people abroad** (for example "work in a hotel in another country"). This is where
    the worst scams and trafficking happen. **Suggested: not allowed in this version.** Only local jobs
    (same country, worker travels locally) and remote jobs (done from where the worker lives).
