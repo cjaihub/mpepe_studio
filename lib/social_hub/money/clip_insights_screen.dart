@@ -11,6 +11,7 @@ import '../../backend/money/money_models.dart';
 import '../../backend/money/money_service.dart';
 import '../../shared/theme/app_theme.dart';
 import 'creator_insights_screen.dart';
+import '../dashboard/dashboard_tabs.dart';
 import 'money_widgets.dart';
 
 /// One clip's numbers in plain words (`/creator/insights/clip/:id`).
@@ -117,6 +118,7 @@ class ClipInsightsScreen extends ConsumerWidget {
               ],
             ),
           ),
+          ClipWatchDetails(id: clip.id),
           if (others.isNotEmpty) ...[
             SectionTitle('Compared with your other clips', trailing: Text('avg of ${others.length}', style: TextStyle(fontSize: 11, color: context.textMuted))),
             MoneyCard(

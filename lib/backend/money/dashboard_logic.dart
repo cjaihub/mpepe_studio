@@ -118,3 +118,73 @@ int? changePercent(num? now, num? before) {
   if (now == null || before == null || before == 0) return null;
   return ((now - before) * 100 / before).round();
 }
+
+/// Fewer people than this in a group are shown as "Other", so nobody can be picked out.
+const minGroup = 10;
+
+/// Audience groups are shown only once this many followers are counted.
+const minAudience = 100;
+
+/// Groups biggest first, with small groups (and 'unknown') folded into
+/// "Other". Null while fewer than [minAudience] followers are counted.
+List<({String key, int count})>? audienceGroups(Map<String, int> counts, int total, {int take = 6}) {
+  if (total < minAudience) return null;
+  final known = counts.entries.where((e) => e.key != 'unknown' && e.value >= minGroup).toList()
+    ..sort((a, b) => b.value.compareTo(a.value));
+  final shown = known.take(take).toList();
+  final shownSum = shown.fold<int>(0, (a, e) => a + e.value);
+  final other = counts.values.fold<int>(0, (a, v) => a + (v > 0 ? v : 0)) - shownSum;
+  return [
+    for (final e in shown) (key: e.key, count: e.value),
+    if (other > 0) (key: 'Other', count: other),
+  ];
+}
+
+/// Views in eight 3-hour blocks of the creator's own day (block 0 = 00–03),
+/// from UTC hour counters shifted by [utcOffsetHours].
+List<int> viewsByLocalBlock(Iterable<DayStat> days, int utcOffsetHours) {
+  final out = List<int>.filled(8, 0);
+  for (final d in days) {
+    for (var h = 0; h < d.hoursUtc.length && h < 24; h++) {
+      final local = ((h + utcOffsetHours) % 24 + 24) % 24;
+      out[local ~/ 3] += d.hoursUtc[h];
+    }
+  }
+  return out;
+}
+
+/// Plays by where they came from, summed over [days].
+Map<String, int> sumSources(Iterable<DayStat> days) {
+  final out = <String, int>{};
+  for (final d in days) {
+    d.sources.forEach((k, v) => out[k] = (out[k] ?? 0) + v);
+  }
+  return out;
+}
+
+/// Plain names for play sources.
+String sourceName(String key) => switch (key) {
+      'forYou' => 'For You',
+      'following' => 'Following',
+      'profile' => 'Your profile',
+      'search' => 'Search',
+      'share' => 'Shared links',
+      _ => 'Other places',
+    };
+
+/// Share of people still watching at the start of each 5% of the clip
+/// (21 values: 0%, 5%, … 100%). Empty with no plays.
+List<double> stillWatching(StopPoints p) {
+  final total = p.total;
+  if (total == 0) return const [];
+  var left = total;
+  final out = <double>[1];
+  for (var i = 0; i < 20; i++) {
+    left -= i < p.steps.length ? p.steps[i] : 0;
+    out.add(left / total);
+  }
+  return out;
+}
+
+/// The 5% step where the most people left (0–19), or null.
+int? biggestDrop(StopPoints p) => bestIndex(p.steps);

@@ -2342,6 +2342,19 @@ service cloud.firestore {
       allow read: if isOwner(uid);
       allow write: if false;
     }
+    // Dashboard counters: totals only, written by the server, read by the post's author.
+    match /content_daily/{postId}/days/{dayId} {
+      allow read: if isSignedIn() && resource.data.get('authorId', '') == request.auth.uid;
+      allow write: if false;
+    }
+    match /content_stats/{postId} {
+      allow read: if isSignedIn() && resource.data.get('authorId', '') == request.auth.uid;
+      allow write: if false;
+    }
+    match /creator_audience/{uid} {
+      allow read: if isOwner(uid);
+      allow write: if false;
+    }
     match /fx_rates/{base} {
       allow read: if isSignedIn();
       allow write: if false;

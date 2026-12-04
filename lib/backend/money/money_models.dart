@@ -11,6 +11,52 @@ int _i(Object? v) => (v as num?)?.toInt() ?? 0;
 double _d(Object? v) => (v as num?)?.toDouble() ?? 0;
 DateTime? _t(Object? v) => v is Timestamp ? v.toDate() : null;
 
+List<int> _hours(Object? v) {
+  if (v is! Map) return const [];
+  return [for (var h = 0; h < 24; h++) _i(v['h${h.toString().padLeft(2, '0')}'])];
+}
+
+Map<String, int> _counts(Object? v) =>
+    v is Map ? {for (final e in v.entries) '${e.key}': _i(e.value)} : const {};
+
+/// Followers by country, language and age group (`creator_audience/{uid}`).
+class AudienceTotals {
+  final int total;
+  final Map<String, int> countries;
+  final Map<String, int> languages;
+  final Map<String, int> ages;
+  final DateTime? recountedAt;
+
+  const AudienceTotals({this.total = 0, this.countries = const {}, this.languages = const {}, this.ages = const {}, this.recountedAt});
+
+  factory AudienceTotals.fromMap(Map<String, dynamic>? m) => AudienceTotals(
+        total: _i(m?['total']),
+        countries: _counts(m?['country']),
+        languages: _counts(m?['lang']),
+        ages: _counts(m?['age']),
+        recountedAt: _t(m?['recountedAt']),
+      );
+}
+
+/// Where people stopped watching one clip (`content_stats/{id}.stop`):
+/// 20 counts for each 5% of the clip, then those who watched to the end.
+class StopPoints {
+  final List<int> steps;
+  final int finished;
+  const StopPoints({this.steps = const [], this.finished = 0});
+
+  factory StopPoints.fromMap(Map<String, dynamic>? m) {
+    final s = m?['stop'];
+    final map = s is Map ? s : const {};
+    return StopPoints(
+      steps: [for (var i = 0; i < 20; i++) _i(map['s${i.toString().padLeft(2, '0')}'])],
+      finished: _i(map['done']),
+    );
+  }
+
+  int get total => steps.fold(finished, (a, b) => a + b);
+}
+
 /// `wallets/{uid}`: purchased coins (spend only) and earned Diamonds.
 class CreatorWallet {
   final int coins;
@@ -314,6 +360,12 @@ class DayStat {
   final int followsLost;
   final int giftDiamonds;
 
+  /// Views by UTC hour (24 values, zeros when not counted yet).
+  final List<int> hoursUtc;
+
+  /// Plays by where they came from ('forYou', 'following', 'profile', …).
+  final Map<String, int> sources;
+
   const DayStat({
     required this.date,
     this.views = 0,
@@ -326,6 +378,8 @@ class DayStat {
     this.followsGained = 0,
     this.followsLost = 0,
     this.giftDiamonds = 0,
+    this.hoursUtc = const [],
+    this.sources = const {},
   });
 
   factory DayStat.fromMap(DateTime date, Map<String, dynamic> m) => DayStat(
@@ -340,6 +394,8 @@ class DayStat {
         followsGained: _i(m['followsGained']),
         followsLost: _i(m['followsLost']),
         giftDiamonds: _i(m['giftDiamonds']),
+        hoursUtc: _hours(m['hours']),
+        sources: _counts(m['src']),
       );
 
   int get netFollows => followsGained - followsLost;

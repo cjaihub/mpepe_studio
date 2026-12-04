@@ -821,7 +821,8 @@ class _ShortVideoFeedScreenState extends ConsumerState<ShortVideoFeedScreen>
       recommendationService.recordWatchTelemetry(telemetry);
       // Real watch time for the creator's insights (only when the length is known and > 0).
       if (rawDurationMs > 0) {
-        WatchTimeRecorder.instance.add(prevVideo.id, safeDwellMs, videoDurationMs);
+        WatchTimeRecorder.instance.add(prevVideo.id, safeDwellMs, videoDurationMs,
+            source: switch (_currentMode) { FeedMode.forYou => 'forYou', FeedMode.following => 'following', _ => 'other' });
       }
     }
 

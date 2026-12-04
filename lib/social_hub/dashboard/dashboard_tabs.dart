@@ -13,8 +13,9 @@ import '../money/creator_insights_screen.dart';
 import '../money/money_widgets.dart';
 
 /// Audience and Engagement tabs of the Dashboard (`/dashboard?tab=audience|engagement`).
-/// Real counters only; countries, languages and age groups come with the
-/// server totals in step 3 of docs/plans/DASHBOARD_PLAN.md.
+/// Real counters only (see docs/plans/DASHBOARD_PLAN.md). Audience groups
+/// show once 100 followers are counted, with groups under 10 people folded
+/// into "Other" so nobody can be picked out.
 
 // ───────────────────────────── Shared parts ─────────────────────────────
 
@@ -190,6 +191,11 @@ class _AudienceTabState extends ConsumerState<AudienceTab> {
     final followers = ref.watch(followerCountProvider).value;
     final ledger = ref.watch(walletLedgerProvider).value ?? const <LedgerItem>[];
     final fans = topSupporters(ledger);
+    final audience = ref.watch(creatorAudienceProvider).value ?? const AudienceTotals();
+    final sources = sumSources(p.now);
+    final sourceTotal = sources.values.fold<int>(0, (a, b) => a + b);
+    final blocks = viewsByLocalBlock(p.now, DateTime.now().timeZoneOffset.inHours);
+    final bestBlock = bestIndex(blocks);
 
     final gained = p.now.fold<int>(0, (a, d) => a + d.followsGained);
     final lost = p.now.fold<int>(0, (a, d) => a + d.followsLost);
@@ -273,12 +279,155 @@ class _AudienceTabState extends ConsumerState<AudienceTab> {
               ],
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-          child: Text(
-            'Countries, languages and age groups of your followers will show here once Oneova starts counting them.',
-            style: TextStyle(fontSize: 11.5, height: 1.35, color: context.textMuted),
+        const SectionTitle('Where viewers come from'),
+        MoneyCard(
+          child: sourceTotal == 0
+              ? _sentence(context, 'Shows as people watch your clips. Counting started with this update.')
+              : Column(
+                  children: [
+                    for (final e in (sources.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
+                      _ShareRow(label: sourceName(e.key), value: e.value, total: sourceTotal),
+                  ],
+                ),
+        ),
+        const SectionTitle('When your viewers watch'),
+        MoneyCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _sentence(
+                context,
+                bestBlock == null
+                    ? 'Shows as people watch your clips. Counting started with this update.'
+                    : 'Most of your views come between ${bestBlock * 3}:00 and ${bestBlock * 3 + 3}:00 your time. Posting a little before then helps.',
+              ),
+              _Bars(
+                labels: const ['0–3', '3–6', '6–9', '9–12', '12–15', '15–18', '18–21', '21–24'],
+                values: [for (final b in blocks) b.toDouble()],
+                format: (v) => compact(v.round()),
+                highlight: bestBlock,
+              ),
+            ],
           ),
+        ),
+        _groups(context, 'Countries', audience.countries, audience.total, _countryName),
+        _groups(context, 'Languages', audience.languages, audience.total, _languageName),
+        _groups(context, 'Age groups', audience.ages, audience.total, (k) => k == 'Other' ? 'Other' : '$k years'),
+      ],
+    );
+  }
+}
+
+Widget _groups(BuildContext context, String title, Map<String, int> counts, int total, String Function(String) name) {
+  final g = audienceGroups(counts, total);
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      SectionTitle(title),
+      MoneyCard(
+        child: g == null
+            ? _sentence(context, 'Shows once 100 of your followers are counted (${compact(total)} so far), so nobody can be picked out.')
+            : Column(children: [for (final e in g) _ShareRow(label: name(e.key), value: e.count, total: total)]),
+      ),
+    ],
+  );
+}
+
+String _countryName(String code) {
+  if (code.length != 2) return code;
+  final flag = String.fromCharCodes(code.toUpperCase().codeUnits.map((c) => 0x1F1E6 + c - 65));
+  return '$flag  $code';
+}
+
+String _languageName(String code) => const {
+      'en': 'English', 'sw': 'Swahili', 'fr': 'French', 'ar': 'Arabic', 'pt': 'Portuguese', 'ha': 'Hausa',
+      'yo': 'Yoruba', 'ig': 'Igbo', 'am': 'Amharic', 'zu': 'Zulu', 'xh': 'Xhosa', 'rw': 'Kinyarwanda',
+      'so': 'Somali', 'es': 'Spanish', 'de': 'German', 'zh': 'Chinese', 'hi': 'Hindi',
+    }[code] ??
+    code.toUpperCase();
+
+/// A label, a thin bar for its share of [total], and the count.
+class _ShareRow extends StatelessWidget {
+  const _ShareRow({required this.label, required this.value, required this.total});
+  final String label;
+  final int value;
+  final int total;
+
+  @override
+  Widget build(BuildContext context) {
+    final f = total == 0 ? 0.0 : (value / total).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 104,
+            child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: context.textPrimary)),
+          ),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              child: LinearProgressIndicator(value: f, minHeight: 6, backgroundColor: context.surfaceMid, color: chartBlue(context)),
+            ),
+          ),
+          const SizedBox(width: 10),
+          SizedBox(
+            width: 40,
+            child: Text('${(f * 100).round()}%',
+                textAlign: TextAlign.right, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: context.textPrimary)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Where people stop watching one clip, and where its plays came from.
+/// Shown on the clip's page (`/creator/insights/clip/:id`).
+class ClipWatchDetails extends ConsumerWidget {
+  const ClipWatchDetails({super.key, required this.id});
+  final String id;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stops = ref.watch(clipStopsProvider(id)).value ?? const StopPoints();
+    final sources = ref.watch(clipSourcesProvider(id)).value ?? const <String, int>{};
+    final curve = stillWatching(stops);
+    final drop = biggestDrop(stops);
+    final sourceTotal = sources.values.fold<int>(0, (a, b) => a + b);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SectionTitle('Where people stop watching'),
+        MoneyCard(
+          child: curve.isEmpty
+              ? _sentence(context, 'Shows as people watch this clip. Counting started with this update.')
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sentence(
+                      context,
+                      '${(curve.last * 100).round()}% watched to the end.'
+                      '${drop == null ? '' : ' Most people left around ${drop * 5}% of the way in.'}',
+                    ),
+                    _Bars(
+                      labels: [for (var i = 0; i <= 20; i++) i % 5 == 0 ? '${i * 5}%' : ''],
+                      values: curve,
+                      format: (v) => '',
+                    ),
+                  ],
+                ),
+        ),
+        const SectionTitle('Where its viewers came from'),
+        MoneyCard(
+          child: sourceTotal == 0
+              ? _sentence(context, 'Shows as people watch this clip. Counting started with this update.')
+              : Column(
+                  children: [
+                    for (final e in (sources.entries.toList()..sort((a, b) => b.value.compareTo(a.value))))
+                      _ShareRow(label: sourceName(e.key), value: e.value, total: sourceTotal),
+                  ],
+                ),
         ),
       ],
     );

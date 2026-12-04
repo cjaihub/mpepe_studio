@@ -75,6 +75,40 @@ void main() {
     expect(fans.last.gifts, 3);
   });
 
+  test('audienceGroups waits for 100 followers and hides small groups', () {
+    expect(audienceGroups({'KE': 90}, 90), isNull);
+    final g = audienceGroups({'KE': 80, 'NG': 30, 'GH': 5, 'unknown': 10}, 125)!;
+    expect(g.map((e) => e.key), ['KE', 'NG', 'Other']);
+    expect(g.last.count, 15);
+  });
+
+  test('viewsByLocalBlock shifts UTC hours to local blocks', () {
+    final hours = List<int>.filled(24, 0)..[22] = 4..[1] = 2;
+    final d = DayStat(date: DateTime.utc(2026, 11, 1), hoursUtc: hours);
+    final b = viewsByLocalBlock([d], 3); // UTC 22 → 01 local, UTC 01 → 04 local
+    expect(b[0], 4);
+    expect(b[1], 2);
+  });
+
+  test('stillWatching and biggestDrop', () {
+    final p = StopPoints(steps: List<int>.filled(20, 0)..[0] = 5..[10] = 3, finished: 2);
+    final s = stillWatching(p);
+    expect(s.first, 1);
+    expect(s[1], closeTo(0.5, 1e-9));
+    expect(s.last, closeTo(0.2, 1e-9));
+    expect(biggestDrop(p), 0);
+    expect(stillWatching(const StopPoints()), isEmpty);
+  });
+
+  test('sumSources adds plays per source', () {
+    final days = [
+      DayStat(date: DateTime.utc(2026, 11, 1), sources: const {'forYou': 3}),
+      DayStat(date: DateTime.utc(2026, 11, 2), sources: const {'forYou': 1, 'search': 2}),
+    ];
+    expect(sumSources(days), {'forYou': 4, 'search': 2});
+    expect(sourceName('weird'), 'Other places');
+  });
+
   test('changePercent', () {
     expect(changePercent(150, 100), 50);
     expect(changePercent(5, 0), isNull);

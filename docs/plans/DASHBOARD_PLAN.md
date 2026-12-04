@@ -84,7 +84,7 @@ Tap a source → by day, by post, by country.
 
 ### Audience
 - Followers over time (gained and lost), countries and cities, languages, age groups and men/women
-  (only shown in groups of 100 people or more, so nobody can be singled out), **when your followers
+  (shown once 100 followers are counted; groups under 10 people are folded into "Other", so nobody can be singled out), **when your followers
   are on Oneova** (a day × hour heat grid), new vs returning viewers, top fans (gifts, comments),
   other creators your audience also follows.
 

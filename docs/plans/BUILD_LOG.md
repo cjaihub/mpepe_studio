@@ -225,6 +225,16 @@ Plan and status:
   `lib/backend/money/dashboard_logic.dart`, tests `test/money/dashboard_logic_test.dart` (7 pass).
   Countries/languages/age groups wait for server totals (step 3). Known: `wallet_and_insights_test`
   "earnings cheer" wording already failed before. Not tried on a phone.
+- 2026-12-04 (Dashboard step 3, server counters, NOT deployed): `functions/src/creator/insights.ts` +
+  `insightsLogic.ts` (tests `__tests__/insightsLogic.test.ts`, 6 pass; all server tests 195 pass).
+  New: `content_daily/{postId}/days/{day}` (per-post daily views/plays/watch/likes/comments/shares,
+  `src.*`), `content_stats/{postId}.stop.*` (where people stopped, 5% steps), `hours.hHH` and `src.*`
+  on `creator_daily`, `creator_audience/{uid}` (followers by country, language, age group, kept on
+  follow/unfollow; callable `insightsAudienceRefresh` recounts up to 5,000 followers once a day).
+  Feed sends the play source (`forYou`/`following`). Rules: author/owner read, server write.
+  App: Audience tab (sources, local viewing hours, countries/languages/ages once 100 followers are
+  counted, groups under 10 → Other), clip page (where people stop, where viewers came from).
+  To go live (needs OK): `firebase deploy --only firestore:rules,functions:insightsOnView,functions:insightsOnLike,functions:insightsOnUnlike,functions:insightsOnShare,functions:insightsOnComment,functions:insightsOnFollow,functions:recordWatchTime,functions:insightsAudienceRefresh`.
 - 2026-11-29 (Play org account readiness + smart permissions, branch `claude/play-org-compliance`):
   - **Play readiness:** real account deletion (`deleteMyAccount` in `functions/src/accountDeletion.ts`; refuses while wallet money, earnings or a payout is pending; keeps legally required payment records), notices before notification access and screen control, advertising ID removed from the manifest (no ads), storage permission capped at Android 12, partial photo access on Android 14+. Play Console steps in `docs/play/ORG_ACCOUNT_PLAY_CHECKLIST.md` (links use `oneova.site`). **Not deployed yet:** `firebase deploy` failed because billing is off on `mpepe-2b4bd`, and live functions were returning 500/503 on 2026-11-29.
   - **Smart permissions (`lib/shared/permissions/oneova_permissions.dart`):** one helper remembers per signed-in person on this phone what was asked and the answer. Startup asks (notifications via FCM, full-screen call alerts, Bluetooth on calls) happen once; the full-screen call page no longer opens on every launch. Tapped features explain once, then ask Android, then offer Settings when blocked. `OvaPermissions.ensure`, the mic requests (Ova sheet, voice session, voice typing, reel comments, analytics search, AI voice manager, Wispr flow) and the Live device check go through it. New **Settings → App permissions** (`/settings/permissions`, `AppPermissionsScreen`) shows Allowed / Not asked yet / Not allowed / Turned off for each one, refreshes when you come back from Android Settings, and links to Ova abilities.
