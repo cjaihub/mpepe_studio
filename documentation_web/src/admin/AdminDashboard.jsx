@@ -3,6 +3,7 @@ import { useCmsAdminAuth } from '../services/platformCmsClient';
 import AdminCmsModal from '../components/AdminCmsModal';
 import SupportTicketsAdmin from './SupportTicketsAdmin';
 import WishIdeasAdmin from './WishIdeasAdmin';
+import DashboardMoneyAdmin from './DashboardMoneyAdmin';
 import './adminDashboard.css';
 
 /**
@@ -12,7 +13,7 @@ import './adminDashboard.css';
  */
 export default function AdminDashboard() {
   const { user, isAdmin, roleLabel, loading, signInEmail, signInGoogle, signOutAdmin } = useCmsAdminAuth();
-  const [activeTab, setActiveTab] = useState('feedback'); // 'feedback' | 'tickets' | 'cms'
+  const [activeTab, setActiveTab] = useState('feedback'); // 'feedback' | 'tickets' | 'money' | 'cms'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -48,6 +49,13 @@ export default function AdminDashboard() {
             onClick={() => setActiveTab('tickets')}
           >
             Support tickets
+          </button>
+          <button
+            type="button"
+            className={`wa-nav-item ${activeTab === 'money' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('money')}
+          >
+            Dashboard &amp; money
           </button>
           <button
             type="button"
@@ -99,6 +107,8 @@ export default function AdminDashboard() {
           </div>
         ) : activeTab === 'cms' ? (
           <AdminCmsModal isOpen embedded onClose={() => setActiveTab('feedback')} />
+        ) : activeTab === 'money' ? (
+          <DashboardMoneyAdmin />
         ) : activeTab === 'tickets' ? (
           <SupportTicketsAdmin />
         ) : (
