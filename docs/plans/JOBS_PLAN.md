@@ -32,6 +32,11 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Work is approved on its own** when a worker submits it and the hirer says nothing: after **7 days**,
   or **3 days for local jobs**. Protects workers from hirers who vanish. Admins can change the days in
   Settings without an app update.
+- **Higher limits for job earnings.** Today a verified account can withdraw USD 200 a day and keep
+  USD 500 (`LIMITS_USD` in `functions/src/pay/sendLogic.ts`). Money a verified worker earned from a held
+  job payment can be withdrawn **up to USD 2,000 a day** (the creator payout ceiling, `MAX_WITHDRAW_USD`),
+  and **isn't counted against the "keep" limit for 30 days**. Other money keeps today's limits. The
+  usual fraud checks and the 7-day hold on card money from new hirers still apply.
 
 ## Decisions still open
 
@@ -40,11 +45,7 @@ My suggestion is in **bold**. Nothing below is built until you choose.
 1. *(decided, see above)*
 2. *(decided, see above)*
 3. *(decided, see above)*
-4. **Money limits for workers.** Today a verified account can withdraw USD 200 a day and keep USD 500
-   (`LIMITS_USD` in `functions/src/pay/sendLogic.ts`). Real contracts are bigger. **Suggested: money
-   earned from a held job payment can be withdrawn up to the creator payout ceiling (USD 2,000 a day,
-   `MAX_WITHDRAW_USD`) once the person is verified, and isn't counted against the "keep" limit for 30
-   days.** Needs your OK because it is a money rule change.
+4. *(decided, see above)*
 5. **Teens.** Money is 18+ already (`requireCapability('money')`). **Suggested: Work is 18+ only in this
    version.** Later, maybe: 16–17 can show a portfolio and do unpaid school projects, never paid jobs.
 6. **Jobs that move people abroad** (for example "work in a hotel in another country"). This is where
