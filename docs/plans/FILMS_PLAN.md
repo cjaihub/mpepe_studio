@@ -234,6 +234,8 @@ counting, same money record.
   ad money, gifts, remix coins) and taps for the detail. A "My earnings" page in Me shows totals by
   day, by post and by source (ads, gifts, remix, subscriptions, films), and the date money becomes
   free to withdraw. Viewers never see someone else's earnings.
+  This lives in the new single **Dashboard** under the profile, which replaces today's Earnings,
+  Monetize, Insights and Analytics pieces: see `DASHBOARD_PLAN.md`.
 - Earnings go to the same balance and payouts as gifts today (7-day hold, mobile money or bank).
 
 ### Who gets what (suggested, see decision 3)
