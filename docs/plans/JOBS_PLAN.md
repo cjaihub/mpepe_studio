@@ -1,6 +1,6 @@
 # Oneova Work: jobs and hiring inside Oneova
 
-Written 2026-12-04. Plan only, nothing built or deployed yet. All decisions made 2026-12-04; waiting for CJ Josh's go before any app code.
+Written 2026-12-04. Plan only, nothing built or deployed yet. Eight decisions made 2026-12-04, three new ones open (section "Decisions still open"); waiting for CJ Josh's go before any app code.
 Branch: `claude/jobs-plan` (from `claude/pay-test-money-apart`).
 
 **In one line:** every Oneova account gets a **Work** area under its profile, with two sides: **Find
@@ -51,8 +51,20 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 
 ## Decisions still open
 
-None. All eight were decided on 2026-12-04 (listed above). The plan is ready to build, starting with
-Phase 1, once CJ Josh says go. Real money (Phase 4) and any deploy still need a separate OK.
+The first eight were decided on 2026-12-04 (listed above). Three new ones came with the full freelance
+tools (section 3b). My suggestion is in **bold**.
+
+9. **Paying to stand out when applying.** **Suggested: applying stays free** (up to 20 a day). A worker
+   can **Boost** one application so it's pinned near the top of the hirer's list, paid from their Oneova
+   balance (a small fixed price per country, for example KES 50), at most 3 boosted per job, always
+   labelled "Boosted", and the hirer's skill ranking below it doesn't change. No monthly plan for
+   workers in this version.
+10. **Fee on "Bring your own client"** (a worker brings a client from outside Oneova to pay safely
+    here). **Suggested: 5%** instead of 10%, because Oneova didn't find the client. Same held payment and
+    dispute help.
+11. **Hand-picked shortlist for bigger jobs** (an Oneova talent person, helped by Ova, picks 3–5 checked
+    people within 24 hours). **Suggested: free for jobs above USD 1,000 in this version**, to win serious
+    hirers; later it can be a paid service for companies.
 
 ---
 
@@ -195,6 +207,86 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
   uses (`pay/devices.ts`). The signed agreement is kept and can be downloaded as a PDF.
 - Full-time positions: the offer is a written offer letter both sign the same way; there is no held money
   (salary is outside Oneova) unless they add a paid trial.
+
+---
+
+## 3b. Full freelance tools
+
+Everything a complete freelance marketplace needs, in Oneova's own design and words.
+
+### Contract room (one place per contract)
+- Every contract has one **contract room**: the chat, files, milestones or weekly hours, money held and
+  paid, the signed agreement, changes made to it (with dates), and the reviews at the end. Nothing has to
+  be found in other screens.
+- Actions in the room: **Add milestone**, **Change terms** (the other side approves the change with face
+  or fingerprint), **Ask for changes** (up to 2 per milestone), **Add bonus**, **Pause**, **End
+  contract**, **Something's wrong**.
+- **Bonuses and tips**: the hirer can pay a bonus at any time, alone or with a milestone. Same fee as the
+  contract.
+- **Offer to more than one person**: the hirer can send the same offer to several people for work that
+  needs many (for example 5 transcribers), each getting their own contract.
+
+### Bring your own client
+- A worker who already has a client outside Oneova can send them a **pay link** for a contract
+  (milestones or hourly). The client signs in or makes a free account, pays, and the money is held the
+  same way, with the same dispute help. Fee: decision 10.
+
+### Ready services ("Work packages")
+- Workers can sell **ready services** with a fixed price, as well as waiting for jobs: "Logo design, 3
+  ideas, 2 changes, 3 days, USD 40". Up to 3 levels per package (Basic, Standard, Premium) with what each
+  includes, and extras ("Fast delivery +USD 10").
+- The hirer buys it straight away. The money is held, the worker delivers in the contract room, and the
+  hirer approves (or it's approved on its own after 3 days). Same 90% to the worker.
+- **A package can have its own reel**: a short video showing the work, shown in Reels with a small
+  "Get this service" button. People find work packages in the feed where they already spend time.
+- Hirers browse packages in **Hire › Services**, with the same filters and skill levels as people.
+
+### Paid consultations
+- A worker can offer a **paid call**: 30 or 60 minutes of advice for a set price ("Talk to a tax
+  consultant, USD 20 for 30 min"). The hirer books a time, pays (money held), and the call happens in an
+  Oneova video call from the contract room. The money is released when the call has taken place (both
+  joined, at least 80% of the time), or refunded if the worker didn't join.
+
+### Several focused profiles
+- A worker who does different kinds of work can have **up to 3 focused profiles** under one account
+  (for example "Video editor" and "Translator"), each with its own headline, price, portfolio and
+  matching skills. Reviews and Skill Proof stay with the person; each profile shows the ones for its work.
+
+### Teams (worker groups and small agencies)
+- Workers can form a **Team** with a team profile (name, team lead, members and their skills, team
+  portfolio, team reviews). Hirers can hire the team; the team lead takes the contract and picks who does
+  the work.
+- The lead sets **how money is shared**: each member's share is paid straight into each member's own
+  Oneova balance when a milestone or week is released. The lead never holds members' money.
+- A team needs a verified lead; a team that earns above a level set by admins also needs a business
+  check (Oneova ID business).
+
+### Company hiring accounts
+- A business account can add **colleagues** with roles: **Post and hire**, **Approve payments**,
+  **Look only**. A spending limit per person, and big payments need a second colleague's approval.
+- One monthly statement for the company with every contract, and invoices for each payment.
+- **Saved people lists** ("Good designers") shared within the company, and **re-hire** in one tap.
+
+### The hirer's record (what workers see before applying)
+- Payment checked (a card or balance is ready), total paid to workers on Oneova, how often they hire
+  after posting, average rate they pay, open jobs, reviews from workers, how fast they reply, their
+  country and local time now. Workers can avoid hirers who post and never hire.
+
+### Finding the right people faster
+- **Screening questions** on a job (up to 5), and **attachments** with proposals.
+- **Saved searches** with alerts, for both sides ("Remote React jobs above USD 15/h").
+- **Invite list**: a hirer can invite up to 20 people per job; they see they were invited.
+- **Hand-picked shortlist** for bigger jobs (decision 11).
+- **Oneova Expert** tier, above Proven: Proven people who also passed a live interview with an expert
+  reviewer in their skill. Kept to a small top group and re-checked every year.
+- **Availability**: "Available now / from Monday / full this month", and **usually replies within an
+  hour**, both shown on the profile.
+
+### Invoices, statements and taxes
+- Every payment makes a receipt for the hirer and an earnings slip for the worker (with both names, the
+  work, the amount, the fee and the date), downloadable as PDF.
+- Monthly and yearly earnings statements for workers, and spending statements for hirers.
+- Tax taken at the source (where a country requires it) comes later, country by country.
 
 ---
 
@@ -474,6 +566,8 @@ Docs. Every admin action is a server call that checks the admin role (as `requir
 - **Skill checks**: the list of skills; tests per skill (questions, practical tasks, pass marks); review
   Ova's drafted questions; see pass rates and cheating flags; book reviewers for live checks.
 - **Proof reviews**: portfolio items, certificates and live-check videos waiting for a decision.
+- **Freelance tools**: packages waiting for review, Boost prices per country, hand-picked shortlist
+  requests with a 24-hour timer, Oneova Expert interviews, teams and company accounts.
 - **Disputes desk**: each case with both sides' proof and Ova's summary; buttons to release, refund or
   split. Any decision above an amount you set (for example USD 500) needs **a second admin to approve**.
 - **Money view**: total held right now, released, refunded, fees earned, per country and per currency;
@@ -517,6 +611,7 @@ without your OK.**
 |---|---|---|
 | `work_profiles/{uid}` | headline, skills claimed, how I work, open to work, area (rough place, geohash) | owner (checked fields) |
 | `work_profiles/{uid}/portfolio/{id}` | portfolio items and which skill each proves | owner |
+| `work_profiles/{uid}/focus/{id}` | up to 3 focused profiles (headline, price, skills, portfolio picks) | owner |
 | `work_skills/{uid}` | Skill Proof level per skill, job success, badges | server only |
 | `work_history/{uid}/items/{id}` | past jobs (Oneova ones server-written; outside ones owner-written) | both, as marked |
 | `endorsements/{id}` | who vouches for whom, for which skill | server (via call) |
@@ -530,6 +625,12 @@ without your OK.**
 | `contracts/{id}/weeks/{weekId}` | hourly: weekly limit held, hours approved, questioned, paid | server only |
 | `contracts/{id}/time/{blockId}` | hourly: one timer block (start, end, note, by hand or timer) | server (via call) |
 | `contracts/{id}/snapshots/{id}` | hourly, only when agreed: snapshot file link, deleted flag; kept 30 days | server (via call) |
+| `work_packages/{id}` | ready services: levels, extras, delivery days, reel link | owner (checked fields) |
+| `consultations/{id}` | paid calls: time, price, joined times, status | server only |
+| `work_teams/{teamId}` | team profile, members, money shares | lead (shares changed via call, members told) |
+| `hirer_orgs/{orgId}` | company colleagues, roles, spending limits, saved lists | server (via call) |
+| `saved_searches/{uid}/items/{id}` | saved searches and alert settings | owner |
+| `work_invoices/{id}` | receipts and earnings slips (PDF link) | server only |
 | `work_reviews/{id}` | ratings both ways, hidden until both are in | server only |
 | `work_disputes/{id}` | the case, proof, decision, approvals | server only |
 | `work_reports/{id}` | reports on jobs, people, chats | server (via call) |
@@ -575,11 +676,25 @@ currency, rate shown from `fx_rates/USD`, card hold for new hirers. **Needs your
 switched on**. The higher job-earnings limits (decided above) are built here, in `sendLogic.ts` and
 `balancePayouts.ts`.
 
+**Phase 4b: Full freelance tools on top of contracts.**
+App: contract room (bonuses, change terms, offer to many), Bring your own client pay link, Work packages
+(with package reels and Hire › Services), paid consultations, focused profiles, the hirer's record,
+screening questions, saved searches, invite list, Boost (decision 9), receipts and earnings slips.
+Functions: `workBonusPay`, `workTermsChange`, `workDirectContractLink`, `workPackageSave`,
+`workPackageBuy`, `workConsultBook`, `workConsultSettle` (checks both joined the call), `workBoostApply`,
+`workInvoiceMake` (on every release). Admin: packages in the Jobs queue, Boost prices per country.
+
 **Phase 5: Reviews, endorsements and disputes.**
 App: two-way reviews, endorsements, job success, badges, "Something's wrong" flow, safety check-in for
 local jobs. Functions: `workReviewSubmit`, `workReviewsReveal` (scheduled), `workEndorse`,
 `workDisputeOpen`, `workDisputeRespond`, `workDisputeDecide` (admin, second admin above the set amount),
 `workSafetyCheckin`. Admin: Disputes desk, Money view.
+
+**Phase 5b: Teams and company accounts.**
+App and web: team profiles, team money shares paid to each member, company colleagues and roles,
+second-person approval for big payments, company statements, shared saved lists, hand-picked shortlists
+(decision 11), Oneova Expert tier. Functions: `workTeamSave`, `workTeamShares`, `hirerOrgInvite`,
+`hirerOrgRole`, `hirerOrgApprove`, `workPickShortlist` (admin), `workExpertReview` (admin).
 
 **Phase 6: Web portal.**
 oneova.site/work: public job pages and work profiles, search, hirer desk and worker desk on the same
