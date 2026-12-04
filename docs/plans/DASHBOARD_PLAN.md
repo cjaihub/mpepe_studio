@@ -96,6 +96,21 @@ Tap a source → by day, by post, by country.
 ### Growth and goals
 - Set a goal (followers, monthly money, views); a line shows if you're on track. Reuses the Ova
   growth goals work (`lib/ova_assistant/growth/`).
+- **Weekly posting goals** (added 2026-12-04 at CJ Josh's request). Three small habits for the week,
+  Monday to Sunday in the person's own time zone:
+  - **Posts** (reels, photos, films), **Stories**, and **Replies** (answering comments on your posts).
+  - Shown as a short card on the Dashboard Home, under the four tiles: one thin blue progress bar
+    per habit, filling up as you go, pink when reached. No empty rings at zero.
+  - Plain hints instead of bare numbers: "2 more posts to reach your goal", "Reached! 3 stories this
+    week". Early in the week with nothing done it says "New week, new start", not "0/10".
+  - Starting goals are suggested from the person's last 4 weeks (a bit above their usual), never a
+    fixed 10/14/10. Tap the card to change any goal or switch a habit off. Saves by itself.
+  - Counted from real data only: own `content` docs created this week (posts), own stories this
+    week, and own comment replies on own posts this week. Kept as weekly totals next to
+    `creator_daily` so the card loads fast.
+  - Optional nudges (off by default): one notification on Thursday if a goal is behind. Never
+    more than one a week. Teens get the card without any money wording.
+  - Ova can answer "How am I doing this week?" from the same numbers.
 - Other platforms (YouTube, Instagram, Facebook, TikTok) stay in one "Other platforms" section,
   moved from today's analytics screen (`creator_analytics_service.dart`), clearly marked as their numbers.
 
@@ -160,7 +175,8 @@ Every admin action is logged (who, what, when, why). Roles: support, finance, ad
    (new triggers/jobs in `functions/src/creator/insights.ts`, rules: owner read, server write).
 4. **Money tab**: `earnings_daily` from the ledgers; holds, payouts, statements.
 5. **Professional mode** switch and profile category; simple dashboard for everyone else and teens.
-6. **Engagement + Growth** tabs (reuse Ova growth goals), Other platforms section moved in.
+6. **Engagement + Growth** tabs (reuse Ova growth goals), weekly posting goals card on Home,
+   Other platforms section moved in.
 7. **Business and film partner tabs**.
 8. **Admin area** on the website.
 9. New money sources appear by themselves as the films / ads / boosts / jobs pieces land
