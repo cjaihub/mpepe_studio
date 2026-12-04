@@ -20,16 +20,16 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
 - **Admin from the app is a link out.** People with the admin role see one extra row, "Admin", in
   Me › Settings. It opens oneova.site/admin in the browser, already signed in. The public app keeps no
   admin screens; all admin work happens on the website.
+- **Worker's share on paid work: the worker keeps 90%**, Oneova keeps 10% of each paid milestone.
+  After a worker has earned USD 1,000 from the same hirer, Oneova's share drops to **5%** for that hirer.
 
 ## Decisions still open
 
 My suggestion is in **bold**. Nothing below is built until you choose.
 
 1. *(decided, see above)*
-2. **Fees.** Suggested, in plain words:
-   - **Freelance and project work: the worker keeps 90%**, Oneova keeps 10% of each paid milestone.
-     After a worker has earned USD 1,000 from the same hirer, it drops to **5%** for that hirer (rewards
-     long work together and keeps it on Oneova).
+2. **The rest of the fees.** The worker's share is decided (90%, then 5% for Oneova, see above).
+   Still to confirm, in plain words:
    - **Hirers pay no fee on Oneova balance or mobile money.** On card payments (mostly international
      hirers), the hirer pays a small handling fee shown before paying (the card partner's cost, about 3%).
    - **Local day jobs and small gigs:** same 10%, or the hirer can choose **"Pay in person"**: no fee,
@@ -328,7 +328,8 @@ is written once (a double tap can't pay twice), and **the amount always comes fr
 from the app.
 
 ### Fees
-See decision 2. Every screen that involves money shows, before anyone pays, in one line:
+Decided: the worker keeps 90% of each paid milestone (Oneova 10%), and Oneova's share drops to 5% once
+a worker has earned USD 1,000 from the same hirer. The other fees are in open decision 2. Every screen that involves money shows, before anyone pays, in one line:
 "You pay KES 20,000 · Wanjiru gets KES 18,000 · Oneova fee KES 2,000." No hidden charges.
 
 ### Test money stays apart
