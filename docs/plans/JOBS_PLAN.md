@@ -42,6 +42,9 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
   or unpaid school projects for 16–17 can be looked at later; paid jobs for under-18s never.
 - **Jobs abroad are allowed, with strict checks** (section 6, "Jobs abroad"). This is where the worst
   scams and trafficking happen, so these jobs get the most checks in the whole system.
+- **Hourly work is in the first version**, next to fixed price and milestones: a weekly limit of hours,
+  the hirer holds each week's money first, a timer on phone and computer, hours approved weekly
+  (section 7, "Hourly work").
 
 ## Decisions still open
 
@@ -53,9 +56,7 @@ My suggestion is in **bold**. Nothing below is built until you choose.
 4. *(decided, see above)*
 5. *(decided, see above)*
 6. *(decided, see above)*
-7. **Hourly work with time tracking.** **Suggested: not in the first version.** Start with fixed price
-   and milestones (simpler, safer, works on cheap phones). Weekly hours with a simple timer and screenshots
-   the worker approves can come later.
+7. *(decided, see above)*
 8. **Skills tests: who writes them?** **Suggested: Ova drafts tests per skill (Vertex AI / OpenRouter, as
    today), an admin reviews and publishes them**, and trusted top workers can suggest questions that an
    admin approves. No outside test company.
@@ -137,6 +138,10 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
   money coming, money paid.
 - Submit work: files, photos, links, a note. Local jobs: the worker taps **"Job done"** and the hirer
   confirms with a code or a tap, the same way buyers confirm deliveries today.
+- **Hourly contracts**: a **Start / Stop timer** on the contract, on the phone or in the Oneova desktop
+  app. It keeps counting without internet and sends the hours when the phone is back online. Each block
+  of time gets a one-line note ("cut the intro video"). The worker sees "This week: 14 h of 20 h ·
+  USD 168".
 
 ---
 
@@ -157,6 +162,8 @@ Routes (all with a back path, `context.push`): `/work`, `/work/find`, `/work/hir
 - Job types:
   - **Day job / gig** (local, one day to a few days): pay per day or per job.
   - **Project** (local or remote): fixed price with milestones.
+  - **Hourly** (mostly remote, also local, for example a part-time helper): a rate per hour and a most
+    hours per week; paid weekly for the hours worked (section 7, "Hourly work").
   - **Part-time / full-time position** (local, remote or both): salary range required (no hidden pay),
     contract type, start date. The employer pays the salary outside Oneova.
   - **Job abroad** (the worker moves to another country for the job): only for checked employers and
@@ -364,6 +371,30 @@ the money is held in its own ledger account `job:{contractId}:{milestoneId}` in 
 is written once (a double tap can't pay twice), and **the amount always comes from the server**, never
 from the app.
 
+### Hourly work
+- **Weekly limit and money held first.** An hourly contract has a rate and a most-hours-per-week
+  (for example USD 12 an hour, up to 20 hours). Before each week starts, the hirer's money for the full
+  weekly limit (USD 240) is put on hold, the same way as a milestone: taken from the hirer's Oneova
+  balance if they turned on "pay each week from my balance" (approved once with face or fingerprint),
+  otherwise the hirer gets a pay request two days before. If a week isn't covered, the timer stays off
+  and the worker is told. The worker never works hours that aren't covered. Hours not worked go back to the hirer, or stay for the next week if the hirer chooses.
+- **How hours are counted.** The timer on phone or computer, plus a short note per block. Optional,
+  only if both agree in the contract: **work snapshots** from the computer app, a picture of the screen
+  every ~10 minutes in random order. The worker sees every snapshot first and can delete one (that block's
+  time is then removed). Snapshots are never taken from the phone camera and never from other apps' private
+  windows; they are kept 30 days, seen only by the two people (and an admin in a dispute).
+- **Hours added by hand** (forgot the timer, offline work for a local helper): allowed, marked "added
+  by hand", and the hirer must approve them one by one.
+- **Weekly approval.** The week ends Sunday night (in the hirer's time zone). The hirer has **5 days** to
+  look at the hours and question any block. Hours not questioned are paid on their own on day 5, from the
+  money already held: the worker's 90% to their Oneova balance, Oneova's 10% (5% after USD 1,000 with
+  this hirer).
+- **Questioned hours** follow the dispute steps in section 8. Only the questioned hours stay on hold; the
+  rest is paid on time.
+- **Pausing or ending**: the hirer can pause (no new week funded) or end the contract at any time; hours
+  already worked are still paid. The worker can end it too.
+- Fits the 18+, ID check, test-money and cross-border rules above, unchanged.
+
 ### Fees
 Decided: the worker keeps 90% of each paid milestone (Oneova 10%), and Oneova's share drops to 5% once
 a worker has earned USD 1,000 from the same hirer. Hirers pay no fee except a card handling fee (about 3%); "Pay in person" gigs have no fee and no
@@ -503,6 +534,9 @@ without your OK.**
 | `jobs/{jobId}/applications/{uid}` | application, voice note link, status | server (via call) |
 | `contracts/{id}` | both people, terms, signed approvals, currency, money kind (test or real) | server only |
 | `contracts/{id}/milestones/{mid}` | amount, due date, status (held, submitted, approved, released) | server only |
+| `contracts/{id}/weeks/{weekId}` | hourly: weekly limit held, hours approved, questioned, paid | server only |
+| `contracts/{id}/time/{blockId}` | hourly: one timer block (start, end, note, by hand or timer) | server (via call) |
+| `contracts/{id}/snapshots/{id}` | hourly, only when agreed: snapshot file link, deleted flag; kept 30 days | server (via call) |
 | `work_reviews/{id}` | ratings both ways, hidden until both are in | server only |
 | `work_disputes/{id}` | the case, proof, decision, approvals | server only |
 | `work_reports/{id}` | reports on jobs, people, chats | server (via call) |
@@ -536,7 +570,11 @@ Proof reviews.
 
 **Phase 4: Contracts and held payments (test money first).**
 App: offers, plain-words agreement, sign with face or fingerprint, milestones, hold payment, submit, approve,
-"Held for work" in Wallet. Functions: `workOfferCreate`, `workOfferAccept` (signed via `pay/devices.ts`),
+"Held for work" in Wallet; hourly contracts with the timer (phone and desktop app), weekly hours sheet,
+hand-added hours, optional work snapshots, weekly approval. Hourly functions: `workWeekFund` (scheduled
+each week: from the balance if the hirer agreed, else a pay request; holds the weekly limit in `job:{contractId}:{weekId}`), `workTimeSync` (timer blocks; server
+checks no overlaps, no more than the weekly limit, no future time), `workTimeQuestion`, `workWeekRelease`
+(scheduled, day 5), `workSnapshotUpload` / `workSnapshotDelete`. Functions: `workOfferCreate`, `workOfferAccept` (signed via `pay/devices.ts`),
 `workMilestoneFund` (new pay-in purpose `work` in `payLogic.ts` / `intents.ts`; on paid: ledger lines into
 `job:{contractId}:{milestoneId}`), `workMilestoneSubmit`, `workMilestoneApprove` (release: worker share to
 `user:{uid}`, fee to platform), `workAutoApprove` (scheduled), `workContractCancel`. Cross-border: contract
@@ -555,7 +593,7 @@ oneova.site/work: public job pages and work profiles, search, hirer desk and wor
 functions as the app.
 
 **Phase 7: Polish and later pieces.**
-Positions and featured jobs pricing, admin Settings and Numbers, SMS alerts, hourly work (decision 7),
+Positions and featured jobs pricing, admin Settings and Numbers, SMS alerts,
 teen portfolios (decision 5), tax statements by country.
 
 ---
