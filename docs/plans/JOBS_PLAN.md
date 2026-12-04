@@ -22,21 +22,20 @@ Working name in this doc: **Oneova Work** (the skill levels: **Skill Proof**). Y
   admin screens; all admin work happens on the website.
 - **Worker's share on paid work: the worker keeps 90%**, Oneova keeps 10% of each paid milestone.
   After a worker has earned USD 1,000 from the same hirer, Oneova's share drops to **5%** for that hirer.
+- **Hirers pay no fee** on Oneova balance or mobile money. On card payments (mostly international
+  hirers), the hirer pays a small handling fee shown before paying (the card partner's cost, about 3%).
+- **"Pay in person" for local day jobs and small gigs:** no fee, but also no held payment and no payment
+  protection. The job page says so clearly. Paid through Oneova, they take the same 10%.
+- **Full-time and part-time positions** (salary paid by the employer outside Oneova): posting is free for
+  verified hirers, up to 3 open positions. More open positions or a "Featured" spot cost a small flat
+  price per month. No cut of anyone's salary.
 
 ## Decisions still open
 
 My suggestion is in **bold**. Nothing below is built until you choose.
 
 1. *(decided, see above)*
-2. **The rest of the fees.** The worker's share is decided (90%, then 5% for Oneova, see above).
-   Still to confirm, in plain words:
-   - **Hirers pay no fee on Oneova balance or mobile money.** On card payments (mostly international
-     hirers), the hirer pays a small handling fee shown before paying (the card partner's cost, about 3%).
-   - **Local day jobs and small gigs:** same 10%, or the hirer can choose **"Pay in person"**: no fee,
-     but also no held payment and no payment protection. The job page says so clearly.
-   - **Full-time and part-time positions** (salaried, paid by the employer outside Oneova): **posting is
-     free for verified hirers, up to 3 open positions**. More open positions or a "Featured" spot cost a
-     small flat price per month. No cut of anyone's salary.
+2. *(decided, see above)*
 3. **How long before work is approved on its own.** When a worker submits work and the hirer says
    nothing, **the milestone is approved automatically after 7 days** (3 days for local jobs). Protects
    workers from hirers who vanish.
@@ -329,7 +328,8 @@ from the app.
 
 ### Fees
 Decided: the worker keeps 90% of each paid milestone (Oneova 10%), and Oneova's share drops to 5% once
-a worker has earned USD 1,000 from the same hirer. The other fees are in open decision 2. Every screen that involves money shows, before anyone pays, in one line:
+a worker has earned USD 1,000 from the same hirer. Hirers pay no fee except a card handling fee (about 3%); "Pay in person" gigs have no fee and no
+protection; up to 3 open positions are free to post (see Decided). Every screen that involves money shows, before anyone pays, in one line:
 "You pay KES 20,000 · Wanjiru gets KES 18,000 · Oneova fee KES 2,000." No hidden charges.
 
 ### Test money stays apart
