@@ -614,9 +614,9 @@ class OneOvaMeControlDropUp extends ConsumerWidget {
           children: [
             _buildControlTile(
               context: context,
-              icon: Icons.insights_rounded,
-              label: 'Analytics',
-              route: '/social_hub/analytics',
+              icon: Icons.space_dashboard_rounded,
+              label: 'Dashboard',
+              route: '/dashboard',
             ),
             const SizedBox(width: 8),
             _buildControlTile(

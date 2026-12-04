@@ -324,7 +324,7 @@ class _Actions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final items = [
-      (Icons.insights_rounded, 'Insights', 'Your growth', '/creator/insights'),
+      (Icons.space_dashboard_rounded, 'Dashboard', 'Your numbers', '/dashboard'),
       (Icons.workspace_premium_rounded, 'Plans', plan.active ? 'On ${plan.plan.name[0].toUpperCase()}${plan.plan.name.substring(1)}' : 'Free', '/wallet/plans'),
       (Icons.verified_user_rounded, 'Verify ID', 'For payouts', '/wallet/verify'),
       (Icons.receipt_long_rounded, 'Payouts', 'All withdrawals', '/wallet/withdrawals'),

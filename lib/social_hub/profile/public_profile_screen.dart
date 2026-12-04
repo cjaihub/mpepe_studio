@@ -639,10 +639,10 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
                   const SizedBox(width: 8),
                   _actionButton(
                     context,
-                    label: 'Earnings',
+                    label: 'Dashboard',
                     filled: true,
                     compact: true,
-                    onTap: () => context.push('/profile/earnings'),
+                    onTap: () => context.push('/dashboard'),
                   ),
                   const SizedBox(width: 8),
                   _iconAction(context,

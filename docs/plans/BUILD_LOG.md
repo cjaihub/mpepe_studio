@@ -209,6 +209,15 @@ Plan and status:
   gifts and chat, light and dark mode. iOS cut-out (Vision `VNGenerateForegroundInstanceMaskRequest`).
 
 ## Session notes
+- 2026-12-04 (Dashboard step 1, branch `claude/africa-films-plan`, plan `docs/plans/DASHBOARD_PLAN.md`):
+  new `/dashboard` (`lib/social_hub/dashboard/dashboard_screen.dart`) with Overview (the insights
+  screen, embedded), Money (wallet holds, payouts, gifts) and Content (all clips, sortable). Own
+  profile button "Earnings" → "Dashboard"; Monetize removed from the profile menu and feed side
+  panel; Insights/Analytics menu items open the Dashboard. `/profile/earnings`, `/profile/monetization`
+  → `/dashboard?tab=money`, `/creator/insights` → `/dashboard`. Deleted the unused
+  `CreatorStudioService` (made-up numbers) and its model. Payment deep link went to a missing
+  `/studio/monetization` route; now the Money tab. Not tried on a phone. Next: step 2 (Audience,
+  Engagement from real data). Known: `deep_link_resolver_test` video case already failed before.
 - 2026-11-29 (Play org account readiness + smart permissions, branch `claude/play-org-compliance`):
   - **Play readiness:** real account deletion (`deleteMyAccount` in `functions/src/accountDeletion.ts`; refuses while wallet money, earnings or a payout is pending; keeps legally required payment records), notices before notification access and screen control, advertising ID removed from the manifest (no ads), storage permission capped at Android 12, partial photo access on Android 14+. Play Console steps in `docs/play/ORG_ACCOUNT_PLAY_CHECKLIST.md` (links use `oneova.site`). **Not deployed yet:** `firebase deploy` failed because billing is off on `mpepe-2b4bd`, and live functions were returning 500/503 on 2026-11-29.
   - **Smart permissions (`lib/shared/permissions/oneova_permissions.dart`):** one helper remembers per signed-in person on this phone what was asked and the answer. Startup asks (notifications via FCM, full-screen call alerts, Bluetooth on calls) happen once; the full-screen call page no longer opens on every launch. Tapped features explain once, then ask Android, then offer Settings when blocked. `OvaPermissions.ensure`, the mic requests (Ova sheet, voice session, voice typing, reel comments, analytics search, AI voice manager, Wispr flow) and the Live device check go through it. New **Settings → App permissions** (`/settings/permissions`, `AppPermissionsScreen`) shows Allowed / Not asked yet / Not allowed / Turned off for each one, refreshes when you come back from Android Settings, and links to Ova abilities.
