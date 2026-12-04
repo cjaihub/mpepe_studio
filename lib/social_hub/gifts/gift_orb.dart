@@ -27,18 +27,26 @@ class GiftOrb extends StatefulWidget {
 class _GiftOrbState extends State<GiftOrb> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 4200));
 
+  bool _calm = false;
+  bool get _animate => widget.animate && !_calm;
+
   @override
-  void initState() {
-    super.initState();
-    if (widget.animate) _c.repeat();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _calm = giftCalm(context);
+    _sync();
   }
 
   @override
   void didUpdateWidget(GiftOrb old) {
     super.didUpdateWidget(old);
-    if (widget.animate && !_c.isAnimating) {
+    _sync();
+  }
+
+  void _sync() {
+    if (_animate && !_c.isAnimating) {
       _c.repeat();
-    } else if (!widget.animate && _c.isAnimating) {
+    } else if (!_animate && _c.isAnimating) {
       _c.stop();
       _c.value = 0;
     }
@@ -61,11 +69,11 @@ class _GiftOrbState extends State<GiftOrb> with SingleTickerProviderStateMixin {
           animation: _c,
           builder: (_, child) {
             final t = _c.value;
-            final bob = widget.animate ? math.sin(t * math.pi * 2) * s * 0.035 : 0.0;
+            final bob = _animate ? math.sin(t * math.pi * 2) * s * 0.035 : 0.0;
             return Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
               CustomPaint(
                 size: Size.square(s),
-                painter: _OrbPainter(look: look, tier: widget.gift.tier, t: t, glow: widget.glow, animate: widget.animate),
+                painter: _OrbPainter(look: look, tier: widget.gift.tier, t: t, glow: widget.glow, animate: _animate),
               ),
               Transform.translate(offset: Offset(0, bob), child: child),
             ]);
