@@ -502,7 +502,8 @@ App: offers, plain-words agreement, sign with face or fingerprint, milestones, h
 `job:{contractId}:{milestoneId}`), `workMilestoneSubmit`, `workMilestoneApprove` (release: worker share to
 `user:{uid}`, fee to platform), `workAutoApprove` (scheduled), `workContractCancel`. Cross-border: contract
 currency, rate shown from `fx_rates/USD`, card hold for new hirers. **Needs your OK before real money is
-switched on** (decision 4 and the limits).
+switched on**. The higher job-earnings limits (decided above) are built here, in `sendLogic.ts` and
+`balancePayouts.ts`.
 
 **Phase 5: Reviews, endorsements and disputes.**
 App: two-way reviews, endorsements, job success, badges, "Something's wrong" flow, safety check-in for
