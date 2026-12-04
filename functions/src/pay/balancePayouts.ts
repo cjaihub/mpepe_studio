@@ -9,6 +9,10 @@
  *
  * Same safety rule as every payout: on an unclear reply nothing is returned
  * or re-sent until the partner's status says what happened.
+ *
+ * Test money is never paid out for real: a withdrawal in a test-money country
+ * comes from the test balance and goes to the mock partner (`test: true`);
+ * a real-money withdrawal always needs a verified identity.
  */
 import * as crypto from 'crypto';
 import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
@@ -20,9 +24,10 @@ import { POLICY } from '../payments/adapters';
 import { MockProvider } from '../payments/mockProvider';
 import { reconcileAction, routePayout } from '../payments/router';
 import { adapterFor, payoutsConfigured } from '../creator/payouts';
-import { balanceKind, balancePayoutFee, ownerAccount } from './payLogic';
+import { balanceKind, balancePayoutFee, modeOf, moneyModeFor, ownerAccount } from './payLogic';
 import { balanceRefOf, bucketOf, ledgerRef, writeLedger } from './ledger';
 import { payRuntime } from './payConfig';
+import { countryOf } from './intents';
 import { requireCapability } from '../teen/ageGuard';
 
 const db = () => getFirestore();
@@ -42,9 +47,9 @@ async function notify(uid: string, id: string, title: string, body: string) {
   }).catch(() => undefined);
 }
 
-/** The adapter for a payout; the sandbox uses the mock (no money moves). */
+/** The adapter for a payout; test money uses the mock (no money moves). */
 async function adapterForPayout(p: FirebaseFirestore.DocumentData): Promise<PaymentProvider | null> {
-  if (p.sandbox === true) return new MockProvider({ id: 'mock' });
+  if (modeOf(p.test) === 'test') return new MockProvider({ id: 'mock' });
   const secretRef = db().doc(`payout_method_secrets/${p.uid}_${p.methodId}`);
   return adapterFor(p.provider, await payoutsConfigured(), secretRef);
 }
@@ -66,6 +71,7 @@ export async function settlePayPayout(id: string, to: 'paid' | 'failed', info: R
     const [snap, posted] = await Promise.all([tx.get(ref), tx.get(ledgerRef(`ppdone_${id}`))]);
     const p = snap.data();
     if (!p || !['pending', 'processing'].includes(p.status) || posted.exists) return null;
+    const mode = modeOf(p.test);
     const lines = to === 'paid'
       ? [
           { account: ownerAccount(balanceKind(p.balance), p.uid), currency: p.currency, amountMinor: -p.amountMinor, bucket: 'locked' as const },
@@ -76,7 +82,7 @@ export async function settlePayPayout(id: string, to: 'paid' | 'failed', info: R
           { account: ownerAccount(balanceKind(p.balance), p.uid), currency: p.currency, amountMinor: -p.amountMinor, bucket: 'locked' as const },
           { account: ownerAccount(balanceKind(p.balance), p.uid), currency: p.currency, amountMinor: p.amountMinor, bucket: 'available' as const },
         ];
-    writeLedger(tx, `ppdone_${id}`, false, to === 'paid' ? 'balance_payout' : 'balance_payout_returned', lines, { payoutId: id });
+    writeLedger(tx, `ppdone_${id}`, false, to === 'paid' ? 'balance_payout' : 'balance_payout_returned', lines, { payoutId: id }, mode);
     tx.update(ref, { status: to, needsCheck: false, ...info, updatedAt: FieldValue.serverTimestamp() });
     return p;
   });
@@ -97,7 +103,8 @@ async function dispatch(id: string): Promise<void> {
   });
   if (!p) return;
   const s = (await db().doc(`payout_method_secrets/${p.uid}_${p.methodId}`).get()).data();
-  if (!s && p.sandbox !== true) {
+  const test = modeOf(p.test) === 'test';
+  if (!s && !test) {
     await settlePayPayout(id, 'failed', { failureReason: 'The payout method was removed.' });
     return;
   }
@@ -108,7 +115,7 @@ async function dispatch(id: string): Promise<void> {
   }
   const { outcome } = await routePayout([adapter], payoutRequest(id, p, s ?? {}));
   if (outcome.kind === 'accepted') {
-    if (p.sandbox === true) {
+    if (test) {
       await settlePayPayout(id, 'paid', { providerRef: outcome.providerRef, paidAt: FieldValue.serverTimestamp() });
       return;
     }
@@ -132,7 +139,9 @@ export const payWithdraw = onCall({ timeoutSeconds: 60 }, async (req) => {
 
   const rt = await payRuntime();
   const kyc = (await db().doc(`kyc/${uid}`).get()).data();
-  if (kyc?.status !== 'verified' && !rt.cfg.sandbox) throw new HttpsError('failed-precondition', 'Verify your identity first. It keeps your money safe.');
+  // The account's country decides the money: test money never reaches a real partner.
+  const mode = moneyModeFor(await countryOf(uid), rt.cfg);
+  if (kyc?.status !== 'verified' && mode === 'real') throw new HttpsError('failed-precondition', 'Verify your identity first. It keeps your money safe.');
   const methodId = String(req.data?.methodId ?? '');
   const method = methodId && !methodId.includes('/') ? (await db().doc(`payout_methods/${uid}/methods/${methodId}`).get()).data() : null;
   if (!method) throw new HttpsError('failed-precondition', 'Add a payout method first.');
@@ -151,7 +160,7 @@ export const payWithdraw = onCall({ timeoutSeconds: 60 }, async (req) => {
   const acct = ownerAccount(balance, uid);
 
   await db().runTransaction(async (tx) => {
-    const [bal, cur, posted] = await Promise.all([tx.get(balanceRefOf(balance, uid)), tx.get(payoutRef(id)), tx.get(ledgerRef(`ppreq_${id}`))]);
+    const [bal, cur, posted] = await Promise.all([tx.get(balanceRefOf(balance, uid, mode)), tx.get(payoutRef(id)), tx.get(ledgerRef(`ppreq_${id}`))]);
     if (cur.exists) return;
     if (bucketOf(bal.data(), currency, 'available') < amountMinor) {
       throw new HttpsError('failed-precondition', `Not enough in your ${balance === 'business' ? 'business' : 'Oneova'} balance.`);
@@ -159,11 +168,11 @@ export const payWithdraw = onCall({ timeoutSeconds: 60 }, async (req) => {
     writeLedger(tx, `ppreq_${id}`, posted.exists, 'balance_payout_lock', [
       { account: acct, currency, amountMinor: -amountMinor, bucket: 'available' },
       { account: acct, currency, amountMinor, bucket: 'locked' },
-    ], { payoutId: id, balance });
+    ], { payoutId: id, balance }, mode);
     tx.set(payoutRef(id), {
       uid, balance, methodId, methodLabel: method.label ?? 'payout method', rail: method.rail, provider: method.provider,
       country: method.country, currency, holderName: method.holderName ?? kyc?.verifiedName ?? '',
-      amountMinor, feeMinor, netMinor, status: 'pending', sandbox: rt.cfg.sandbox && kyc?.status !== 'verified',
+      amountMinor, feeMinor, netMinor, status: 'pending', test: mode === 'test', sandbox: mode === 'test',
       review: !!hold?.length, reviewReasons: hold ?? [],
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
     });

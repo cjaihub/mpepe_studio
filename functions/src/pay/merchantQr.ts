@@ -10,14 +10,15 @@
  * The QR holds only an unguessable code; the merchant, amount and currency
  * come from the server. Receiving money needs a verified identity (KYC), and
  * lands in the merchant's Oneova balance minus the merchant fee, so it is open
- * only where the stored balance is (PAY_WALLET_ENABLED / sandbox).
+ * only where the stored balance is (PAY_WALLET_ENABLED for real money, the
+ * sandbox for test money; the merchant's country decides which).
  */
 import * as crypto from 'crypto';
 import { onCall, HttpsError, CallableRequest } from 'firebase-functions/v2/https';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { limit } from '../guard/protect';
 import { toMajor, toMinor } from '../payments/provider';
-import { PAY_QR_PREFIX, QR_ONE_TIME_TTL_MS, currencyFor, qrCodeFrom, qrProblem } from './payLogic';
+import { PAY_QR_PREFIX, QR_ONE_TIME_TTL_MS, currencyFor, moneyModeFor, qrCodeFrom, qrProblem, walletOn } from './payLogic';
 import { payRuntime } from './payConfig';
 import { countryOf } from './intents';
 import { requireCapability } from '../teen/ageGuard';
@@ -73,10 +74,10 @@ export const payQrCreate = onCall(async (req) => {
   const uid = me(req);
   await limit(uid, 'pay_qr_create', 30, 3600_000);
   const rt = await payRuntime();
-  if (!rt.cfg.wallet) throw new HttpsError('failed-precondition', 'Receiving payments opens soon in your country.');
+  const country = await countryOf(uid);
+  if (!walletOn(moneyModeFor(country, rt.cfg), rt.cfg)) throw new HttpsError('failed-precondition', 'Receiving payments opens soon in your country.');
   const kyc = await db().doc(`kyc/${uid}`).get();
   if (kyc.get('status') !== 'verified') throw new HttpsError('failed-precondition', 'Verify your identity first to receive payments.');
-  const country = await countryOf(uid);
   const currency = currencyFor(country);
   const raw = req.data?.amount;
   let amountMinor: number | null = null;
