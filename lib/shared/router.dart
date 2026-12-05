@@ -566,6 +566,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/wallet/request', redirect: _requireAuth, builder: (context, state) => const RequestMoneyScreen()),
       GoRoute(path: '/wallet/requests', redirect: _requireAuth, builder: (context, state) => const MoneyRequestsScreen()),
       GoRoute(path: '/wallet/code', redirect: _requireAuth, builder: (context, state) => const MyPayCodeScreen()),
+      // A money request notification opens it ready to pay.
+      GoRoute(
+        path: '/pay/request/:id',
+        redirect: (context, state) => _requireAuth(context, state) ?? '/wallet/send?request=${state.pathParameters['id']}',
+      ),
       // Someone's Oneova code link (oneova.site/pay/<code>) opens Send to them.
       GoRoute(
         path: '/pay/:code',

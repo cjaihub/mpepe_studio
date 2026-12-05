@@ -13,7 +13,7 @@
  */
 import * as crypto from 'crypto';
 import { canonicalJson } from './devicesLogic';
-import { toMinor } from '../payments/provider';
+import { exponent, toMinor } from '../payments/provider';
 import { MoneyMode } from './payLogic';
 
 // ───────────────────────────── Levels and limits ─────────────────────────────
@@ -96,6 +96,9 @@ export interface SendTerms {
   currency: string;
   mode: MoneyMode;
   challenge: string;
+  /** Only when the receiver uses another currency: what they get (signed too). */
+  receiveMinor?: number;
+  receiveCurrency?: string;
 }
 
 /** What the payer's phone signs (after face or fingerprint) to approve exactly this payment. */
@@ -150,4 +153,32 @@ export function verifyCode(scanned: unknown, publicKeyPem: string): string | nul
 export function handleOf(v: unknown): string | null {
   const h = String(v ?? '').trim().replace(/^@/, '').toLowerCase();
   return /^[a-z0-9._]{2,30}$/.test(h) ? h : null;
+}
+
+// ───────────────────────────── Between currencies ─────────────────────────────
+
+/**
+ * 1 of [from] in [to], from the stored "1 USD = x" rates. Null when a rate is
+ * missing or broken: sending between those currencies pauses.
+ */
+export function crossRate(fromPerUsd: number | null, toPerUsd: number | null): number | null {
+  if (!fromPerUsd || !toPerUsd || !Number.isFinite(fromPerUsd) || !Number.isFinite(toPerUsd) || fromPerUsd <= 0 || toPerUsd <= 0) return null;
+  return toPerUsd / fromPerUsd;
+}
+
+/** What [amountMinor] of [from] becomes in [to], rounded down so Oneova never makes money up. */
+export function convertDown(amountMinor: number, from: string, to: string, rate: number): number {
+  const v = (amountMinor / 10 ** exponent(from)) * rate * 10 ** exponent(to);
+  return Math.floor(v + 1e-9);
+}
+
+/** What the payer sends in [from] so the receiver gets exactly [receiveMinor] of [to] (rounded up). */
+export function payForReceive(receiveMinor: number, from: string, to: string, rate: number): number {
+  const v = (receiveMinor / 10 ** exponent(to) / rate) * 10 ** exponent(from);
+  return Math.ceil(v - 1e-9);
+}
+
+/** A short rate for people to read: 1 KES = 0.0077 USD, 1 USD = 129.5 KES. */
+export function shownRate(rate: number): number {
+  return Number(rate.toPrecision(rate >= 1 ? 6 : 4));
 }

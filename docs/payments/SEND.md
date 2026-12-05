@@ -51,8 +51,14 @@ stopped with a plain message.
 
 ## Not done yet
 
-- The app screens (send, request, my code, pay file) use these calls; screens come next.
-- Sending between countries or currencies (piece 7).
+- (Done 2026-12-05) App screens: `/wallet/send` (by @name, scanned code, `oneova.site/pay/<code>` link or
+  pay file; pays requests with `?request=`), `/wallet/request`, `/wallet/requests` (to pay / I asked) and
+  `/wallet/code` (QR, link, share, pay file, make a new code). Code: `lib/pay/send/send_money_screens.dart`.
+- (Done 2026-12-05) Sending between currencies (piece 7): the sender pays in their currency, the receiver
+  gets theirs at the stored hourly rate (`fx_rates/USD`), fixed for the 5 minutes of the approval and signed
+  by the phone (`receiveMinor`, `receiveCurrency`). Rounded down for the receiver; paying a request sends just
+  enough for it to arrive in full. The two sides meet in `fx:pool`; each currency adds up to zero. No fee yet.
+  Test money and real money still never mix. Needs `paySendPrepare` and `paySendConfirm` redeployed.
 - (Done 2026-12-04) The Cloud KMS key is live: key ring `oneova-pay` (us-central1), key `pay-code-seal`,
   EC P-256 SHA-256, version 1. The functions service account can sign and read the public key.
   `PAY_CODE_KMS_KEY` is in `functions/.env.mpepe-2b4bd` in the main checkout. Copy that file before
