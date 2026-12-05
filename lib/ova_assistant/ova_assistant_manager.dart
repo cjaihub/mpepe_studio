@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../auth/security/login_security.dart';
-import 'widgets/ova_floating_dock.dart';
 import 'widgets/ova_gesture_detector.dart';
 import 'services/ova_native_service.dart';
 import 'services/ova_trigger_settings.dart';
@@ -94,14 +93,14 @@ class _OvaAssistantGlobalWrapperState
     final triggers = ref.watch(ovaTriggerSettingsProvider);
     final voiceCallMode = triggers.voiceMode;
 
-    // The floating Ova bubble sits above every screen.
-    final withDock = Stack(children: [widget.child, const OvaFloatingDock()]);
+    // No floating Ova button: Ova opens full screen from its buttons and gestures.
+    final app = widget.child;
 
     // Ova gestures (and the tools behind them) stay off until the account
     // has passed the two-check sign-in on this device.
     final verified = LoginSecurity.instance.isVerified(FirebaseAuth.instance.currentUser);
     if (!gestureEnabled || !triggers.drawO || !verified) {
-      return withDock;
+      return app;
     }
 
     final service = ref.watch(oneOvaAssistantServiceProvider);
@@ -127,7 +126,7 @@ class _OvaAssistantGlobalWrapperState
           autoStartVoice: voiceCallMode,
         );
       },
-      child: withDock,
+      child: app,
     );
   }
 }

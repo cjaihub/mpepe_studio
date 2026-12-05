@@ -166,8 +166,75 @@ String friendlyOvaStepLabel(String toolName, [Map<String, dynamic> args = const 
       return 'Preparing your message';
     case 'start_call':
     case 'make_phone_call':
+    case 'call_phone':
+    case 'start_app_call':
       return 'Getting your call ready';
+    case 'search_oneova':
+      final q = (args['query'] ?? '').toString().trim();
+      return q.isNotEmpty ? 'Searching Oneova for $q' : 'Searching Oneova';
+    case 'open_profile':
+      return 'Opening that profile';
+    case 'open_hashtag':
+      return 'Opening that hashtag';
+    case 'follow_user':
+      return 'Following them for you';
+    case 'unfollow_user':
+      return 'Unfollowing them for you';
+    case 'like_current_reel':
+      return 'Liking this reel';
+    case 'comment_current_reel':
+      return 'Posting your comment';
+    case 'message_reader_read_unread':
+    case 'whatsapp_unread':
+      return 'Reading your new messages';
+    case 'message_reader_suggest_reply':
+      return 'Thinking of a good reply';
+    case 'send_sms':
+    case 'send_email':
+    case 'send_whatsapp':
+    case 'send_app_message':
+    case 'whatsapp_reply_silent':
+    case 'gmail_reply':
+    case 'facebook_dm_reply':
+    case 'facebook_reply':
+    case 'youtube_reply':
+      return 'Preparing your message';
+    case 'find_contact':
+      return 'Looking through your contacts';
+    case 'add_calendar_event':
+      return 'Adding it to your calendar';
+    case 'set_alarm':
+    case 'set_timer':
+      return 'Setting that up on your phone';
+    case 'take_photo':
+      return 'Opening your camera';
+    case 'read_screen':
+      return 'Looking at your screen';
+    case 'screen_tap':
+    case 'screen_type':
+    case 'device_control':
+      return 'Using your phone for you';
+    case 'pc_command':
+      return 'Working on your PC';
+    case 'studio_projects':
+      return 'Checking your studio projects';
+    case 'ova_task_plan':
+      return 'Planning the steps';
+    case 'device_status':
+    case 'device_overview':
+    case 'check_signal':
+      return 'Checking your phone';
+    case 'read_clipboard':
+    case 'copy_text':
+      return 'Using your clipboard';
+    case 'open_url':
+      return 'Opening that link';
     default:
+      if (toolName.startsWith('gmail_')) return 'Checking your Gmail';
+      if (toolName.startsWith('youtube_')) return 'Checking your YouTube channel';
+      if (toolName.startsWith('facebook_')) return 'Checking your Facebook Page';
+      if (toolName.startsWith('whatsapp_')) return 'Checking WhatsApp';
+      if (toolName.startsWith('set_') || toolName.startsWith('open_')) return 'Changing that on your phone';
       return 'Working on that for you';
   }
 }
@@ -181,7 +248,7 @@ Map<String, dynamic> _bool(String d) => {'type': 'boolean', 'description': d};
 const Map<String, String> ovaScreens = {
   'home': '/hub/home',
   'messages': '/hub/messages',
-  'ai_lab': '/hub/ai',
+  'ai_lab': '/ova',
   'discover': '/hub/discover',
   'biz_feed': '/biz_feed',
   'notifications': '/notifications',

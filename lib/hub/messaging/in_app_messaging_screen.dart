@@ -3364,18 +3364,14 @@ class _InAppMessagingScreenState extends ConsumerState<InAppMessagingScreen> {
   Widget _buildComposeFab({bool forCall = false}) {
     final compose = _composeButton(forCall: forCall);
     if (forCall) return compose;
-    // AI lives here now (the AI Lab tab became Wallet): one tap opens the AI Lab.
+    // Ova opens from here (one tap, full screen).
     return Row(mainAxisSize: MainAxisSize.min, children: [
       Semantics(
         button: true,
-        label: 'Ova and AI tools',
+        label: 'Ova',
         child: GestureDetector(
           onTap: () {
             HapticFeedback.lightImpact();
-            context.push('/hub/ai');
-          },
-          onLongPress: () {
-            HapticFeedback.mediumImpact();
             OvaAssistantSheet.show(context);
           },
           child: Container(

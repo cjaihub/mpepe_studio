@@ -921,7 +921,7 @@ class OvaConnectedTools {
           '4. 🔍 Verification check will confirm completion',
       icon: Icons.assignment_turned_in_rounded,
       actions: [
-        OvaResultAction(label: 'Task Center', icon: Icons.hub_rounded, route: '/hub/ai'),
+        OvaResultAction(label: 'Open in Ova', icon: Icons.auto_awesome_rounded, route: '/ova?mode=agent'),
       ],
     );
   }

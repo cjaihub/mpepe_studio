@@ -15,13 +15,13 @@ import '../../firebase_options.dart';
 import '../../shared/theme/app_theme.dart';
 import '../../shared/theme/theme_provider.dart';
 import '../services/ova_native_service.dart';
-import '../widgets/ova_assistant_sheet.dart';
+import '../one/ova_parts.dart' show OvaMode;
+import '../one/ova_screen.dart';
 import 'ova_screen_translate_overlay.dart';
 
-/// Runs the compact Ova overlay shown over other apps, the home screen and
-/// the lock screen (Android `OvaAssistActivity`, Dart entrypoint
-/// `ovaOverlayMain` in `main.dart`). Only the Ova panel runs here, not the
-/// whole Oneova app; "Open Oneova" hands off to the full app.
+/// Runs Ova over other apps, the home screen and the lock screen (Android
+/// `OvaAssistActivity`, Dart entrypoint `ovaOverlayMain` in `main.dart`). It
+/// shows the same full-screen Ova view as the app; links hand off to the app.
 Future<void> runOvaOverlayApp() async {
   WidgetsFlutterBinding.ensureInitialized();
   try {
@@ -183,200 +183,72 @@ class _OvaOverlayAppState extends ConsumerState<OvaOverlayApp> {
   }
 
   Widget _buildOverlay(BuildContext context) {
-    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return Scaffold(
       backgroundColor: Colors.transparent,
-      // The panel pads itself for the keyboard.
+      // The Ova view pads itself for the keyboard.
       resizeToAvoidBottomInset: false,
       body: !_unlocked
           // Locked: nothing is shown until the user unlocks.
           ? const SizedBox.expand()
-          : Stack(
-              children: [
-                if (_screenMode == null)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _close,
-                      child: ColoredBox(
-                        color: AppColors.brandBlack.withValues(alpha: 0.14),
+          : _screenMode != null
+              ? OvaScreenTranslateHighlightLayer(
+                  screenshotBytes: _snapshotBytes,
+                  initialBlocks: _screenBlocks,
+                  initialMode: _screenMode!,
+                  onClose: () => setState(() => _screenMode = null),
+                  onAskOva: (prompt, bytes) {
+                    setState(() {
+                      _screenMode = null;
+                      _initialPrompt = prompt;
+                      _regionContextBytes = bytes;
+                      _session++;
+                    });
+                  },
+                )
+              : FutureBuilder<bool>(
+                  future: _signedIn,
+                  builder: (context, snap) {
+                    if (!snap.hasData) {
+                      return const Center(
+                        child: SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.brandBlue),
+                        ),
+                      );
+                    }
+                    if (snap.data != true) {
+                      return Stack(children: [
+                        Positioned.fill(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: _close,
+                            child: ColoredBox(color: AppColors.brandBlack.withValues(alpha: 0.14)),
+                          ),
+                        ),
+                        Align(
+                          alignment: Alignment.bottomCenter,
+                          child: _SignInCard(onOpen: () => _openFullApp(), onClose: _close),
+                        ),
+                      ]);
+                    }
+                    // The same full-screen Ova as inside the app.
+                    return OvaView(
+                      key: ValueKey('${_session}_$_assistAction'),
+                      launch: OvaLaunch(
+                        initialPrompt: _initialPrompt,
+                        sendInitialPrompt: _initialPrompt != null,
+                        screenBytes: _regionContextBytes ?? _snapshotBytes,
+                        screenLabel: _regionContextBytes != null ? 'Circled area' : (_snapshotBytes != null ? 'Your screen' : null),
+                        mode: _voiceMode ? OvaMode.voice : OvaMode.chat,
                       ),
-                    ),
-                  ),
-
-                // Fluid Holla / Gemini perimeter edge-glow animation
-                if (_screenMode == null)
-                  Positioned.fill(
-                    key: ValueKey('aura_$_session'),
-                    child: OvaEdgeAuraOverlay(reduceMotion: reduceMotion),
-                  ),
-
-                if (_screenMode != null)
-                  Positioned.fill(
-                    child: OvaScreenTranslateHighlightLayer(
-                      screenshotBytes: _snapshotBytes,
-                      initialBlocks: _screenBlocks,
-                      initialMode: _screenMode!,
-                      onClose: () => setState(() => _screenMode = null),
-                      onAskOva: (prompt, bytes) {
-                        setState(() {
-                          _screenMode = null;
-                          _initialPrompt = prompt;
-                          _regionContextBytes = bytes;
-                          _session++;
-                        });
-                      },
-                    ),
-                  )
-                else
-                  Align(
-                    alignment: Alignment.bottomCenter,
-                    child: FutureBuilder<bool>(
-                      future: _signedIn,
-                      builder: (context, snap) {
-                        if (!snap.hasData) {
-                          return const Padding(
-                            padding: EdgeInsets.only(bottom: 64),
-                            child: SizedBox(
-                              width: 22,
-                              height: 22,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.brandBlue),
-                            ),
-                          );
-                        }
-                        if (snap.data != true) return _SignInCard(onOpen: () => _openFullApp(), onClose: _close);
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _HollaQuickBar(
-                              onTranslateScreen: () => unawaited(_enterScreenMode(OvaScreenMode.translate)),
-                              onHighlight: () => unawaited(_enterScreenMode(OvaScreenMode.highlight)),
-                              onVoiceToggle: () {
-                                setState(() {
-                                  _voiceMode = true;
-                                  _session++;
-                                });
-                              },
-                              onOpenFullApp: () => _openFullApp(),
-                            ),
-                            const SizedBox(height: 8),
-                            OvaAssistantPanel(
-                              key: ValueKey('${_session}_$_assistAction'),
-                              isSheet: true,
-                              initialPrompt: _initialPrompt,
-                              sendInitialPrompt: _initialPrompt != null,
-                              screenContextBytes: _regionContextBytes ?? _snapshotBytes,
-                              screenContextLabel: _regionContextBytes != null
-                                  ? 'Highlighted Area'
-                                  : (_snapshotBytes != null ? 'Active Screen' : null),
-                              autoStartVoice: _voiceMode,
-                              onClose: _close,
-                              onOpenRoute: _openFullApp,
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
-              ],
-            ),
-    );
-  }
-}
-
-/// Compact Holla / Gemini floating action bar above the overlay pill:
-/// 1-tap In-Place Screen Translate, Finger Highlight, Vertex Live Voice, and Open Full App.
-class _HollaQuickBar extends StatelessWidget {
-  final VoidCallback onTranslateScreen;
-  final VoidCallback onHighlight;
-  final VoidCallback onVoiceToggle;
-  final VoidCallback onOpenFullApp;
-
-  const _HollaQuickBar({
-    required this.onTranslateScreen,
-    required this.onHighlight,
-    required this.onVoiceToggle,
-    required this.onOpenFullApp,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _pill(
-            context,
-            icon: Icons.translate_rounded,
-            label: 'Translate screen',
-            accent: AppColors.brandBlue,
-            onTap: onTranslateScreen,
-          ),
-          const SizedBox(width: 6),
-          _pill(
-            context,
-            icon: Icons.draw_rounded,
-            label: 'Highlight',
-            accent: AppColors.brandPink,
-            onTap: onHighlight,
-          ),
-          const SizedBox(width: 6),
-          _pill(
-            context,
-            icon: Icons.graphic_eq_rounded,
-            label: 'Live Voice',
-            accent: AppColors.brandBlue,
-            onTap: onVoiceToggle,
-          ),
-          const SizedBox(width: 6),
-          _pill(
-            context,
-            icon: Icons.open_in_new_rounded,
-            label: 'Full app',
-            accent: context.textSecondary,
-            onTap: onOpenFullApp,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _pill(
-    BuildContext context, {
-    required IconData icon,
-    required String label,
-    required Color accent,
-    required VoidCallback onTap,
-  }) {
-    return Material(
-      color: context.surface.withValues(alpha: 0.96),
-      shape: StadiumBorder(
-        side: BorderSide(color: accent.withValues(alpha: 0.35), width: 1),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 14, color: accent),
-              const SizedBox(width: 5),
-              Text(
-                label,
-                style: GoogleFonts.inter(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                  color: context.textPrimary,
+                      onClose: _close,
+                      onOpenRoute: _openFullApp,
+                      onTranslateScreen: () => unawaited(_enterScreenMode(OvaScreenMode.translate)),
+                      onCircleToAsk: () => unawaited(_enterScreenMode(OvaScreenMode.highlight)),
+                    );
+                  },
                 ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

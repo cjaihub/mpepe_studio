@@ -15,7 +15,6 @@ import 'package:oneova/backend/remote_connect_service.dart';
 import 'package:oneova/backend/security/oneova_ai_gateway.dart';
 import 'package:oneova/backend/security/secure_api_key_vault.dart';
 import 'package:oneova/backend/tiktok_automation_service.dart';
-import 'package:oneova/hub/hub_ai_screen.dart';
 import 'package:oneova/ova_assistant/services/ova_agentic_orchestrator.dart';
 import 'package:oneova/ova_assistant/services/ova_llm_client.dart';
 import 'package:oneova/providers/settings_provider.dart';
@@ -286,47 +285,8 @@ void main() async {
     });
   });
 
-  group('Dual-Mode UI Verification (HubAiScreen & AiSettingsScreen)', () {
+  group('Dual-Mode UI Verification (AiSettingsScreen)', () {
     for (final mode in [('Light', AppTheme.lightTheme), ('Dark', AppTheme.darkTheme)]) {
-      testWidgets('HubAiScreen renders Local Ova answer + Retry / AI Settings / Health Check in ${mode.$1} mode',
-          (tester) async {
-        await tester.binding.setSurfaceSize(const Size(430, 932));
-        addTearDown(() => tester.binding.setSurfaceSize(null));
-
-        final mockClient = MockClient((req) async => http.Response('{}', 503));
-        final container = ProviderContainer(
-          overrides: [
-            aiBrainProvider.overrideWith((ref) => buildBrain(
-                  vault: SecureKeyVault(),
-                  client: mockClient,
-                )),
-          ],
-        );
-        addTearDown(container.dispose);
-
-        await tester.pumpWidget(
-          UncontrolledProviderScope(
-            container: container,
-            child: MaterialApp(
-              theme: mode.$2,
-              home: const HubAiScreen(),
-            ),
-          ),
-        );
-        await tester.pump(const Duration(milliseconds: 250));
-
-        // Tap Weekly Planner card which triggers _sendMessage
-        await tester.tap(find.text('Weekly Planner'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 400));
-        await tester.pumpAndSettle();
-
-        expect(find.textContaining('Unable to reach AI Brain'), findsNothing);
-        expect(find.text('Retry'), findsOneWidget);
-        expect(find.text('AI Settings'), findsOneWidget);
-        expect(find.text('Health Check'), findsOneWidget);
-      });
-
       testWidgets('AiSettingsScreen exposes Gemini key, OpenRouter key & Connection Test in ${mode.$1} mode',
           (tester) async {
         await tester.binding.setSurfaceSize(const Size(430, 932));

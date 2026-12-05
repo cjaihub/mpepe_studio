@@ -342,3 +342,29 @@ Plan and status:
     `/pay/request/<id>` and `oneova.site/pay/<code>` open them. Sending between currencies deployed
     (`paySendPrepare`, `paySendConfirm`), test money only, no fee.
   - Gift fixes from `claude/release-51` (18ab05b2) included.
+- 2026-12-05 (one Ova screen, branch `claude/ova-one-screen` from `claude/me-links-check`, not in a Play build yet):
+  - **One Ova interface:** `/ova` (`OvaScreen` / `OvaView` in `lib/ova_assistant/one/`) is the only Ova UI. Every
+    entry point opens it: Me tab, Chats Ova button, chat composer, calls, "draw O" gesture, Hey Ova, notifications,
+    the profile drawer. `/hub/ai`, `/hub/ova_assistant`, `/ai_studio` → `/ova`; `/ova/live` → `/ova?mode=voice`;
+    `/remote_chat` → `/ova?mode=agent` (keeps `?thread=`). `OvaAssistantSheet.show` now pushes `/ova`.
+    The system overlay (Ova over other apps) hosts the same `OvaView` full screen; Translate screen and Circle to
+    ask moved into its tools menu.
+  - **Removed duplicates:** the floating sparkle dock (`ova_floating_dock.dart`), the old sheet panel, `HubAiScreen`,
+    its drawer/sections/voice views, `RemoteChatScreen` and the phone launcher screen. `OvaPopupObserver` moved to
+    `lib/ova_assistant/one/ova_popup_observer.dart`.
+  - **Screen:** back · menu · Chat | Agent · new chat. Compact input bar: + (camera, photos, video, file), tools and
+    modes, voice typing, send / voice mode. Slide-in sidebar: new chat, modes, searchable recent chats (long-press
+    to delete), Ova settings. Labels are the person's first name and "Ova".
+  - **While Ova works:** one plain line ("Searching Oneova for cats", "Opening Chrome on Studio Mac") with Stop; the
+    steps and any raw output stay behind "Show steps". `friendlyOvaStepLabel` covers every chat tool;
+    `ovaAgentStepLabel` covers agent tools. AI-key settings links are hidden; failures offer "Try again".
+  - **Voice:** full-screen voice mode (listening / thinking / speaking, mic, pause, end, voice picker, words on/off)
+    on the shared voice session, so voice turns join the chat.
+  - **Agent:** devices row (PC online → see screen, offline → connect; this phone → what Ova can use), plan card with
+    progress, per-step progress, Allow / Not now approvals, artifacts open in a sheet, follow-up pills, web search and
+    think-longer switches.
+  - Tests: `test/ova_assistant/ova_screen_render_test.dart` (renders light and dark), `ova_friendly_labels_test.dart`.
+  - **Not done / next:** not tested on the TECNO yet: the phone runs the Play-signed build, so it needs a Play internal
+    build (ask first). PC screenshots in Agent chat need the desktop agent to upload them (today it only saves locally).
+    Photos and video go to Chat; Agent reads text files only. A confirmation asked while Ova is closed now waits on the
+    Ova screen (no floating dock).

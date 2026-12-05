@@ -14,9 +14,9 @@ import '../feed/main_feed_screen.dart';
 import '../backend/social/services/video_playback_manager.dart';
 
 import '../hub/messaging/chat_detail_screen.dart';
-import '../hub/hub_ai_screen.dart';
 import '../ova_assistant/widgets/ova_assistant_sheet.dart';
-import '../ova_assistant/widgets/ova_floating_dock.dart' show OvaPopupObserver;
+import '../ova_assistant/one/ova_popup_observer.dart';
+import '../ova_assistant/one/ova_screen.dart';
 import '../feed/widgets/comment_bottom_sheet.dart' show CommentBottomSheet;
 
 import '../hub/messaging/in_app_messaging_screen.dart';
@@ -77,7 +77,6 @@ import '../settings/screens/admin_docs_cms_screen.dart';
 import '../settings/screens/about_screen.dart';
 import '../auth/screens/email_code_screen.dart';
 import '../social_hub/gmail/gmail_screens.dart';
-import '../ai_messaging/screens/live_voice_mode_screen.dart';
 import '../ova_assistant/screens/ova_abilities_screen.dart';
 import '../ova_assistant/screens/ova_setup_screen.dart';
 import '../ova_assistant/screens/ova_trigger_settings_screen.dart';
@@ -127,7 +126,6 @@ import '../pay/cards/card_settings_screen.dart';
 import '../security/screens/security_center_screen.dart';
 import '../auth/security/login_activity_screen.dart';
 import '../auth/security/sign_in_methods_screen.dart';
-import '../hub/remote_chat_screen.dart';
 import '../hub/remote_monitor_screen.dart';
 import '../hub/desktop_remote_screen.dart';
 import '../hub/phone_controller/computer_logs_screen.dart';
@@ -288,7 +286,7 @@ class _HubShellState extends ConsumerState<HubShell> with RouteAware {
               if (stepIndex == 3) {
                 widget.navigationShell.goBranch(2); // Chat
               } else if (stepIndex == 5) {
-                context.push('/hub/ai'); // AI Lab (now opened from Chats)
+                context.push('/ova'); // Ova (opened from Chats)
               } else if (stepIndex <= 2) {
                 widget.navigationShell.goBranch(0); // Reels
               }
@@ -547,7 +545,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/profile/earnings', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard?tab=money'),
       // One wallet: every wallet link opens the Wallet tab.
       GoRoute(path: '/wallet', redirect: (context, state) => '/hub/wallet'),
-      GoRoute(path: '/hub/ai', redirect: _requireAuth, builder: (context, state) => const HubAiScreen()),
+      // Ova has one screen (/ova). The old AI Lab link opens it.
+      GoRoute(path: '/hub/ai', redirect: (context, state) => _requireAuth(context, state) ?? '/ova'),
       GoRoute(path: '/wallet/coins', redirect: _requireAuth, builder: (context, state) => const CoinShopScreen()),
       GoRoute(path: '/wallet/plans', redirect: _requireAuth, builder: (context, state) => const PlansScreen()),
       GoRoute(path: '/wallet/withdraw', redirect: _requireAuth, builder: (context, state) => const WithdrawScreen()),
@@ -609,8 +608,24 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/me/follows', redirect: _requireAuth, builder: (context, state) => FollowListScreen(showFollowing: state.uri.queryParameters['tab'] == 'following')),
       GoRoute(path: '/profile/me', redirect: _requireAuth, builder: (context, state) => const PublicProfileScreen(targetUserId: 'current')),
       GoRoute(path: '/profile/:uid', redirect: _requireAuth, builder: (context, state) => PublicProfileScreen(targetUserId: state.pathParameters['uid']!)),
-      GoRoute(path: '/hub/ova_assistant', redirect: _requireAuth, builder: (context, state) => const OvaAssistantScreen()),
-      GoRoute(path: '/ova', redirect: _requireAuth, builder: (context, state) => const OvaAssistantScreen()),
+      GoRoute(path: '/hub/ova_assistant', redirect: (context, state) => _requireAuth(context, state) ?? '/ova'),
+      // The one Ova screen: chat, agent and voice. `?mode=agent|voice`, `?q=` to prefill.
+      GoRoute(
+        path: '/ova',
+        redirect: _requireAuth,
+        builder: (context, state) {
+          final extra = state.extra;
+          if (extra is OvaLaunch) return OvaScreen(launch: extra);
+          final q = state.uri.queryParameters;
+          return OvaScreen(
+            launch: OvaLaunch(
+              mode: OvaLaunch.parseMode(q['mode']),
+              agentSessionId: q['thread'],
+              initialPrompt: q['q'],
+            ),
+          );
+        },
+      ),
       GoRoute(path: '/splash', builder: (context, state) => const AnimatedSplashScreen()),
       // ──────────────────────────────────────────────────────────────────
       // ROOT & AUTH ROUTES (no guard — anyone can access these)
@@ -821,7 +836,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/ai_studio',
-        redirect: (context, state) => '/hub/ai',
+        redirect: (context, state) => '/ova',
       ),
       GoRoute(
         path: '/create/editor',
@@ -868,10 +883,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         redirect: _requireAuth,
         builder: (context, state) => const ConnectScreen(),
       ),
+      // Agent chats with the PC live in Ova's Agent mode.
       GoRoute(
         path: '/remote_chat',
-        redirect: _requireAuth,
-        builder: (context, state) => const RemoteChatScreen(),
+        redirect: (context, state) {
+          final thread = state.uri.queryParameters['thread'];
+          return _requireAuth(context, state) ??
+              (thread == null || thread.isEmpty ? '/ova?mode=agent' : '/ova?mode=agent&thread=${Uri.encodeQueryComponent(thread)}');
+        },
       ),
       GoRoute(
         path: '/remote_monitor',
@@ -1149,8 +1168,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Ova Live: Gemini Live on Vertex AI. Opens only from an explicit tap.
       GoRoute(
         path: '/ova/live',
-        redirect: _requireAuth,
-        builder: (context, state) => const LiveVoiceModeScreen(),
+        redirect: (context, state) => _requireAuth(context, state) ?? '/ova?mode=voice',
       ),
       GoRoute(
         path: '/ova/abilities',
