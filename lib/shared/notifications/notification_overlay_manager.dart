@@ -311,7 +311,7 @@ class _NotificationOverlayManagerState extends ConsumerState<NotificationOverlay
         priority: AppNotificationPriority.low,
         title: title,
         body: body,
-        deepLink: '/hub/ai',
+        deepLink: '/ova',
         createdAt: DateTime.now(),
       ),
       prefs,
@@ -456,7 +456,7 @@ class _NotificationOverlayManagerState extends ConsumerState<NotificationOverlay
           }
           if (navCtx != null && navCtx.mounted) {
             if (actionId == 'ask_ai') {
-              GoRouter.of(navCtx).push('/hub/ai');
+              GoRouter.of(navCtx).push('/ova');
             } else if (actionId == 'film_reel') {
               GoRouter.of(navCtx).push('/create');
             } else if (actionId == 'story_music') {

@@ -146,7 +146,7 @@ class _ProfileTab extends ConsumerWidget {
           _Action(icon: Icons.sensors_rounded, label: 'Go Live', primary: true, onTap: () => push('/live/setup')),
           _Action(icon: Icons.photo_camera_rounded, label: 'Camera', onTap: () => push('/create/camera')),
           _Action(icon: Icons.upload_rounded, label: 'Upload', onTap: () => push('/post')),
-          _Action(icon: Icons.auto_awesome_rounded, label: 'Ova', onTap: () => push('/hub/ova_assistant')),
+          _Action(icon: Icons.auto_awesome_rounded, label: 'Ova', onTap: () => push('/ova')),
         ]),
         const SizedBox(height: 12),
         const ProfileCompletionReminderCard(),
