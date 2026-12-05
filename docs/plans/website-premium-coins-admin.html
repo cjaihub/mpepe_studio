@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oneova Website Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a plan the founder decides on, plain words
+   IDEA the Oneova site map, printed like a building directory: three floors (public, account, admin)
+   PICTURE the three-floor directory with every page, plus the coin money path beneath it
+   COLOUR brand blue #0C4FA8 field, white panels, brand pink #FF2D87 for decisions and money
+   TYPE Plus Jakarta Sans 800 + Inter
+   LAYOUT blue band with ask + directory full width; then sections; phone stacks floors */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1222);--ink:light-dark(#0d1b2e,#e8eef8);--mute:light-dark(#51607a,#9fb0c8);--line:light-dark(#dfe6f1,#22324d);--panel:light-dark(#f4f7fc,#111c31);--blue:#0C4FA8;--pink:#FF2D87;--blueT:light-dark(#e7effa,#14284a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Plus Jakarta Sans",Inter,sans-serif;line-height:1.08;letter-spacing:-.02em;text-wrap:balance;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);font-weight:800}
+h2{font-size:clamp(24px,2.8vw,32px);font-weight:800;margin-bottom:14px}
+h3{font-size:18px;font-weight:700;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{background:var(--blue);color:#fff}
+.top p{color:#dbe7fb;font-size:17px}
+.ask{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:end;margin-bottom:28px}
+.decide{background:#fff;color:#0d1b2e;border-radius:14px;padding:16px 18px}
+.decide b{color:var(--pink)}
+.decide ol{margin:6px 0 0;padding-left:20px}.decide li{margin:4px 0}
+.floors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.floor{background:#fff;color:#0d1b2e;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.floor h3{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.floor h3 span{font:600 13px Inter,sans-serif;color:#51607a;white-space:nowrap}
+.floor ul{list-style:none;margin:0;padding:0;display:grid;gap:5px}
+.floor li{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #e3e9f3;padding-top:5px;font-size:14.5px}
+.floor li small{color:#51607a;font-size:13px;text-align:right}
+.new{color:var(--pink);font-weight:700}
+.legend{margin-top:12px;font-size:13.5px;color:#dbe7fb}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding:8px max(5vw,16px)}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:999px}
+.nav a:hover,.nav a:focus-visible{background:var(--blueT);outline:none}
+@media(max-width:900px){.nav{position:static}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:18px 0}
+.step{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;position:relative}
+.step b{display:block;font-family:"Plus Jakarta Sans",sans-serif;font-size:15px;margin-bottom:4px}
+.step p{font-size:14px;color:var(--mute);margin:0}
+.step.key{border-color:var(--pink);box-shadow:inset 0 0 0 1px var(--pink)}
+.step:not(:last-child)::after{content:"";position:absolute;right:-8px;top:50%;width:8px;height:2px;background:var(--line)}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13.5px;color:var(--mute);font-weight:600}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tag{display:inline-block;font-size:12.5px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--blueT);color:var(--ink);white-space:nowrap}
+.tag.p{background:color-mix(in srgb,var(--pink) 16%,transparent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:12px}
+.qs{display:grid;gap:12px}
+.q{border-left:4px solid var(--pink);padding:4px 0 4px 14px}
+.q p{margin:4px 0 0}
+.q em{font-style:normal;font-weight:600;color:var(--blue)}
+:root[data-theme=dark] .q em{color:#7fb0ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .q em{color:#7fb0ff}}
+.phase{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--line)}
+.phase .w{font:800 15px "Plus Jakarta Sans",sans-serif;white-space:nowrap;color:var(--pink)}
+.foot{border-top:1px solid var(--line);color:var(--mute);font-size:14px}
+@media(max-width:820px){.ask,.two{grid-template-columns:1fr}.floors{grid-template-columns:1fr}.flow{grid-template-columns:1fr}.step:not(:last-child)::after{right:auto;left:50%;top:auto;bottom:-8px;width:2px;height:8px}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-size:13px}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<div class="ask">
+<div>
+<h1>One clean Oneova website: show the app, sell Premium and coins, run the company</h1>
+<p>The site today is one long page with the admin added on. This plan splits it into three clear floors, adds buying coins and Premium on the web through the payment rails we already run, and grows the admin into one place to manage the app, the money and Oneova itself.</p>
+</div>
+<div class="decide">
+<b>4 choices needed before building</b>
+<ol>
+<li>Web coin price: same as Play, or bonus coins on the web</li>
+<li>Premium on the web: prepaid months, or Play only</li>
+<li>Admin team roles now, or only you for now</li>
+<li>Who is the seller on receipts until Oneova LTD is registered</li>
+</ol>
+</div>
+</div>
+<div class="floors" id="map">
+<div class="floor">
+<h3>Public site <span>oneova.site</span></h3>
+<ul>
+<li>Home <small>what Oneova is, download</small></li>
+<li>Features <small>Reels, Chat, Studio, Wallet, Shops, Live, Ova</small></li>
+<li class="new">Premium <small>Free, Plus, Pro, Biz side by side</small></li>
+<li class="new">Coins <small>packs, gifts, how coins work</small></li>
+<li>Creators &amp; business <small>earning, shops, Biz</small></li>
+<li>Download <small>Android, desktop</small></li>
+<li>Help &amp; safety <small>help centre, teens, reporting</small></li>
+<li>Company <small>about, contact, press</small></li>
+<li>Legal <small>terms, privacy, refunds</small></li>
+</ul>
+</div>
+<div class="floor">
+<h3>My account <span>/account</span></h3>
+<ul>
+<li class="new">Sign in <small>same Oneova account as the app</small></li>
+<li class="new">Buy coins <small>M-Pesa, card, mobile money</small></li>
+<li class="new">Get Premium <small>prepaid months</small></li>
+<li class="new">Receipts <small>every payment, downloadable</small></li>
+<li class="new">My plan &amp; balance <small>read only, live</small></li>
+<li>Delete account <small>already exists</small></li>
+</ul>
+</div>
+<div class="floor">
+<h3>Admin <span>/admin, staff only</span></h3>
+<ul>
+<li class="new">Today <small>one screen for the whole company</small></li>
+<li class="new">People <small>accounts, age, bans</small></li>
+<li class="new">Content &amp; reports <small>review, take down</small></li>
+<li>Money <small>exists, gains approvals and refunds</small></li>
+<li class="new">Premium &amp; coins <small>prices, packs, sales</small></li>
+<li class="new">Shops &amp; orders <small>disputes, escrow</small></li>
+<li>App settings <small>App lists exist, add switches</small></li>
+<li>Support &amp; feedback <small>exist</small></li>
+<li class="new">Team &amp; audit log <small>roles, who did what</small></li>
+</ul>
+</div>
+</div>
+<p class="legend">Pink = new page. Everything else exists today and gets moved into its floor.</p>
+</div>
+</header>
+
+<nav class="nav" aria-label="Sections">
+<a href="#site">Website</a><a href="#premium">Premium</a><a href="#coins">Coins on the web</a><a href="#admin">Admin</a><a href="#safety">Safety</a><a href="#order">Build order</a><a href="#choices">Choices</a>
+</nav>
+
+<section class="band" id="site">
+<div class="wrap two">
+<div>
+<h2>The public site becomes a set of short pages, not one long scroll</h2>
+<p>Each page answers one question: what is Oneova, what can it do, what does Premium cost, how do coins work, how do I get help. The top bar holds six links and a Download button; the footer holds company, legal and help.</p>
+<p>It stays the same React site on oneova.site, so nothing changes for hosting, share links (<code>/s/…</code>) or the app link files. Every page gets its own address, title and preview image, so links shared on WhatsApp look right.</p>
+</div>
+<div class="panel">
+<h3>Look and feel</h3>
+<p>Brand blue leads, pink only for prices, badges and the one main button. Real screens from the app instead of stock pictures. Light and dark. Fast on a phone on a slow network: pages under about 300 KB before pictures.</p>
+<h3>What leaves the home page</h3>
+<p>Docs, desktop downloads and the help centre move to their own pages. The floating video and assistant widgets stay, but only on Home and Help.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="premium" style="background:var(--panel)">
+<div class="wrap">
+<h2>Premium: four plans, one page, the same perks everywhere</h2>
+<p>The plans and perks come from the app's Plans screen today. The web page reads the same list from the server, so a change in admin shows in the app and on the site together.</p>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Plan</th><th>For</th><th>Main perks</th><th>Where to buy</th></tr></thead>
+<tbody>
+<tr><td data-l="Plan"><b>Free</b></td><td data-l="For">Everyone</td><td data-l="Main perks">Post, go live, chat and call; receive gifts and withdraw; insights for 28 days</td><td data-l="Where">—</td></tr>
+<tr><td data-l="Plan"><b>Plus</b></td><td data-l="For">People who create every week</td><td data-l="Main perks">Plus badge, insights for 90 days, priority support</td><td data-l="Where"><span class="tag">Play</span> <span class="tag p">Web</span></td></tr>
+<tr><td data-l="Plan"><b>Pro</b></td><td data-l="For">Creators growing an audience</td><td data-l="Main perks">Everything in Plus, Pro badge, 5× Ova requests, per-clip tips, early Studio effects</td><td data-l="Where"><span class="tag">Play</span> <span class="tag p">Web</span></td></tr>
+<tr><td data-l="Plan"><b>Biz</b></td><td data-l="For">Shops and brands</td><td data-l="Main perks">Everything in Pro, verified business badge, storefront and order insights, team access</td><td data-l="Where"><span class="tag">Play</span> <span class="tag p">Web</span></td></tr>
+</tbody>
+</table>
+</div>
+<div class="two" style="margin-top:20px">
+<div>
+<h3>How a web plan works</h3>
+<p>M-Pesa and mobile money can't renew by themselves, so web Premium is sold as prepaid time: 1 month or 12 months. A reminder goes out 3 days before it ends. Buying again adds time to the end.</p>
+</div>
+<div>
+<h3>One plan per person, whatever the store</h3>
+<p>The server keeps one record of each person's plan with where it came from (Play or web) and its end date. The app reads only that record, so a web plan switches perks on in the app within seconds. If someone has both, the longer one counts and we warn them before they pay twice.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="coins">
+<div class="wrap">
+<h2>Buying coins on the web uses the payment rails we already run</h2>
+<p>Our server already takes M-Pesa, Flutterwave and Paystack payments for orders, wallet top-ups and scan-to-pay. Coins become one more kind of payment. The website never sees card numbers or M-Pesa PINs: the payment company's own page or phone prompt handles that.</p>
+<div class="flow">
+<div class="step"><b>Pick a pack</b><p>Signed in on oneova.site/account, choose a pack, see the price in your currency.</p></div>
+<div class="step"><b>Server checks</b><p>Age, country, daily limit, account not frozen. Creates one payment record.</p></div>
+<div class="step"><b>Pay</b><p>M-Pesa prompt on your phone, or the card / mobile money page.</p></div>
+<div class="step key"><b>Payment confirmed</b><p>Only the payment company's signed message to our server counts. Never the browser.</p></div>
+<div class="step"><b>Coins land</b><p>Added to the wallet once, with a receipt. The app shows them right away.</p></div>
+</div>
+<div class="scroll">
+<table>
+<thead><tr><th>Pack (same as Play)</th><th style="text-align:right">Coins</th><th style="text-align:right">Extra coins today</th></tr></thead>
+<tbody id="packs"></tbody>
+</table>
+</div>
+<p style="margin-top:12px;color:var(--mute);font-size:14px">Coin counts are the live packs on the server. Web prices in KES, NGN, UGX and the rest are set in admin; nothing is priced yet.</p>
+<div class="panel" style="margin-top:16px">
+<h3>One rule from Google Play to respect</h3>
+<p>The Android app must not send people to the website to buy coins or Premium, or show web prices inside the app. The website stands on its own: people find it, sign in, buy, and the coins simply show up in the app. We keep it that way unless Google's rules for our countries change.</p>
+</div>
+</div>
+</section>
+
+<section class="band" id="admin" style="background:var(--panel)">
+<div class="wrap">
+<h2>Admin becomes one place to run the app, the money and the company</h2>
+<p>Today admin has five tabs: feedback, support, Dashboard &amp; money, App lists, and docs. They stay, regrouped under a left menu, and these are added.</p>
+<div class="grid">
+<div class="panel"><h3>Today</h3><p>New people, active people, posts, live now, coins sold, Premium sales, money held, withdrawals waiting, open reports. Each figure opens its page.</p></div>
+<div class="panel"><h3>People</h3><p>Find any account, see plan, wallet, age group, reports and devices. Warn, limit, freeze or ban, with a reason. Every look is logged.</p></div>
+<div class="panel"><h3>Content &amp; reports</h3><p>A queue of reported clips, lives, comments and shops. Keep, hide, or remove, and tell the owner why.</p></div>
+<div class="panel"><h3>Money</h3><p>Approve or hold withdrawals, refund a coin or Premium payment, see every payment by rail, and match totals with the payment companies each day.</p></div>
+<div class="panel"><h3>Premium &amp; coins</h3><p>Plan perks, web prices per country, coin packs, gift prices, promo bonuses with start and end dates.</p></div>
+<div class="panel"><h3>Shops &amp; orders</h3><p>Orders stuck in escrow, disputes, sellers to check, shipping problems.</p></div>
+<div class="panel"><h3>App settings</h3><p>App lists (live today), plus on/off switches per feature and per country, and the minimum app version.</p></div>
+<div class="panel"><h3>Company</h3><p>Monthly money summary, company documents, policies and the docs site editor. Ovacome stays apart: it belongs to The Crowned Corrective Place.</p></div>
+<div class="panel"><h3>Team &amp; audit log</h3><p>Who can do what, and a log of every admin action that nobody can edit or delete.</p></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="safety">
+<div class="wrap two">
+<div>
+<h2>Safety comes before any of this goes live</h2>
+<p>Money and admin powers are the parts people will try to abuse, so these are built first, not added later.</p>
+</div>
+<div class="panel">
+<ul style="margin:0;padding-left:20px">
+<li>Coins and Premium are only ever added by the server after a signed payment message, once per payment.</li>
+<li>Teen rules from the app apply on the web too: under-18 accounts can't buy unless the app already allows it for them.</li>
+<li>Daily and monthly spend limits per person, with a hold for unusual buys.</li>
+<li>Admin needs a staff role and a second sign-in step; each role sees only its pages.</li>
+<li>Refunds take coins back, or freeze the wallet if they were already spent.</li>
+<li>The web never stores card numbers or PINs.</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band" id="order" style="background:var(--panel)">
+<div class="wrap">
+<h2>Build order: money path first, then pages, then admin</h2>
+<div class="phase"><span class="w">Step 1</span><div><b>Coins on the web, server side.</b> New payment kind "coins", crediting once, receipts, limits, refunds, tests for each case.</div></div>
+<div class="phase"><span class="w">Step 2</span><div><b>New site layout.</b> Top bar, footer, the public pages, Premium and Coins pages, My account with buy coins and receipts.</div></div>
+<div class="phase"><span class="w">Step 3</span><div><b>Web Premium.</b> Prepaid months, one plan record shared with Play, reminder before it ends.</div></div>
+<div class="phase"><span class="w">Step 4</span><div><b>Admin regrouped.</b> Left menu, Today, People, Content &amp; reports, Team roles and the audit log.</div></div>
+<div class="phase"><span class="w">Step 5</span><div><b>Admin money and settings.</b> Approvals, refunds, daily matching, prices, packs, feature switches, Company page.</div></div>
+<p style="margin-top:12px;color:var(--mute)">Each step ships on its own: deploy, check on the live site and on the test phone, then the next.</p>
+</div>
+</section>
+
+<section class="band" id="choices">
+<div class="wrap">
+<h2>The four choices</h2>
+<div class="qs">
+<div class="q"><h3>1. Web coin price</h3><p>Play keeps about 15% of every coin sale; M-Pesa and card fees are lower. <em>Suggested: same price as Play, plus 10% extra coins on the web.</em> Or the exact same deal everywhere.</p></div>
+<div class="q"><h3>2. Premium on the web</h3><p><em>Suggested: prepaid 1 and 12 months on the web, Play keeps auto-renew.</em> Or Premium stays Play only and the web sells coins only.</p></div>
+<div class="q"><h3>3. Admin team</h3><p><em>Suggested: build the roles now (owner, money, moderation, support) even if only you use them</em>, so adding a helper later is one click.</p></div>
+<div class="q"><h3>4. Seller name on receipts</h3><p>Oneova LTD is not registered yet. Receipts need a seller name and contact. <em>Suggested: "Oneova, by Aboul Tuyizere" until the company exists</em>, then switch in admin.</p></div>
+</div>
+</div>
+</section>
+
+<footer class="band foot"><div class="wrap">Oneova plan, 5 December 2026. Plans and perks from the app's Plans screen; coin packs from the server's live pack list; payment rails from the server's pay code. No prices are set yet.</div></footer>
+
+<script>
+{
+const packs=[["coins_10",10,10],["coins_70",70,70],["coins_350",350,350],["coins_700",700,720],["coins_1400",1400,1470],["coins_3500",3500,3750],["coins_7000",7000,7700],["coins_17500",17500,19600]];
+const fmt=n=>n.toLocaleString("en");
+document.getElementById("packs").innerHTML=packs.map(([id,base,c])=>`<tr><td>${fmt(base)} pack</td><td class="n">${fmt(c)}</td><td class="n">${c>base?"+"+fmt(c-base)+" ("+Math.round((c-base)/base*100)+"%)":"—"}</td></tr>`).join("");
+}
+</script>
+</body>
+</html>
