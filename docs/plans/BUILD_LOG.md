@@ -238,6 +238,14 @@ Plan and status:
   gifts and chat, light and dark mode. iOS cut-out (Vision `VNGenerateForegroundInstanceMaskRequest`).
 
 ## Session notes
+- 2026-12-05 (build 54, branch `claude/release-54` = build 53 + `claude/profile-categories`). Edit profile:
+  Category & niche are search-first (`lib/settings/profile_options/`), lists come live from
+  `app_config/profile_options` (built-in lists if missing), edited on oneova.site/admin → App lists.
+  Photo framer (drag, pinch, rotate) for cover (3:1, 1500×500) and profile photo (720×720); public
+  profile shows the cover as a 3:1 banner. Firestore rules deployed (app_config + Dashboard counter
+  read rules); hosting deployed from a full copy of the live site. Play upload of 1.0.0 (54) to
+  internal running at 17:18 EAT, check the Play console if unsure.
+  - Still not deployed: Dashboard step 3 counter functions (rules are live now).
 - 2026-12-04 (build 53, branch `claude/release-53` = build 52 + `claude/me-profile-settings` +
   `claude/africa-films-plan` (Dashboard steps 1–3) + `claude/ova-founder-deploy` + plan docs). Me tab →
   Profile & Settings; Earnings stat → `/dashboard?tab=money`. Uploaded 1.0.0 (53) to Play internal.
