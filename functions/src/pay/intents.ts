@@ -37,6 +37,11 @@ import { balanceRef, bucketOf, ledgerRef, writeLedger } from './ledger';
 import { payRuntime, returnUrl } from './payConfig';
 import { applyOrderPaid, orderCurrency, orderMinor } from '../commerce/orderEscrow';
 import { requireCapability } from '../teen/ageGuard';
+import { creditWithDebt, clawbackPlan } from '../coins/clawbackLogic';
+import { ledgerOutbox } from '../ledger/outbox';
+import { overDailyLimit, parseWebCoinsConfig, webCoinPrice, webCoinsFor } from '../coins/webCoinsLogic';
+import { addMonths, parseWebPremiumConfig, webPlanPurchase } from '../creator/webPlanLogic';
+import { writeEffectivePlan } from '../creator/planRecord';
 
 const db = () => getFirestore();
 const intentRef = (id: string) => db().doc(`pay_intents/${id}`);
@@ -78,6 +83,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData) {
     redirectUrl: d.redirectUrl ?? null,
     failureReason: d.failureReason ?? null,
     sandbox: modeOf(d.test) === 'test',
+    coins: d.coins ?? null,
   };
 }
 
@@ -112,7 +118,8 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
   await requireCapability(req, 'money'); // teen accounts: see teen/age_logic.ts
   const uid = me(req);
   const purpose = String(req.data?.purpose ?? '') as IntentPurpose;
-  if (purpose !== 'order' && purpose !== 'topup' && purpose !== 'merchant') throw new HttpsError('invalid-argument', 'Unknown payment.');
+  if (purpose !== 'order' && purpose !== 'topup' && purpose !== 'merchant' && purpose !== 'coins' && purpose !== 'premium') throw new HttpsError('invalid-argument', 'Unknown payment.');
+  if (purpose === 'coins') await requireCapability(req, 'coins'); // coins are 18+
   const rt = await payRuntime();
   // Scan to pay: the merchant's code decides who is paid, the currency and (if set) the amount.
   let qr: FirebaseFirestore.DocumentData | undefined;
@@ -139,7 +146,46 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
   let currency: string;
   let refId: string;
   let narration: string;
-  if (purpose === 'order') {
+  let coinsToAdd = 0;
+  let planMonths = 0;
+  if (purpose === 'premium') {
+    // Premium on oneova.site: prepaid months, price from app_config/web_premium.
+    if (mode !== 'real') throw new HttpsError('failed-precondition', 'Premium on the website isn’t open in your country yet.');
+    if (method.rail === 'balance') throw new HttpsError('invalid-argument', 'Choose how to pay.');
+    const wp = parseWebPremiumConfig((await db().doc('app_config/web_premium').get()).data());
+    if (!wp.enabled) throw new HttpsError('failed-precondition', 'Premium on the website opens soon.');
+    refId = String(req.data?.refId ?? '');
+    currency = currencyFor(country);
+    const price = wp.prices[currency]?.[refId];
+    if (!price) throw new HttpsError('failed-precondition', `This plan isn’t sold in ${currency} yet.`);
+    const web = (await db().doc(`web_plans/${uid}`).get()).data();
+    const check = webPlanPurchase(web ? { plan: String(web.plan), expiresAtMs: (web.expiresAt as Timestamp | undefined)?.toMillis() ?? null } : null, refId, Date.now());
+    if (!check.ok) throw new HttpsError('failed-precondition', check.reason);
+    amountMinor = price;
+    planMonths = check.months;
+    narration = `Oneova ${check.plan} ${check.months === 12 ? '12 months' : '1 month'}`;
+  } else if (purpose === 'coins') {
+    // Coins on oneova.site: price, bonus and limits come from app_config/web_coins.
+    // Coins are one shared balance, so test money can never buy them.
+    if (mode !== 'real') throw new HttpsError('failed-precondition', 'Buying coins on the website isn’t open in your country yet.');
+    if (method.rail === 'balance') throw new HttpsError('invalid-argument', 'Choose how to pay.');
+    const wc = parseWebCoinsConfig((await db().doc('app_config/web_coins').get()).data());
+    if (!wc.enabled) throw new HttpsError('failed-precondition', 'Buying coins on the website opens soon.');
+    refId = String(req.data?.refId ?? '');
+    currency = currencyFor(country);
+    const price = webCoinPrice(wc, currency, refId);
+    const coins = webCoinsFor(refId, wc.bonusPct);
+    if (price == null || coins == null) throw new HttpsError('failed-precondition', `This pack isn’t sold in ${currency} yet.`);
+    const dayAgo = Timestamp.fromMillis(Date.now() - 24 * 3600_000);
+    const day = await db().collection('pay_intents').where('uid', '==', uid).where('createdAt', '>', dayAgo).get();
+    const spent = day.docs
+      .filter((d) => d.get('purpose') === 'coins' && d.get('currency') === currency && ['created', 'pending_payer', 'succeeded', 'review'].includes(d.get('status')))
+      .reduce((n, d) => n + Number(d.get('amountMinor') ?? 0), 0);
+    if (overDailyLimit(wc, currency, spent, price)) throw new HttpsError('resource-exhausted', 'That’s over today’s limit for coins. Try a smaller pack or come back tomorrow.');
+    amountMinor = price;
+    coinsToAdd = coins;
+    narration = `Oneova ${coins} coins`;
+  } else if (purpose === 'order') {
     refId = String(req.data?.refId ?? '');
     if (!refId || refId.includes('/')) throw new HttpsError('invalid-argument', 'Missing order.');
     const o = (await db().doc(`orders/${refId}`).get()).data();
@@ -190,6 +236,9 @@ export const payCreate = onCall({ timeoutSeconds: 60 }, async (req) => {
   const base = {
     uid, purpose, refId, amountMinor, currency, country,
     ...(purpose === 'merchant' ? { merchantUid: String(qr!.merchantUid) } : {}),
+    ...(purpose === 'coins' ? { coins: coinsToAdd } : {}),
+    ...(purpose === 'premium' ? { months: planMonths } : {}),
+    from: req.data?.from === 'web' ? 'web' : 'app',
     method: { id: method.id, rail: method.rail, provider: method.provider, kind: method.kind, label: method.label, network: method.network ?? null },
     provider: method.provider,
     msisdnMasked: msisdn ? maskMsisdn(msisdn) : null,
@@ -321,7 +370,9 @@ async function payFromBalance(id: string): Promise<void> {
 /** Applies a confirmed pay-in once: ledger + the purpose's effect. */
 async function applySuccess(id: string, check: CollectCheck): Promise<void> {
   const ref = intentRef(id);
+  let planFor: string | null = null;
   await db().runTransaction(async (tx) => {
+    planFor = null;
     const snap = await tx.get(ref);
     const i = snap.data();
     if (!i) return;
@@ -331,6 +382,10 @@ async function applySuccess(id: string, check: CollectCheck): Promise<void> {
     const order = orderRef ? (await tx.get(orderRef)).data() : undefined;
     const product = order ? (await tx.get(db().doc(`products/${order.productId}`))).data() : undefined;
     const qrSnap = i.purpose === 'merchant' ? await tx.get(db().doc(`pay_qr/${i.refId}`)) : null;
+    const walletRef = i.purpose === 'coins' ? db().doc(`wallets/${i.uid}`) : null;
+    const walletSnap = walletRef ? await tx.get(walletRef) : null;
+    const webPlanRef = i.purpose === 'premium' ? db().doc(`web_plans/${i.uid}`) : null;
+    const webPlan = webPlanRef ? (await tx.get(webPlanRef)).data() : undefined;
     // --- writes ---
     const mode = modeOf(i.test);
     const clearing = `clearing:${i.provider}`;
@@ -365,6 +420,63 @@ async function applySuccess(id: string, check: CollectCheck): Promise<void> {
     } else if (i.purpose === 'merchant' && qrSnap) {
       // The money arrived, so the merchant is credited even if the code expired meanwhile.
       creditMerchant(tx, id, i, clearing, qrSnap, { provider: i.provider });
+    } else if (i.purpose === 'premium' && webPlanRef) {
+      const cur = webPlan ? { plan: String(webPlan.plan), expiresAtMs: (webPlan.expiresAt as Timestamp | undefined)?.toMillis() ?? null } : null;
+      const p = webPlanPurchase(cur, String(i.refId), Date.now());
+      if (!p.ok) {
+        // Paid, but another plan started meanwhile: hold the money for a person to sort out.
+        writeLedger(tx, `payin_${id}`, false, 'payin_unmatched', [
+          { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
+          { account: `suspense:${id}`, currency: i.currency, amountMinor: i.amountMinor },
+        ], { intentId: id, provider: i.provider }, mode);
+        tx.update(ref, { status: 'review', reviewReason: 'plan_conflict', providerRef, paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
+        return;
+      }
+      writeLedger(tx, `payin_${id}`, false, 'premium_sale', [
+        { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
+        { account: 'revenue:premium', currency: i.currency, amountMinor: i.amountMinor },
+      ], { intentId: id, provider: i.provider, planId: i.refId }, mode);
+      tx.set(webPlanRef, {
+        uid: i.uid, plan: p.plan, expiresAt: Timestamp.fromMillis(p.expiresAtMs), lastIntentId: id, updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      tx.set(webPlanRef.collection('payments').doc(id), {
+        planId: i.refId, months: p.months, startsAt: Timestamp.fromMillis(p.startsAtMs), expiresAt: Timestamp.fromMillis(p.expiresAtMs),
+        amountMinor: i.amountMinor, currency: i.currency, createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(db().collection('notifications').doc(`premium_${id}`), {
+        userId: i.uid, recipientId: i.uid, category: 'system', priority: 'normal', type: 'plan',
+        title: `Welcome to ${p.plan.charAt(0).toUpperCase()}${p.plan.slice(1)}`,
+        body: `Your plan runs until ${new Date(p.expiresAtMs).toISOString().slice(0, 10)}.`,
+        deepLink: '/plans', isRead: false, createdAt: FieldValue.serverTimestamp(),
+      });
+      planFor = String(i.uid);
+    } else if (i.purpose === 'coins' && walletRef) {
+      // Web coin sale: the money is Oneova's sales, the coins go to the buyer once
+      // (the payin_ ledger posting above is the lock). Earlier refunded coins are paid back first.
+      writeLedger(tx, `payin_${id}`, false, 'coin_sale', [
+        { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
+        { account: 'revenue:coins', currency: i.currency, amountMinor: i.amountMinor },
+      ], { intentId: id, provider: i.provider, packId: i.refId }, mode);
+      const coins = Math.max(0, Math.floor(Number(i.coins) || 0));
+      const { credit, debtPaid } = creditWithDebt(coins, Number(walletSnap?.get('coinDebt') ?? 0));
+      const balance = Number(walletSnap?.get('balanceCoins') ?? 0) + credit;
+      tx.set(db().doc(`coin_purchases/web_${id}`), {
+        uid: i.uid, productId: i.refId, coins, source: 'web', intentId: id, amountMinor: i.amountMinor, currency: i.currency,
+        provider: i.provider, createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(walletRef, {
+        balanceCoins: balance, ...(debtPaid > 0 ? { coinDebt: FieldValue.increment(-debtPaid) } : {}), updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
+      ledgerOutbox(tx, `web_${id}`, 'coin_purchase', { uid: i.uid, coins, debt_paid: debtPaid, order_id: id });
+      tx.set(walletRef.collection('ledger').doc(`web_${id.slice(0, 24)}`), {
+        amount: coins, type: 'coin_purchase', provider: 'oneova_web', productId: i.refId, ...(debtPaid > 0 ? { debtPaid } : {}),
+        referenceId: id, createdAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(db().collection('notifications').doc(`coins_${id}`), {
+        userId: i.uid, recipientId: i.uid, category: 'system', priority: 'normal', type: 'payment',
+        title: 'Coins added', body: `${coins.toLocaleString('en-US')} coins are in your wallet.`,
+        deepLink: '/wallet', isRead: false, createdAt: FieldValue.serverTimestamp(),
+      });
     } else {
       writeLedger(tx, `payin_${id}`, false, 'topup', [
         { account: clearing, currency: i.currency, amountMinor: -i.amountMinor },
@@ -378,6 +490,7 @@ async function applySuccess(id: string, check: CollectCheck): Promise<void> {
     }
     tx.update(ref, { status: 'succeeded', providerRef, paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
   });
+  if (planFor) await writeEffectivePlan(planFor);
 }
 
 async function markFailed(id: string, reason: string): Promise<void> {
@@ -477,7 +590,10 @@ export async function refundIntent(id: string, key: string): Promise<'refunded' 
   const rt = await payRuntime();
   const mode = modeOf(i.test);
   // Where the money sits now: the order's escrow, the merchant's balance, or the payer's own (top-up).
-  const escrow = i.purpose === 'order' ? `escrow:${i.refId}` : i.purpose === 'merchant' ? `biz:${i.merchantUid}` : `user:${i.uid}`;
+  const escrow = i.purpose === 'order' ? `escrow:${i.refId}` : i.purpose === 'merchant' ? `biz:${i.merchantUid}` : i.purpose === 'coins' ? 'revenue:coins' : i.purpose === 'premium' ? 'revenue:premium' : `user:${i.uid}`;
+  // Coins bought on the web: take the coins back first (spent ones become coin debt).
+  if (i.purpose === 'coins') await clawbackWebCoins(id, String(i.uid));
+  if (i.purpose === 'premium') await takeBackWebPlanTime(id, String(i.uid));
   const toBuyerBalance = async (via: string) => {
     await db().runTransaction(async (tx) => {
       const posted = await tx.get(ledgerRef(`refund_${id}`));
@@ -514,6 +630,49 @@ export async function refundIntent(id: string, key: string): Promise<'refunded' 
   if (walletOn(mode, rt.cfg)) return notifyRefund(i, id, await toBuyerBalance('balance'));
   await intentRef(id).update({ status: 'review', reviewReason: 'refund_manual', updatedAt: FieldValue.serverTimestamp() });
   return notifyRefund(i, id, 'review');
+}
+
+/** Takes back the coins of a refunded web purchase, once. What was already spent becomes coin debt. */
+async function clawbackWebCoins(id: string, uid: string): Promise<void> {
+  const receiptRef = db().doc(`coin_purchases/web_${id}`);
+  const wallet = db().doc(`wallets/${uid}`);
+  const debt = await db().runTransaction(async (tx) => {
+    const [r, w] = await Promise.all([tx.get(receiptRef), tx.get(wallet)]);
+    if (!r.exists || r.get('voided') === true) return 0;
+    const plan = clawbackPlan(Number(w.get('balanceCoins') ?? 0), Number(r.get('coins') ?? 0));
+    tx.set(wallet, {
+      balanceCoins: FieldValue.increment(-plan.takeFromBalance),
+      ...(plan.addDebt > 0 ? { coinDebt: FieldValue.increment(plan.addDebt) } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    tx.set(wallet.collection('ledger').doc(`void_web_${id.slice(0, 24)}`), {
+      amount: -plan.takeFromBalance, type: 'coin_purchase_voided', debt: plan.addDebt, coins: Number(r.get('coins') ?? 0),
+      referenceId: id, createdAt: FieldValue.serverTimestamp(),
+    });
+    ledgerOutbox(tx, `void_web_${id}`, 'coin_void', { uid, take_from_balance: plan.takeFromBalance, add_debt: plan.addDebt, order_id: id });
+    tx.update(receiptRef, { voided: true, voidedAt: FieldValue.serverTimestamp() });
+    return plan.addDebt;
+  });
+  if (debt > 0) {
+    await db().doc(`payout_holds/${uid}`).set({
+      uid, reasons: FieldValue.arrayUnion('own_coin_purchase_refunded'), sources: FieldValue.arrayUnion(uid), updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
+}
+
+/** A refunded web Premium payment: its months come off the end of the person's web plan, once. */
+async function takeBackWebPlanTime(id: string, uid: string): Promise<void> {
+  const planRef = db().doc(`web_plans/${uid}`);
+  const payRef = planRef.collection('payments').doc(id);
+  await db().runTransaction(async (tx) => {
+    const [plan, pay] = await Promise.all([tx.get(planRef), tx.get(payRef)]);
+    if (!plan.exists || !pay.exists || pay.get('refunded') === true) return;
+    const end = (plan.get('expiresAt') as Timestamp | undefined)?.toMillis() ?? 0;
+    const cut = Math.max(Date.now(), addMonths(end, -Number(pay.get('months') ?? 0)));
+    tx.update(planRef, { expiresAt: Timestamp.fromMillis(cut), updatedAt: FieldValue.serverTimestamp() });
+    tx.update(payRef, { refunded: true, refundedAt: FieldValue.serverTimestamp() });
+  });
+  await writeEffectivePlan(uid);
 }
 
 /** Tells the payer their money is coming back (or is being sent back by our team). */
@@ -586,10 +745,12 @@ export const payReturn = onRequest(async (req, res) => {
   const id = String(req.query.intent ?? req.query.tx_ref ?? req.query.reference ?? req.query.trxref ?? '');
   let status: IntentStatus | null = null;
   let amount = '';
+  let fromWeb = false;
   try {
     if (UUID.test(id)) {
       status = await refreshIntent(id);
       const d = (await intentRef(id).get()).data();
+      fromWeb = d?.from === 'web';
       if (d) amount = `${d.currency} ${toMajor(Number(d.amountMinor), String(d.currency)).toLocaleString('en-US')}`;
     }
   } catch (e: any) {
@@ -603,7 +764,8 @@ export const payReturn = onRequest(async (req, res) => {
     : waiting
       ? 'This page updates by itself in a few seconds.'
       : 'Nothing was charged. Go back to Oneova to try again.';
-  const appLink = 'intent://app/wallet/payments#Intent;scheme=oneova;package=com.oneova.app;end';
+  // Bought on oneova.site: back to the account page there, not the app.
+  const appLink = fromWeb ? `https://oneova.site/account?intent=${encodeURIComponent(id)}` : 'intent://app/wallet/payments#Intent;scheme=oneova;package=com.oneova.app;end';
   res.set('Cache-Control', 'no-store');
   res.set('Content-Type', 'text/html; charset=utf-8');
   res.status(200).send(`<!doctype html><html lang="en"><head><meta charset="utf-8">

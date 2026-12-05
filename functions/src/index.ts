@@ -294,6 +294,8 @@ export { suggestProfileDetails, onFeedTuned, onAppReleasePublished } from './pro
 export { shareToAudience } from './shareAudience';
 export { connectorStatus } from './connectorStatus';
 export { verifyCoinPurchase, sendUserGift } from './coins/coinEconomy';
+export { webCoinShop, webReceipts, webPremiumShop } from './coins/webCoins';
+export { webPlanDaily } from './creator/planRecord';
 export { remixOnCreate, remixOnDelete } from './remix';
 export { walletSync, payoutOptions, payoutBanks, savePayoutMethod, deletePayoutMethod, requestWithdrawal, cancelWithdrawal, reviewWithdrawal, flutterwaveWebhook, paystackWebhook } from './creator/payouts';
 export { kycStart, kycSubmit, kycRefresh, kycReview } from './creator/kyc';

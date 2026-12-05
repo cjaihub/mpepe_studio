@@ -14,7 +14,7 @@ import { AFRICA } from '../creator/payoutLogic';
 import { CollectKind, ProviderId, Rail } from '../payments/provider';
 
 export type IntentStatus = 'created' | 'pending_payer' | 'succeeded' | 'failed' | 'expired' | 'cancelled' | 'refunded' | 'review';
-export type IntentPurpose = 'order' | 'topup' | 'merchant';
+export type IntentPurpose = 'order' | 'topup' | 'merchant' | 'coins' | 'premium';
 
 const NEXT: Record<IntentStatus, IntentStatus[]> = {
   created: ['pending_payer', 'succeeded', 'failed', 'cancelled', 'review'],

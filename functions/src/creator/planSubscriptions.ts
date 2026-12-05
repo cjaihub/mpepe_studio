@@ -20,6 +20,7 @@ import { onMessagePublished } from 'firebase-functions/v2/pubsub';
 import * as logger from 'firebase-functions/logger';
 import { getFirestore, FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { applyVoidedCoinPurchase } from '../coins/voidedPurchases';
+import { writeEffectivePlan } from './planRecord';
 
 const db = () => getFirestore();
 const PACKAGE = 'com.oneova.app';
@@ -71,12 +72,13 @@ async function sync(token: string, claimedUid: string | null) {
   const batch = db().batch();
   batch.set(map, { uid: owner, token, productId, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   // A newer token (upgrade / resubscribe) wins; an old one only writes while it is the current one.
-  const cur = (await db().doc(`subscriptions/${owner}`).get()).data();
-  if (!cur || cur.tokenHash === doc.tokenHash || active || !cur.active) {
-    batch.set(db().doc(`subscriptions/${owner}`), doc, { merge: true });
-    batch.set(db().doc(`users/${owner}`), { oneovaPlan: doc.plan, oneovaPlanUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  }
+  // The Play record is kept on its own; subscriptions/{uid} combines it with web Premium time.
+  const playRef = db().doc(`play_plans/${owner}`);
+  const cur = (await playRef.get()).data() ?? (await db().doc(`subscriptions/${owner}`).get()).data();
+  const write = !cur || cur.source === 'web' || cur.tokenHash === doc.tokenHash || active || !cur.active;
+  if (write) batch.set(playRef, doc, { merge: true });
   await batch.commit();
+  if (write) await writeEffectivePlan(owner);
 
   if (sub.acknowledgementState === 'ACKNOWLEDGEMENT_STATE_PENDING' && active) {
     await publisher().purchases.subscriptions.acknowledge({ packageName: PACKAGE, subscriptionId: productId, token, requestBody: {} })
