@@ -191,7 +191,7 @@ const Map<String, String> ovaScreens = {
   'privacy_settings': '/settings/privacy',
   'notification_settings': '/settings/notifications',
   'camera': '/create/camera',
-  'upload': '/upload/global',
+  'upload': '/post',
   'drafts': '/create/picker',
   'photo_studio': '/photo/studio',
   'ai_studio': '/ai_studio',

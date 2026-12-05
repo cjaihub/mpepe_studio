@@ -166,7 +166,7 @@ class _SocialFeedScreenState extends ConsumerState<SocialFeedScreen> {
             icon: const Icon(Icons.add_box_outlined, color: Colors.white, size: 28),
             onPressed: () {
               // Navigate to the Creator Studio camera
-              context.push('/upload/global');
+              context.push('/post');
             },
           ),
         ],

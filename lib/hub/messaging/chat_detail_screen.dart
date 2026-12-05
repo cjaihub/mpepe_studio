@@ -60,6 +60,7 @@ import 'widgets/chat_group_members_sheet.dart';
 import 'widgets/chat_reaction_strip.dart';
 import '../../social_hub/coins/coin_screens.dart' show UserGiftSheet;
 import '../../social_hub/gifts/chat_gift_bubble.dart';
+import '../../social_hub/gifts/pending_chat_gifts.dart';
 
 part 'chat_detail_upgrades.dart';
 
@@ -227,6 +228,7 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen>
     WidgetsBinding.instance.addObserver(this);
     _initE2EE();
     _loadChatPreferences();
+    _flushPendingGifts();
     _listController.addListener(_onListScroll);
     _attachmentAnimController = AnimationController(
       vsync: this,
@@ -365,24 +367,33 @@ class _ChatDetailScreenState extends ConsumerState<ChatDetailScreen>
     final name = user != null && user.fullName.isNotEmpty ? user.fullName : (user?.username ?? 'them');
     final sent = await UserGiftSheet.show(context, toUid: to, toName: name, toAvatar: user?.profilePhotoUrl ?? '');
     if (sent == null) return;
-    try {
-      await ref.read(messagingRepositoryProvider).sendMessage(
-            widget.chatId,
-            me,
-            '',
-            recipientId: to,
-            mediaUrl: chatGiftRef(sent.gift, sent.qty, sent.requestId),
-            mediaType: 'gift',
-          );
-    } catch (e) {
-      // The gift itself went through (coins moved); only the chat card failed.
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Gift sent, but the chat card could not be posted.'),
-          backgroundColor: AppColors.brandPink,
-        ));
-      }
+    // The coins have moved. Post the card; if that fails it is kept on the
+    // phone and posted next time this chat opens.
+    final posted = await PendingChatGifts.post(
+      ref.read(messagingRepositoryProvider),
+      (
+        chatId: widget.chatId,
+        senderId: me,
+        recipientId: to,
+        ref: chatGiftRef(sent.gift, sent.qty, sent.requestId),
+        requestId: sent.requestId,
+      ),
+    );
+    if (!posted && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Gift sent. Its card will show here once you are back online.'),
+        backgroundColor: AppColors.brandPink,
+      ));
     }
+  }
+
+  /// Posts gift cards from this chat that were paid but not posted yet.
+  Future<void> _flushPendingGifts() async {
+    final me = FirebaseAuth.instance.currentUser?.uid;
+    if (me == null) return;
+    try {
+      await PendingChatGifts.flush(ref.read(messagingRepositoryProvider), widget.chatId, me);
+    } catch (_) {}
   }
 
   /// Attachment drawer "Location": a pin, or live location for 15 min / 1 h / 8 h.

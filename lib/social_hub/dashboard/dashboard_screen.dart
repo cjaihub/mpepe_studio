@@ -8,6 +8,9 @@ import '../../backend/money/insights_logic.dart';
 import '../../backend/money/money_models.dart';
 import '../../backend/money/money_service.dart';
 import '../../shared/theme/app_theme.dart';
+import '../../shops3d/business/business_insights_screen.dart';
+import '../../shops3d/data/shop3d_repository.dart';
+import '../analytics_command_center.dart';
 import '../money/creator_insights_screen.dart';
 import '../money/money_widgets.dart';
 import 'dashboard_tabs.dart';
@@ -18,7 +21,9 @@ enum DashboardTab {
   money('Money'),
   content('Content'),
   audience('Audience'),
-  engagement('Engagement');
+  engagement('Engagement'),
+  shop('Shop'),
+  apps('Other apps');
 
   const DashboardTab(this.label);
   final String label;
@@ -32,15 +37,21 @@ enum DashboardTab {
 /// Replaces the old Earnings button, Monetize screen and Insights screen:
 /// those links now open a tab here. Real data only: `creator_daily`, the
 /// creator's own clips, the wallet and withdrawals. Plan: docs/plans/DASHBOARD_PLAN.md.
-class DashboardScreen extends StatelessWidget {
+class DashboardScreen extends ConsumerWidget {
   const DashboardScreen({super.key, this.initialTab = DashboardTab.overview});
   final DashboardTab initialTab;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The Shop tab shows only for people with a shop: there is one Dashboard,
+    // not a second one for the shop.
+    final hasShop = ref.watch(myShopProvider).value != null;
+    final tabs = [for (final t in DashboardTab.values) if (t != DashboardTab.shop || hasShop) t];
+    final start = tabs.indexOf(initialTab);
     return DefaultTabController(
-      length: DashboardTab.values.length,
-      initialIndex: initialTab.index,
+      key: ValueKey(tabs.length),
+      length: tabs.length,
+      initialIndex: start < 0 ? 0 : start,
       child: Scaffold(
         backgroundColor: context.bg,
         appBar: AppBar(
@@ -55,13 +66,6 @@ class DashboardScreen extends StatelessWidget {
           ),
           title: Text('Dashboard',
               style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: -0.3, color: context.textPrimary)),
-          actions: [
-            IconButton(
-              tooltip: 'Other platforms',
-              icon: Icon(Icons.hub_rounded, color: context.textSecondary, size: 20),
-              onPressed: () => context.push('/social_hub/analytics'),
-            ),
-          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -73,16 +77,21 @@ class DashboardScreen extends StatelessWidget {
             indicatorSize: TabBarIndicatorSize.label,
             dividerColor: context.border,
             onTap: (_) => HapticFeedback.selectionClick(),
-            tabs: [for (final t in DashboardTab.values) Tab(text: t.label, height: 40)],
+            tabs: [for (final t in tabs) Tab(text: t.label, height: 40)],
           ),
         ),
-        body: const TabBarView(
+        body: TabBarView(
           children: [
-            CreatorInsightsScreen(embedded: true, showClips: false),
-            _MoneyTab(),
-            _ContentTab(),
-            AudienceTab(),
-            EngagementTab(),
+            for (final t in tabs)
+              switch (t) {
+                DashboardTab.overview => const CreatorInsightsScreen(embedded: true, showClips: false),
+                DashboardTab.money => const _MoneyTab(),
+                DashboardTab.content => const _ContentTab(),
+                DashboardTab.audience => const AudienceTab(),
+                DashboardTab.engagement => const EngagementTab(),
+                DashboardTab.shop => const BusinessInsightsScreen(embedded: true),
+                DashboardTab.apps => const AnalyticsCommandCenter(embedded: true),
+              },
           ],
         ),
       ),

@@ -35,7 +35,6 @@ import '../feed/biz_feed_screen.dart';
 import '../social_hub/biz_commerce/checkout_screen.dart';
 import '../social_hub/money/payments_history_screen.dart';
 import '../social_hub/biz_commerce/order_screens.dart';
-import '../shops3d/business/business_insights_screen.dart';
 import '../shops3d/business/business_inventory_screen.dart';
 import '../shops3d/business/business_orders_screen.dart';
 import '../shops3d/business/business_portal_screen.dart';
@@ -105,7 +104,6 @@ import '../social_hub/feed/sound_page_screen.dart';
 import '../social_hub/discovery/screens/hashtag_page_screen.dart';
 import '../backend/projects/models/oneova_draft_model.dart';
 import 'package:uuid/uuid.dart';
-import '../social_hub/analytics_command_center.dart';
 import '../social_hub/tiktok_ai_assistant_screen.dart';
 import '../social_hub/notifications/notification_center_screen.dart';
 import '../hub/connect_screen.dart';
@@ -122,6 +120,7 @@ import '../social_hub/money/plans_screen.dart';
 import '../social_hub/money/withdraw_screen.dart';
 import '../social_hub/money/scan_to_pay_screens.dart';
 import '../social_hub/money/oneova_pay_home_screen.dart';
+import '../pay/send/send_money_screens.dart';
 import '../pay/cards/oneova_cards_screen.dart';
 import '../pay/cards/create_card_screen.dart';
 import '../pay/cards/card_settings_screen.dart';
@@ -516,7 +515,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/business', redirect: _requireAuth, builder: (context, state) => const BusinessPortalScreen()),
       GoRoute(path: '/business/orders', redirect: _requireAuth, builder: (context, state) => const BusinessOrdersScreen()),
       GoRoute(path: '/business/inventory', redirect: _requireAuth, builder: (context, state) => const BusinessInventoryScreen()),
-      GoRoute(path: '/business/insights', redirect: _requireAuth, builder: (context, state) => const BusinessInsightsScreen()),
+      GoRoute(path: '/business/insights', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard?tab=shop'),
       GoRoute(
         path: '/business/settings',
         redirect: _requireAuth,
@@ -559,6 +558,27 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/wallet/verify', redirect: _requireAuth, builder: (context, state) => const KycScreen()),
       GoRoute(path: '/wallet/payments', redirect: _requireAuth, builder: (context, state) => const PaymentsHistoryScreen()),
       // Oneova cards: make, see, freeze, limits, pocket, purchases.
+      GoRoute(
+        path: '/wallet/send',
+        redirect: _requireAuth,
+        builder: (context, state) => SendMoneyScreen(to: state.uri.queryParameters['to'], requestId: state.uri.queryParameters['request']),
+      ),
+      GoRoute(path: '/wallet/request', redirect: _requireAuth, builder: (context, state) => const RequestMoneyScreen()),
+      GoRoute(path: '/wallet/requests', redirect: _requireAuth, builder: (context, state) => const MoneyRequestsScreen()),
+      GoRoute(path: '/wallet/code', redirect: _requireAuth, builder: (context, state) => const MyPayCodeScreen()),
+      // A money request notification opens it ready to pay.
+      GoRoute(
+        path: '/pay/request/:id',
+        redirect: (context, state) => _requireAuth(context, state) ?? '/wallet/send?request=${state.pathParameters['id']}',
+      ),
+      // Someone's Oneova code link (oneova.site/pay/<code>) opens Send to them.
+      GoRoute(
+        path: '/pay/:code',
+        redirect: (context, state) =>
+            _requireAuth(context, state) ??
+            (state.pathParameters['code'] == 'done' ? '/wallet/payments' : null),
+        builder: (context, state) => SendMoneyScreen(to: 'https://oneova.site/pay/${state.pathParameters['code']}'),
+      ),
       GoRoute(path: '/wallet/cards', redirect: _requireAuth, builder: (context, state) => const OneovaCardsScreen()),
       GoRoute(path: '/wallet/cards/new', redirect: _requireAuth, builder: (context, state) => const CreateCardScreen()),
       GoRoute(
@@ -581,6 +601,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/social_hub/gmail/:id', redirect: _requireAuth, builder: (context, state) => GmailMessageScreen(id: state.pathParameters['id']!)),
       GoRoute(path: '/auth/email_code', redirect: _requireAuth, builder: (context, state) => EmailCodeScreen(purpose: state.uri.queryParameters['purpose'] ?? 'verify_email')),
       GoRoute(path: '/profile/monetization', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard?tab=money'),
+      // Posting opened from any screen: the same screen as the STUDIO tab, as a
+      // normal page with a back path. Pushing the tab's own route
+      // (/upload/global) from outside the tabs showed a blank page.
+      GoRoute(path: '/post', redirect: _requireAuth, builder: (context, state) => const PremiumPostScreen()),
       GoRoute(path: '/me', redirect: _requireAuth, builder: (context, state) => MeHubScreen(initialTab: state.uri.queryParameters['tab'] == 'settings' ? 1 : 0)),
       GoRoute(path: '/me/follows', redirect: _requireAuth, builder: (context, state) => FollowListScreen(showFollowing: state.uri.queryParameters['tab'] == 'following')),
       GoRoute(path: '/profile/me', redirect: _requireAuth, builder: (context, state) => const PublicProfileScreen(targetUserId: 'current')),
@@ -734,11 +758,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         },
       ),
       GoRoute(path: '/inbox', redirect: (context, state) => '/social_hub/unified_inbox'),
-      GoRoute(
-        path: '/social_hub/analytics',
-        redirect: _requireAuth,
-        builder: (context, state) => const AnalyticsCommandCenter(),
-      ),
+      // Other apps' numbers live in the one Dashboard now.
+      GoRoute(path: '/social_hub/analytics', redirect: (context, state) => _requireAuth(context, state) ?? '/dashboard?tab=apps'),
       GoRoute(
         path: '/social_hub/tiktok_assistant',
         redirect: _requireAuth,

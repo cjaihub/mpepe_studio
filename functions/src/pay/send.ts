@@ -14,8 +14,10 @@
  *   app → payRequestDecline
  *
  * Money safety:
- *   - Sender and receiver must be on the same money (test or real) and the
- *     same currency (between countries comes later).
+ *   - Sender and receiver must be on the same money (test or real). When they
+ *     use different currencies the sender pays in theirs and the receiver gets
+ *     theirs at the stored rate, fixed for the 5 minutes of the approval; the
+ *     two sides meet in `fx:pool` and every currency adds up to zero.
  *   - The approval signs every detail; a changed amount or receiver fails.
  *   - The posting `send_{id}` is written once: a double tap can't pay twice.
  *   - Daily limits by level, checked again inside the transaction.
@@ -31,8 +33,8 @@ import { toMajor, toMinor } from '../payments/provider';
 import { storedUsdRate } from '../commerce/fx';
 import { MoneyMode, currencyFor, moneyModeFor, walletOn } from './payLogic';
 import {
-  LIMITS_USD, PAY_CODE_LINK, codeSealData, codeString, fitsKeepLimit, handleOf, levelFor, newCodeId, riskCheck, riskText,
-  sendPayload, usdLimitMinor, verifyCode,
+  LIMITS_USD, PAY_CODE_LINK, codeSealData, codeString, convertDown, crossRate, fitsKeepLimit, handleOf, levelFor, newCodeId,
+  payForReceive, riskCheck, riskText, sendPayload, shownRate, usdLimitMinor, verifyCode,
 } from './sendLogic';
 import { b64 } from './devicesLogic';
 import { verifyDeviceApproval } from './devices';
@@ -197,12 +199,24 @@ export const paySendPrepare = onCall(async (req) => {
   const mode = moneyModeFor(myCountry, rt.cfg);
   if (!walletOn(mode, rt.cfg)) throw new HttpsError('failed-precondition', 'Sending money opens soon in your country.');
   const currency = currencyFor(myCountry);
-  if (moneyModeFor(theirCountry, rt.cfg) !== mode || currencyFor(theirCountry) !== currency) {
-    throw new HttpsError('failed-precondition', 'Sending to another country opens soon.');
+  // Test money and real money never mix, even between countries.
+  if (moneyModeFor(theirCountry, rt.cfg) !== mode) throw new HttpsError('failed-precondition', 'Sending to this country opens soon.');
+  const theirCurrency = currencyFor(theirCountry);
+  const cross = theirCurrency !== currency;
+  let rate: number | null = null;
+  if (cross) {
+    rate = crossRate(await storedUsdRate(currency), await storedUsdRate(theirCurrency));
+    if (!rate) throw new HttpsError('unavailable', `Sending to ${theirCurrency} is paused for a moment. Try again soon.`);
   }
-  const amountMinor = request ? Number(request.amountMinor) : toMinor(Number(req.data?.amount), currency);
-  if (request && request.currency !== currency) throw new HttpsError('failed-precondition', 'This request is in another currency.');
+  // A request fixes what the requester gets, in their currency.
+  if (request && request.currency !== (cross ? theirCurrency : currency)) throw new HttpsError('failed-precondition', 'This request is in another currency.');
+  const amountMinor = request
+    ? (cross ? payForReceive(Number(request.amountMinor), currency, theirCurrency, rate!) : Number(request.amountMinor))
+    : toMinor(Number(req.data?.amount), currency);
   if (!Number.isSafeInteger(amountMinor) || amountMinor < toMinor(1, currency)) throw new HttpsError('invalid-argument', 'Enter an amount.');
+  const receiveMinor = !cross ? amountMinor : request ? Number(request.amountMinor) : convertDown(amountMinor, currency, theirCurrency, rate!);
+  if (cross && (!Number.isSafeInteger(receiveMinor) || receiveMinor < 1)) throw new HttpsError('invalid-argument', 'That amount is too small to send to another currency.');
+  const fx = cross ? { receiveMinor, receiveCurrency: theirCurrency } : {};
 
   const lim = await limitsFor(uid, currency);
   if (lim.payPerDayMinor == null) throw new HttpsError('unavailable', 'Sending is paused for a moment. Try again soon.');
@@ -230,13 +244,15 @@ export const paySendPrepare = onCall(async (req) => {
   const note = typeof req.data?.note === 'string' ? req.data.note.trim().slice(0, 80) : (request?.note ?? null);
   await sendRef(sendId).set({
     uid, toUid: to.uid, amountMinor, currency, mode, test: mode === 'test', note: note || null,
+    ...fx, rate: rate ?? null,
     requestId, challenge, large: risk.decision === 'step_up', riskReason: risk.reason ?? null, level: lim.level,
     status: 'awaiting_approval', expiresAt: Timestamp.fromMillis(Date.now() + SEND_TTL_MS),
     createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
   });
-  const payload = sendPayload({ uid, sendId, toUid: to.uid, amountMinor, currency, mode, challenge });
+  const payload = sendPayload({ uid, sendId, toUid: to.uid, amountMinor, currency, mode, challenge, ...fx });
   return {
     sendId, to: publicView(to), amountMinor, currency, amount: toMajor(amountMinor, currency), note: note || null,
+    ...fx, rate: rate ? shownRate(rate) : null,
     testMoney: mode === 'test', strongApproval: risk.decision === 'step_up',
     // The phone signs these exact bytes after face or fingerprint.
     payload: payload.toString('base64'), expiresAt: Date.now() + SEND_TTL_MS,
@@ -267,12 +283,15 @@ export const paySendConfirm = onCall(async (req) => {
     throw new HttpsError('deadline-exceeded', 'This took too long. Start the payment again.');
   }
   const mode = s.mode as MoneyMode;
-  const payload = sendPayload({ uid, sendId, toUid: s.toUid, amountMinor: s.amountMinor, currency: s.currency, mode, challenge: s.challenge });
+  const fx = s.receiveCurrency ? { receiveMinor: Number(s.receiveMinor), receiveCurrency: String(s.receiveCurrency) } : {};
+  const inCurrency = s.receiveCurrency ? String(s.receiveCurrency) : String(s.currency);
+  const inMinor = s.receiveCurrency ? Number(s.receiveMinor) : Number(s.amountMinor);
+  const payload = sendPayload({ uid, sendId, toUid: s.toUid, amountMinor: s.amountMinor, currency: s.currency, mode, challenge: s.challenge, ...fx });
   const ok = await verifyDeviceApproval(uid, deviceId, payload, signature, s.large === true);
   if (!ok.ok) throw new HttpsError('permission-denied', APPROVAL_TEXT[ok.reason ?? ''] ?? 'The approval didn’t go through.', { reason: ok.reason });
 
   const lim = await limitsFor(uid, s.currency);
-  const receiverLim = await limitsFor(String(s.toUid), s.currency);
+  const receiverLim = await limitsFor(String(s.toUid), inCurrency);
   const txnId = `send_${sendId}`;
   const day = today();
   await db().runTransaction(async (tx) => {
@@ -289,18 +308,24 @@ export const paySendConfirm = onCall(async (req) => {
     if (lim.payPerDayMinor == null || Number(used.get(`sent.${s.currency}`) ?? 0) + s.amountMinor > lim.payPerDayMinor) {
       return fail('That’s over what you can send today.');
     }
-    const after = bucketOf(toBal.data(), s.currency, 'available') + s.amountMinor;
+    const after = bucketOf(toBal.data(), inCurrency, 'available') + inMinor;
     if (!fitsKeepLimit(mode, after, receiverLim.keepMinor)) return fail('The receiver can’t hold that much yet. Ask them to verify their identity.');
     if (reqSnap && reqSnap.get('status') !== 'open') return fail('This request is already paid or closed.');
 
-    writeLedger(tx, txnId, false, 'send', [
+    writeLedger(tx, txnId, false, 'send', s.receiveCurrency ? [
+      // Between currencies: out in the sender's currency, in at the receiver's, through the exchange pool.
+      { account: `user:${uid}`, currency: s.currency, amountMinor: -s.amountMinor, bucket: 'available' },
+      { account: 'fx:pool', currency: s.currency, amountMinor: s.amountMinor },
+      { account: 'fx:pool', currency: inCurrency, amountMinor: -inMinor },
+      { account: `user:${s.toUid}`, currency: inCurrency, amountMinor: inMinor, bucket: 'available' },
+    ] : [
       { account: `user:${uid}`, currency: s.currency, amountMinor: -s.amountMinor, bucket: 'available' },
       { account: `user:${s.toUid}`, currency: s.currency, amountMinor: s.amountMinor, bucket: 'available' },
-    ], { sendId, from: uid, to: s.toUid, deviceId }, mode);
+    ], { sendId, from: uid, to: s.toUid, deviceId, ...(s.rate ? { rate: s.rate } : {}) }, mode);
     tx.set(limitRef(uid, mode, day), { uid, mode, day, sent: { [s.currency]: FieldValue.increment(s.amountMinor) }, count: FieldValue.increment(1) }, { merge: true });
     tx.update(sendRef(sendId), { status: 'sent', deviceId, sentAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
     if (reqSnap) tx.update(reqSnap.ref, { status: 'paid', sendId, paidAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() });
-    const amount = money(s.amountMinor, s.currency);
+    const amount = money(inMinor, inCurrency);
     tx.set(db().collection('notifications').doc(`send_in_${sendId}`), {
       userId: s.toUid, recipientId: s.toUid, actorId: uid, category: 'system', priority: 'high', type: 'payment',
       title: 'Money received', body: `${amount} is in your Oneova balance.${s.note ? ` “${s.note}”` : ''}`,

@@ -408,7 +408,18 @@ class SendDraft {
   /// The exact bytes to sign.
   final Uint8List payload;
 
+  /// When the other person uses another currency: what they get, at [rate]
+  /// (1 of [currency] = [rate] of [receiveCurrency]). Null when it's the same.
+  final int? receiveMinor;
+  final String? receiveCurrency;
+  final num? rate;
+
+  bool get otherCurrency => receiveCurrency != null && receiveCurrency != currency;
+
   const SendDraft({
+    this.receiveMinor,
+    this.receiveCurrency,
+    this.rate,
     required this.sendId,
     required this.to,
     required this.amountMinor,
@@ -428,6 +439,9 @@ class SendDraft {
         testMoney: m['testMoney'] == true,
         strongApproval: m['strongApproval'] == true,
         payload: base64.decode('${m['payload']}'),
+        receiveMinor: (m['receiveMinor'] as num?)?.toInt(),
+        receiveCurrency: m['receiveCurrency'] as String?,
+        rate: m['rate'] as num?,
       );
 }
 

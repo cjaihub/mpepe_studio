@@ -82,7 +82,7 @@ class _GiftPickerState extends State<GiftPicker> with TickerProviderStateMixin {
 
   // Combos.
   late final AnimationController _comboClock = AnimationController(vsync: this, duration: const Duration(seconds: 3));
-  late final AnimationController _ambient = AnimationController(vsync: this, duration: const Duration(milliseconds: 3600))..repeat();
+  late final AnimationController _ambient = AnimationController(vsync: this, duration: const Duration(milliseconds: 3600));
   Timer? _repeat;
   Timer? _flush;
   int _pendingQty = 0;
@@ -106,6 +106,17 @@ class _GiftPickerState extends State<GiftPicker> with TickerProviderStateMixin {
     _comboClock.addStatusListener((s) {
       if (s == AnimationStatus.completed) _endCombo();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The spotlight's drifting sparkles only run when the phone allows motion.
+    if (giftCalm(context)) {
+      _ambient.stop();
+    } else if (!_ambient.isAnimating) {
+      _ambient.repeat();
+    }
   }
 
   @override
@@ -537,12 +548,13 @@ class _Spotlight extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         child: Stack(
           children: [
-            Positioned(
-              left: 0,
-              top: 0,
-              bottom: 0,
-              width: 118,
-              child: GiftParticleField(
+            if (!giftCalm(context))
+              Positioned(
+                left: 0,
+                top: 0,
+                bottom: 0,
+                width: 118,
+                child: GiftParticleField(
                 key: ValueKey('amb_${gift.id}'),
                 gift: gift,
                 progress: ambient,

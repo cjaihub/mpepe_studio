@@ -3,7 +3,7 @@ import * as assert from 'node:assert/strict';
 import * as crypto from 'crypto';
 import {
   LIMITS_USD, PAY_CODE_LINK, TRUSTED_AFTER_MS, codeSealData, codeString, fitsKeepLimit, handleOf, levelFor, newCodeId,
-  parseCode, riskCheck, sendPayload, usdLimitMinor, verifyCode,
+  parseCode, riskCheck, sendPayload, usdLimitMinor, verifyCode, crossRate, convertDown, payForReceive,
 } from '../sendLogic';
 import { verifySignature } from '../devicesLogic';
 
@@ -82,4 +82,32 @@ test('@names are read safely', () => {
   assert.equal(handleOf(' @Cj.Josh '), 'cj.josh');
   assert.equal(handleOf('a'), null);
   assert.equal(handleOf('bad name'), null);
+});
+
+test('between currencies: rate from stored USD rates, missing ones refused', () => {
+  assert.ok(Math.abs(crossRate(129.5, 1)! - 1 / 129.5) < 1e-12);
+  assert.equal(crossRate(null, 1), null);
+  assert.equal(crossRate(0, 1), null);
+  assert.equal(crossRate(129.5, Number.NaN), null);
+});
+
+test('between currencies: the receiver amount rounds down, never making money up', () => {
+  const rate = crossRate(129.5, 3700)!; // KES -> UGX
+  assert.equal(convertDown(100_00, 'KES', 'UGX', rate), Math.floor(100 * (3700 / 129.5)));
+  assert.equal(convertDown(1, 'KES', 'USD', crossRate(129.5, 1)!), 0);
+});
+
+test('between currencies: paying a request sends just enough for it to arrive in full', () => {
+  const rate = crossRate(129.5, 1)!; // KES -> USD
+  const pay = payForReceive(10_00, 'KES', 'USD', rate);
+  assert.ok(convertDown(pay, 'KES', 'USD', rate) >= 10_00);
+  assert.ok(convertDown(pay - 1, 'KES', 'USD', rate) < 10_00);
+});
+
+test('between currencies: the approval signs what the receiver gets; same-currency approvals unchanged', () => {
+  const base = { uid: 'a', sendId: 's', toUid: 'b', amountMinor: 500, currency: 'KES', mode: 'test' as const, challenge: 'c' };
+  assert.ok(!sendPayload(base).toString().includes('receive'));
+  const cross = sendPayload({ ...base, receiveMinor: 3, receiveCurrency: 'USD' }).toString();
+  assert.ok(cross.includes('"receiveMinor":3'));
+  assert.notEqual(cross, sendPayload({ ...base, receiveMinor: 4, receiveCurrency: 'USD' }).toString());
 });

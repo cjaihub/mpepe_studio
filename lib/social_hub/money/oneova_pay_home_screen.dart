@@ -123,42 +123,6 @@ class _OneovaPayHomeScreenState extends ConsumerState<OneovaPayHomeScreen> {
 
   // ─── Sheets for things that need a licence first (honest, no fake data) ───
 
-  void _comingSoon(IconData icon, String title, String body) {
-    HapticFeedback.selectionClick();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: context.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 20, 22, 18),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: const BoxDecoration(shape: BoxShape.circle, gradient: _payGradient),
-              child: Icon(icon, color: Colors.white, size: 26),
-            ),
-            const SizedBox(height: 14),
-            Text(title, textAlign: TextAlign.center, style: GoogleFonts.inter(fontSize: 18, fontWeight: FontWeight.w800, color: c.textPrimary)),
-            const SizedBox(height: 6),
-            Text(body, textAlign: TextAlign.center, style: GoogleFonts.inter(fontSize: 13.5, height: 1.4, color: c.textSecondary)),
-            const SizedBox(height: 18),
-            FilledButton.icon(
-              onPressed: () {
-                Navigator.pop(c);
-                context.push('/wallet/scan');
-              },
-              style: FilledButton.styleFrom(backgroundColor: AppColors.brandBlue, minimumSize: const Size.fromHeight(46)),
-              icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-              label: Text('Scan to pay a shop', style: GoogleFonts.inter(fontWeight: FontWeight.w800)),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
   void _settings() {
     HapticFeedback.selectionClick();
     Widget tile(BuildContext c, IconData icon, String title, String sub, String route) => ListTile(
@@ -295,15 +259,12 @@ class _OneovaPayHomeScreenState extends ConsumerState<OneovaPayHomeScreen> {
                             _Action(icon: Icons.insights_rounded, label: 'Sales', onTap: () => context.push('/wallet/receive')),
                           ]
                         : [
-                            _Action(
-                              icon: Icons.send_rounded,
-                              label: 'Send',
-                              onTap: () => _comingSoon(Icons.send_rounded, 'Send money to people',
-                                  'Person-to-person transfers open once Oneova Pay’s e-money licence is in place. You can already pay shops by scanning their code.'),
-                            ),
-                            _Action(icon: Icons.download_rounded, label: 'Request', onTap: () => context.push('/wallet/receive')),
-                            _Action(icon: Icons.account_balance_rounded, label: 'Bank', onTap: () => context.push('/biz/payouts')),
+                            _Action(icon: Icons.send_rounded, label: 'Send', onTap: () => context.push('/wallet/send')),
+                            _Action(icon: Icons.download_rounded, label: 'Request', onTap: () => context.push('/wallet/request')),
+                            _Action(icon: Icons.qr_code_2_rounded, label: 'My code', onTap: () => context.push('/wallet/code')),
                             _Action(icon: Icons.qr_code_scanner_rounded, label: 'Scan', onTap: () => context.push('/wallet/scan')),
+                            _Action(icon: Icons.mark_email_unread_rounded, label: 'Requests', onTap: () => context.push('/wallet/requests')),
+                            _Action(icon: Icons.account_balance_rounded, label: 'Bank', onTap: () => context.push('/biz/payouts')),
                           ],
                   ),
                   const SizedBox(height: 18),

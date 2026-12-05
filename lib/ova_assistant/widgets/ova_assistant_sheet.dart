@@ -1804,7 +1804,7 @@ class _OvaAssistantPanelState extends ConsumerState<OvaAssistantPanel> {
               spacing: 6,
               children: [
                 _actionPill(context, Icons.ios_share_rounded, 'Share', () => _chat.registry.device.share('', filePath: r.imagePath)),
-                _actionPill(context, Icons.upload_rounded, 'Post on Oneova', () => _navigate('/upload/global')),
+                _actionPill(context, Icons.upload_rounded, 'Post on Oneova', () => _navigate('/post')),
               ],
             ),
           ],
