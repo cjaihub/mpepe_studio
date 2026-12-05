@@ -82,7 +82,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
       _isRecording = false;
     });
     // Go to Editor
-    context.push('/upload/global');
+    context.push('/post');
   }
 
   void _onScreenTap(TapDownDetails details) {
@@ -360,7 +360,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                             }
                           } else {
                             // Photo mode
-                            context.push('/upload/global');
+                            context.push('/post');
                           }
                         },
                         child: AnimatedBuilder(
@@ -405,7 +405,7 @@ class _CameraScreenState extends ConsumerState<CameraScreen>
                           Icons.check,
                           'Done',
                           onTap: () {
-                            context.push('/upload/global');
+                            context.push('/post');
                           },
                         )
                       else

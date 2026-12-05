@@ -47,7 +47,7 @@ class StoryTray extends ConsumerWidget {
   Widget _buildAddStoryButton(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        context.push('/upload/global'); // Eventually maybe pass an arg to default to story mode
+        context.push('/post'); // Eventually maybe pass an arg to default to story mode
       },
       child: Padding(
         padding: const EdgeInsets.only(right: 16.0),

@@ -704,7 +704,7 @@ class _NavActionsList extends StatelessWidget {
         _NavItem(Icons.hub_rounded, 'Social Accounts', '/social_hub', _kPanelBlue),
         const _NavDivider('CONTENT'),
         _NavItem(Icons.movie_edit, 'Studio', '/create/studio', _kPanelBlue),
-        _NavItem(Icons.add_circle_rounded, 'Create', '/upload/global', _kPanelBlue),
+        _NavItem(Icons.add_circle_rounded, 'Create', '/post', _kPanelBlue),
         _NavItem(Icons.bookmark_rounded, 'Saved', '/social/profile/${content.authorId}', _kPanelBlue),
         const _NavDivider('SETTINGS'),
         _NavItem(Icons.settings_rounded, 'Settings', '/settings/main', context.textSecondary),

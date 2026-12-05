@@ -14,7 +14,10 @@ import 'business_data.dart';
 /// daily counters only: sales and change, funnel, product performance,
 /// buyers, buying hours, stock outlook and fulfilment health.
 class BusinessInsightsScreen extends ConsumerStatefulWidget {
-  const BusinessInsightsScreen({super.key});
+  const BusinessInsightsScreen({super.key, this.embedded = false});
+
+  /// Shown as the Shop tab inside the one Dashboard (no own top bar).
+  final bool embedded;
 
   @override
   ConsumerState<BusinessInsightsScreen> createState() => _BusinessInsightsScreenState();
@@ -144,10 +147,7 @@ class _BusinessInsightsScreenState extends ConsumerState<BusinessInsightsScreen>
     }
     final dealSales = paid.where((o) => (o['dealPercent'] as num? ?? 0) > 0).length;
 
-    return Scaffold(
-      backgroundColor: context.bg,
-      appBar: AppBar(backgroundColor: context.bg, elevation: 0, title: Text('Insights', style: AppTypography.pageTitle(context.textPrimary))),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 40), children: [
+    final body = ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 40), children: [
         Wrap(spacing: 8, children: [
           for (final d in const [7, 30, 90])
             ChoiceChip(
@@ -258,7 +258,12 @@ class _BusinessInsightsScreenState extends ConsumerState<BusinessInsightsScreen>
           Text('Other currencies: ${byCurrency.entries.where((e) => e.key != currency).map((e) => formatMoney(e.value, e.key)).join(' · ')}',
               style: AppTypography.caption(context.textMuted)),
         ],
-      ]),
+      ]);
+    if (widget.embedded) return body;
+    return Scaffold(
+      backgroundColor: context.bg,
+      appBar: AppBar(backgroundColor: context.bg, elevation: 0, title: Text('Shop insights', style: AppTypography.pageTitle(context.textPrimary))),
+      body: body,
     );
   }
 }

@@ -24,7 +24,10 @@ import '../shared/permissions/oneova_permissions.dart';
 /// scrollable view: KPIs, trend, platform comparison, top content, audience.
 /// Every number comes from Firestore or the platform's own API.
 class AnalyticsCommandCenter extends ConsumerStatefulWidget {
-  const AnalyticsCommandCenter({super.key});
+  const AnalyticsCommandCenter({super.key, this.embedded = false});
+
+  /// Shown as the "Other apps" tab inside the one Dashboard: no back button.
+  final bool embedded;
 
   @override
   ConsumerState<AnalyticsCommandCenter> createState() => _AnalyticsCommandCenterState();
@@ -236,12 +239,15 @@ class _AnalyticsCommandCenterState extends ConsumerState<AnalyticsCommandCenter>
       foregroundColor: fg,
       toolbarHeight: 52,
       elevation: 0,
-      titleSpacing: 0,
-      leading: IconButton(
-        tooltip: 'Back',
-        icon: const Icon(Icons.arrow_back_rounded),
-        onPressed: () => context.canPop() ? context.pop() : context.go('/social_hub'),
-      ),
+      titleSpacing: widget.embedded ? 14 : 0,
+      automaticallyImplyLeading: false,
+      leading: widget.embedded
+          ? null
+          : IconButton(
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => context.canPop() ? context.pop() : context.go('/dashboard'),
+            ),
       title: SizedBox(
         height: 36,
         child: TextField(

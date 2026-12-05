@@ -320,12 +320,32 @@ final userProvider = AsyncNotifierProvider<UserService, List<AppUser>>(() {
 final currentUserProfileProvider = StreamProvider.autoDispose<AppUser?>((ref) {
   final uid = FirebaseAuth.instance.currentUser?.uid;
   if (uid == null) return Stream.value(null);
+  var healed = false;
   return FirebaseFirestore.instance
       .collection('users')
       .doc(uid)
       .snapshots()
       .map((doc) {
     if (!doc.exists || doc.data() == null) return null;
-    return AppUser.fromMap(doc.data()!, doc.id);
+    final data = doc.data()!;
+    if (!healed) {
+      healed = true;
+      _healProfilePhoto(doc.reference, data);
+    }
+    return AppUser.fromMap(data, doc.id);
   });
 });
+
+/// One profile photo everywhere: accounts made with Google kept their photo
+/// only on the sign-in, so some screens showed it and others showed the logo.
+/// Copy it onto the profile once, so every screen (and other people) see the
+/// same photo. The profile editor keeps both in step from then on.
+void _healProfilePhoto(DocumentReference<Map<String, dynamic>> ref, Map<String, dynamic> data) {
+  String? s(Object? v) => (v is String && v.trim().startsWith('http')) ? v.trim() : null;
+  if (s(data['profilePhotoUrl']) != null) return;
+  final photo = s(data['photoUrl']) ?? s(data['avatarUrl']) ?? s(FirebaseAuth.instance.currentUser?.photoURL);
+  if (photo == null) return;
+  ref.set({'profilePhotoUrl': photo}, SetOptions(merge: true)).catchError((Object e) {
+    debugPrint('profile photo heal skipped: $e');
+  });
+}
