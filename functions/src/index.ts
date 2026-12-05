@@ -385,3 +385,4 @@ export {
 export { deleteMyAccount } from './accountDeletion';
 export { setBirthDate, getAgeStatus, createParentCode, acceptParentCode, updateTeenSettings } from './teen/teenAccounts';
 export { adminPlatformSummary, adminAccountLookup } from './admin/dashboardAdmin';
+export { adminMyAccess, adminStaffList, adminSetStaff, adminAuditList, auditAppConfig } from './admin/staffAdmin';

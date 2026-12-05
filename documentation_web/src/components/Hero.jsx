@@ -32,7 +32,7 @@ export default function Hero({
 
           <div className="hero-cta-group">
             <a
-              href="#help"
+              href="/help"
               className="app-store-btn"
               onClick={(e) => {
                 if (onOpenHelp) {

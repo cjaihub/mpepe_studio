@@ -10,6 +10,10 @@ import FloatingVideoWidget from './components/FloatingVideoWidget';
 import OvaAssistantWidget from './components/OvaAssistantWidget';
 import WaveBackground from './components/WaveBackground';
 import Footer from './components/Footer';
+import PremiumPage from './site/PremiumPage';
+import CoinsPage from './site/CoinsPage';
+import { pageFromPath } from './site/siteClient';
+import './site/site.css';
 import {
   useLiveShowcaseData,
   usePublicPlatformDocs,
@@ -17,12 +21,34 @@ import {
 
 const DownloadModal = lazy(() => import('./components/DownloadModal'));
 const PolicyModal = lazy(() => import('./components/PolicyModal'));
+const AccountPage = lazy(() => import('./site/AccountPage'));
+
+const TITLES = {
+  home: 'Oneova',
+  features: 'Features · Oneova',
+  premium: 'Premium · Oneova',
+  coins: 'Coins · Oneova',
+  account: 'My account · Oneova',
+  help: 'Help · Oneova',
+  desktop: 'Desktop · Oneova',
+  company: 'Company · Oneova',
+};
 
 export default function App() {
+  const page = pageFromPath();
+  useEffect(() => {
+    document.title = TITLES[page] ?? 'Oneova';
+  }, [page]);
   const { docs, isLiveConnected, liveOverrideCount } = usePublicPlatformDocs();
   const showcase = useLiveShowcaseData();
 
-  const [currentDocId, setCurrentDocId] = useState('wallet-biz-commerce');
+  const [currentDocId, setCurrentDocId] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('doc') || 'wallet-biz-commerce';
+    } catch {
+      return 'wallet-biz-commerce';
+    }
+  });
   const [isDownloadOpen, setIsDownloadOpen] = useState(false);
   const [isPolicyOpen, setIsPolicyOpen] = useState(false);
   const [policyTab, setPolicyTab] = useState('guidelines');
@@ -62,9 +88,14 @@ export default function App() {
   const handleOpenHelpCenter = () => {
     const el = document.getElementById('help');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
+    else window.location.assign('/help');
   };
 
   const handleOpenTickets = () => {
+    if (!document.getElementById('help')) {
+      window.location.assign('/help#help');
+      return;
+    }
     setTicketTriggerCount((c) => c + 1);
     const el = document.getElementById('help');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -72,15 +103,8 @@ export default function App() {
 
   useEffect(() => {
     try {
-      const path = window.location.pathname.toLowerCase();
-      const targetId =
-        path === '/desktop' || window.location.hash === '#desktop'
-          ? 'desktop'
-          : path === '/help' || window.location.hash === '#help'
-          ? 'help'
-          : path === '/guide' || window.location.hash === '#docs'
-          ? 'docs'
-          : null;
+      const hash = window.location.hash;
+      const targetId = hash === '#desktop' ? 'desktop' : hash === '#help' ? 'help' : hash === '#docs' ? 'docs' : null;
       if (targetId) {
         setTimeout(() => {
           document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
@@ -112,6 +136,10 @@ export default function App() {
   };
 
   const handleSelectDoc = (docId) => {
+    if (!document.getElementById('docs')) {
+      window.location.assign(`/help?doc=${encodeURIComponent(docId)}#docs`);
+      return;
+    }
     setCurrentDocId(docId);
     const docsSection = document.getElementById('docs');
     if (docsSection) {
@@ -130,56 +158,101 @@ export default function App() {
       <div className="ambient-glow" aria-hidden="true" />
 
       <Navbar
+        page={page}
         theme={theme}
         onToggleTheme={handleToggleTheme}
         onOpenDownload={() => setIsDownloadOpen(true)}
-        onSearchFocus={handleSearchFocus}
-        onSelectDoc={handleSelectDoc}
-        onOpenPolicy={handleOpenPolicy}
         onOpenOvaAssistant={handleOpenOvaAssistant}
       />
 
       <main>
-        <Hero
-          theme={theme}
-          showcase={showcase}
-          onOpenDownload={() => setIsDownloadOpen(true)}
-          onOpenHelp={handleOpenHelpCenter}
-          onOpenOvaAssistant={handleOpenOvaAssistant}
-          onSelectDoc={handleSelectDoc}
-        />
+        {page === 'home' && (
+          <>
+            <Hero
+              theme={theme}
+              showcase={showcase}
+              onOpenDownload={() => setIsDownloadOpen(true)}
+              onOpenHelp={handleOpenHelpCenter}
+              onOpenOvaAssistant={handleOpenOvaAssistant}
+              onSelectDoc={handleSelectDoc}
+            />
+            <FeaturesGrid onSelectDoc={handleSelectDoc} />
+            <section className="ws-page ws-home-band">
+              <a className="ws-home-card" href="/premium">
+                <h2>Premium</h2>
+                <p>Plus, Pro and Biz: badges, longer insights, more Ova and shop tools.</p>
+                <span>See plans</span>
+              </a>
+              <a className="ws-home-card" href="/coins">
+                <h2>Coins</h2>
+                <p>Send gifts to creators. Extra coins when you buy on the website.</p>
+                <span>Get coins</span>
+              </a>
+              <a className="ws-home-card" href="/help">
+                <h2>Help</h2>
+                <p>Answers, guides and a ticket to our team when you need one.</p>
+                <span>Get help</span>
+              </a>
+            </section>
+          </>
+        )}
 
-        <HelpCenterHub
-          key={`hc-${ticketTriggerCount}`}
-          docs={docs}
-          onSelectDoc={handleSelectDoc}
-          onOpenSupportDrawer={handleOpenOvaAssistant}
-          initialTicketOpen={ticketTriggerCount > 0}
-        />
+        {page === 'features' && (
+          <>
+            <FeaturesGrid onSelectDoc={handleSelectDoc} />
+            <DocsPortal
+              docs={docs}
+              currentDocId={currentDocId}
+              onSelectDoc={handleSelectDoc}
+              searchRef={searchInputRef}
+              onOpenDownload={() => setIsDownloadOpen(true)}
+              onOpenOvaAssistant={handleOpenOvaAssistant}
+              onOpenTickets={handleOpenTickets}
+              isLiveConnected={isLiveConnected}
+              liveOverrideCount={liveOverrideCount}
+            />
+          </>
+        )}
 
-        <DocsPortal
-          docs={docs}
-          currentDocId={currentDocId}
-          onSelectDoc={handleSelectDoc}
-          searchRef={searchInputRef}
-          onOpenDownload={() => setIsDownloadOpen(true)}
-          onOpenOvaAssistant={handleOpenOvaAssistant}
-          onOpenTickets={handleOpenTickets}
-          isLiveConnected={isLiveConnected}
-          liveOverrideCount={liveOverrideCount}
-        />
+        {page === 'premium' && <PremiumPage onOpenDownload={() => setIsDownloadOpen(true)} />}
+        {page === 'coins' && <CoinsPage />}
+        {page === 'account' && (
+          <Suspense fallback={<section className="ws-page"><p className="ws-muted">Loading…</p></section>}>
+            <AccountPage />
+          </Suspense>
+        )}
 
-        <FeaturesGrid onSelectDoc={handleSelectDoc} />
+        {page === 'help' && (
+          <>
+            <HelpCenterHub
+              key={`hc-${ticketTriggerCount}`}
+              docs={docs}
+              onSelectDoc={handleSelectDoc}
+              onOpenSupportDrawer={handleOpenOvaAssistant}
+              initialTicketOpen={ticketTriggerCount > 0}
+            />
+            <DocsPortal
+              docs={docs}
+              currentDocId={currentDocId}
+              onSelectDoc={handleSelectDoc}
+              searchRef={searchInputRef}
+              onOpenDownload={() => setIsDownloadOpen(true)}
+              onOpenOvaAssistant={handleOpenOvaAssistant}
+              onOpenTickets={handleOpenTickets}
+              isLiveConnected={isLiveConnected}
+              liveOverrideCount={liveOverrideCount}
+            />
+          </>
+        )}
 
-        <DesktopDownloads />
+        {page === 'desktop' && <DesktopDownloads />}
 
-        <AboutUs
-          onOpenDownload={() => setIsDownloadOpen(true)}
-          onSelectDoc={handleSelectDoc}
-        />
+        {page === 'company' && (
+          <AboutUs onOpenDownload={() => setIsDownloadOpen(true)} onSelectDoc={handleSelectDoc} />
+        )}
       </main>
 
-      <FloatingVideoWidget />
+      {page === 'home' && <FloatingVideoWidget />}
 
       <OvaAssistantWidget
         isOpen={isOvaAssistantOpen}
