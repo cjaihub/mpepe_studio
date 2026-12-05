@@ -120,6 +120,7 @@ import '../social_hub/money/plans_screen.dart';
 import '../social_hub/money/withdraw_screen.dart';
 import '../social_hub/money/scan_to_pay_screens.dart';
 import '../social_hub/money/oneova_pay_home_screen.dart';
+import '../pay/send/send_money_screens.dart';
 import '../pay/cards/oneova_cards_screen.dart';
 import '../pay/cards/create_card_screen.dart';
 import '../pay/cards/card_settings_screen.dart';
@@ -557,6 +558,22 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/wallet/verify', redirect: _requireAuth, builder: (context, state) => const KycScreen()),
       GoRoute(path: '/wallet/payments', redirect: _requireAuth, builder: (context, state) => const PaymentsHistoryScreen()),
       // Oneova cards: make, see, freeze, limits, pocket, purchases.
+      GoRoute(
+        path: '/wallet/send',
+        redirect: _requireAuth,
+        builder: (context, state) => SendMoneyScreen(to: state.uri.queryParameters['to'], requestId: state.uri.queryParameters['request']),
+      ),
+      GoRoute(path: '/wallet/request', redirect: _requireAuth, builder: (context, state) => const RequestMoneyScreen()),
+      GoRoute(path: '/wallet/requests', redirect: _requireAuth, builder: (context, state) => const MoneyRequestsScreen()),
+      GoRoute(path: '/wallet/code', redirect: _requireAuth, builder: (context, state) => const MyPayCodeScreen()),
+      // Someone's Oneova code link (oneova.site/pay/<code>) opens Send to them.
+      GoRoute(
+        path: '/pay/:code',
+        redirect: (context, state) =>
+            _requireAuth(context, state) ??
+            (state.pathParameters['code'] == 'done' ? '/wallet/payments' : null),
+        builder: (context, state) => SendMoneyScreen(to: 'https://oneova.site/pay/${state.pathParameters['code']}'),
+      ),
       GoRoute(path: '/wallet/cards', redirect: _requireAuth, builder: (context, state) => const OneovaCardsScreen()),
       GoRoute(path: '/wallet/cards/new', redirect: _requireAuth, builder: (context, state) => const CreateCardScreen()),
       GoRoute(

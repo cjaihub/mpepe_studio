@@ -54,6 +54,13 @@ class _ScanToPayScreenState extends ConsumerState<ScanToPayScreen> {
     if (_busy) return;
     final raw = capture.barcodes.isEmpty ? null : capture.barcodes.first.rawValue?.trim();
     if (raw == null || raw.isEmpty) return;
+    // A person's Oneova code (QR, link): pay them from Send.
+    if (raw.startsWith('OV1.') || raw.contains('oneova.site/pay/')) {
+      _busy = true;
+      HapticFeedback.mediumImpact();
+      context.pushReplacement('/wallet/send?to=${Uri.encodeQueryComponent(raw)}');
+      return;
+    }
     if (!_isPayCode(raw)) {
       setState(() => _hint = 'That isn’t an Oneova Pay code.');
       return;
