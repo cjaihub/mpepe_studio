@@ -2224,6 +2224,16 @@ service cloud.firestore {
               (data.snapshot is map && data.snapshot.keys().size() <= 25));
     }
 
+    // App choice lists (profile categories, niches, pronouns). Everyone signed in reads;
+    // only admins change them, from oneova.site/admin.
+    match /app_config/{docId} {
+      allow get: if isSignedIn() || docId == 'profile_options';
+      allow list: if false;
+      allow create, update: if isAdmin() && docId in ['profile_options'] && request.resource.data.keys().hasOnly(
+        ['version', 'maxNiches', 'allowCustom', 'pronouns', 'categories', 'updatedAt', 'updatedBy']);
+      allow delete: if false;
+    }
+
     match /platform_cms_docs/{docId} {
       // Published docs are publicly readable (React web portal & pre-signup /legal);
       // unpublished drafts are readable only by platform docs admins.

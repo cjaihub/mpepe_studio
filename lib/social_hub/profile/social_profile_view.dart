@@ -166,7 +166,7 @@ class _SocialProfileViewState extends ConsumerState<SocialProfileView> with Sing
                           width: double.infinity,
                           margin: const EdgeInsets.only(bottom: 48),
                           color: context.surfaceMid,
-                          child: user.coverPhotoUrl != null
+                          child: (user.coverPhotoUrl ?? '').isNotEmpty
                               ? Image.network(user.coverPhotoUrl!, fit: BoxFit.cover)
                               : null,
                         ),

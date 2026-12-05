@@ -505,33 +505,39 @@ class _PublicProfileScreenState extends ConsumerState<PublicProfileScreen>
       child: Column(
         children: [
           const SizedBox(height: 16),
-          // Avatar + Cover
+          // Cover (3:1 banner, same frame as the editor) with the photo overlapping it.
           Stack(
-            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomCenter,
             children: [
-              // Cover strip
-              if (user.coverPhotoUrl != null)
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  child: SizedBox(
-                    height: 80,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.network(user.coverPhotoUrl!,
-                          fit: BoxFit.cover),
-                    ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 46),
+                child: AspectRatio(
+                  aspectRatio: 3,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: (user.coverPhotoUrl ?? '').isNotEmpty
+                        ? Image.network(user.coverPhotoUrl!, fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => ColoredBox(color: context.surfaceMid))
+                        : DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [AppColors.brandBlue, Color.lerp(AppColors.brandBlue, AppColors.brandPink, 0.55)!],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                            ),
+                          ),
                   ),
                 ),
-              // Avatar
+              ),
               CircleAvatar(
                 radius: 46,
                 backgroundColor: context.bg,
                 child: CircleAvatar(
                   radius: 42,
                   backgroundColor: context.surfaceMid,
-                  backgroundImage: user.profilePhotoUrl != null
+                  backgroundImage: (user.profilePhotoUrl ?? '').isNotEmpty
                       ? NetworkImage(user.profilePhotoUrl!) as ImageProvider
                       : const AssetImage('assets/images/oneova_logo.jpg'),
                 ),

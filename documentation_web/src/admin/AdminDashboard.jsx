@@ -4,6 +4,7 @@ import AdminCmsModal from '../components/AdminCmsModal';
 import SupportTicketsAdmin from './SupportTicketsAdmin';
 import WishIdeasAdmin from './WishIdeasAdmin';
 import DashboardMoneyAdmin from './DashboardMoneyAdmin';
+import ProfileOptionsAdmin from './ProfileOptionsAdmin';
 import './adminDashboard.css';
 
 /**
@@ -59,6 +60,13 @@ export default function AdminDashboard() {
           </button>
           <button
             type="button"
+            className={`wa-nav-item ${activeTab === 'lists' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('lists')}
+          >
+            App lists
+          </button>
+          <button
+            type="button"
             className={`wa-nav-item ${activeTab === 'cms' ? 'is-active' : ''}`}
             onClick={() => setActiveTab('cms')}
           >
@@ -107,6 +115,8 @@ export default function AdminDashboard() {
           </div>
         ) : activeTab === 'cms' ? (
           <AdminCmsModal isOpen embedded onClose={() => setActiveTab('feedback')} />
+        ) : activeTab === 'lists' ? (
+          <ProfileOptionsAdmin />
         ) : activeTab === 'money' ? (
           <DashboardMoneyAdmin />
         ) : activeTab === 'tickets' ? (

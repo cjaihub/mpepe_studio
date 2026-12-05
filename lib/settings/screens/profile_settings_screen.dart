@@ -23,6 +23,10 @@ import '../widgets/oneova_profile_qr_sheet.dart';
 import '../widgets/settings_kit.dart';
 import '../../auth/widgets/profile_completion_reminder_card.dart';
 import '../widgets/oneova_ai_bio_sheet.dart';
+import '../profile_options/category_niche_section.dart';
+import '../profile_options/photo_framer_screen.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart' show SettableMetadata;
 import '../../shared/widgets/oneova_voice_typing_button.dart';
 import '../../shared/location/oneova_location_detector.dart';
 
@@ -66,52 +70,14 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
   // Uploading state
   bool _isUploadingAvatar = false;
   bool _isUploadingCover = false;
-
-  final _categorySearchController = TextEditingController();
-  String _categorySearchQuery = '';
-
-  final List<String> _commonPronouns = ['he/him', 'she/her', 'they/them', 'he/they', 'she/they'];
-
-  final List<String> _creatorCategories = [
-    'Afrobeats & Dance',
-    'Music & Audio Production',
-    'Film, Cinema & Video',
-    'Fashion, Style & Beauty',
-    'Comedy, Standup & Skits',
-    'Tech, AI & Gaming',
-    'Business, Startups & Biz Pro',
-    'Fitness, Wellness & Health',
-    'Visual Arts & Illustration',
-    'Education, Science & Learning',
-    'Food, Cooking & Culinary',
-    'Travel, Nature & Exploration',
-    'Photography & Digital Media',
-    'News, Culture & Commentary',
-    'DIY, Crafts & Architecture',
-    'Lifestyle, Vlogs & Daily',
-    'Sports, Fitness & Athletics',
-    'Podcasting, Radio & Voice',
-    'Automotive & Motor Sports',
-    'Pets, Animals & Wildlife',
-    'Real Estate & Interior Design',
-    'Books, Literature & Poetry',
-    'Animation, VFX & 3D',
-    'DJ, Club & Electronic Music',
-    'Web3, Crypto & Fintech',
-    'E-Commerce & Digital Products',
-    'Event & Live Entertainment',
-    'Health, Medicine & Mental Care',
-    'Law, Advocacy & Social Impact',
-    'Graphic Design & UI/UX',
-    'Parenting, Family & Kids',
-    'Spiritual, Faith & Philosophy',
-  ];
+  // Framed photo shown right away while it uploads.
+  Uint8List? _pendingAvatar;
+  Uint8List? _pendingCover;
 
   @override
   void dispose() {
     _debounce?.cancel();
     _usernameDebounce?.cancel();
-    _categorySearchController.dispose();
     _displayNameController.dispose();
     _usernameController.dispose();
     _bioController.dispose();
@@ -322,7 +288,12 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     final fieldKey = isCover ? 'coverPhotoUrl' : 'profilePhotoUrl';
 
     HapticFeedback.mediumImpact();
-    await ref.read(userProvider.notifier).updateUserProfile(uid, {fieldKey: ''});
+    setState(() => isCover ? _pendingCover = null : _pendingAvatar = null);
+    await FirebaseFirestore.instance.collection('users').doc(uid).set({
+      fieldKey: '',
+      if (!isCover) ...{'photoUrl': '', 'avatarUrl': ''},
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
     ref.read(settingsProvider.notifier).updateSetting('profile', fieldKey, '');
     if (!isCover) {
       await FirebaseAuth.instance.currentUser?.updatePhotoURL(null);
@@ -340,35 +311,41 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
   Future<void> _pickAndUploadImage({required bool isCover, required ImageSource source}) async {
     final picker = ImagePicker();
-    final picked = await picker.pickImage(
-      source: source,
-      imageQuality: isCover ? 85 : 90,
-      maxWidth: isCover ? 1920 : 800,
-    );
+    final picked = await picker.pickImage(source: source, imageQuality: 95, maxWidth: 2400, maxHeight: 2400);
 
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
 
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
 
+    // Frame it exactly as it will show (3:1 cover, round photo) before uploading.
+    final framed = await PhotoFramerScreen.open(context, file: File(picked.path), isCover: isCover);
+    if (framed == null || !mounted) return;
+
     setState(() {
       if (isCover) {
         _isUploadingCover = true;
+        _pendingCover = framed;
       } else {
         _isUploadingAvatar = true;
+        _pendingAvatar = framed;
       }
     });
 
     try {
       final storage = ref.read(storageServiceProvider);
-      final file = File(picked.path);
-      final ext = picked.path.split('.').last;
-      final path = 'users/$uid/${isCover ? "cover" : "avatar"}_${DateTime.now().millisecondsSinceEpoch}.$ext';
+      final path = 'users/$uid/${isCover ? "cover" : "avatar"}_${DateTime.now().millisecondsSinceEpoch}.jpg';
 
-      final url = await storage.uploadFile(file, path);
+      final url = await storage.uploadBytes(framed, path, metadata: SettableMetadata(contentType: 'image/jpeg'));
       if (url != null && mounted) {
         final fieldKey = isCover ? 'coverPhotoUrl' : 'profilePhotoUrl';
-        await ref.read(userProvider.notifier).updateUserProfile(uid, {fieldKey: url});
+        // Every field other screens read, so the new photo shows everywhere at once.
+        await FirebaseFirestore.instance.collection('users').doc(uid).set({
+          fieldKey: url,
+          if (!isCover) ...{'photoUrl': url, 'avatarUrl': url},
+          '${isCover ? 'cover' : 'profilePhoto'}UpdatedAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
         ref.read(settingsProvider.notifier).updateSetting('profile', fieldKey, url);
         if (!isCover) {
           await FirebaseAuth.instance.currentUser?.updatePhotoURL(url);
@@ -378,7 +355,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text('${isCover ? "Cover" : "Avatar"} updated successfully!'),
+              content: Text(isCover ? 'Cover updated' : 'Profile photo updated'),
               backgroundColor: AppColors.brandBlue,
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
@@ -388,9 +365,10 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
       }
     } catch (e) {
       if (mounted) {
+        setState(() => isCover ? _pendingCover = null : _pendingAvatar = null);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to upload image: $e'),
+            content: const Text('Couldn’t upload the photo. Check your connection and try again.'),
             backgroundColor: AppColors.brandPink,
             behavior: SnackBarBehavior.floating,
           ),
@@ -686,30 +664,7 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
                   _buildInputLabel('PRONOUNS'),
                   const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: _commonPronouns.map((p) {
-                      final isSelected = selectedPronoun == p;
-                      return ChoiceChip(
-                        label: Text(p),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          final next = selected ? p : '';
-                          settingsWrite(ref, category: 'profile', current: profile, key: 'pronouns', value: next, label: 'Pronouns');
-                        },
-                        selectedColor: AppColors.brandBlue,
-                        backgroundColor: context.surfaceMid,
-                        labelStyle: GoogleFonts.inter(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected ? Colors.white : context.textSecondary,
-                        ),
-                        side: BorderSide(color: isSelected ? AppColors.brandBlue : context.border, width: 1.0),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.full)),
-                      );
-                    }).toList(),
-                  ),
+                  PronounPicker(profile: profile, selected: selectedPronoun),
                   const SizedBox(height: 16),
 
                   Row(
@@ -791,163 +746,19 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
               ),
               const SizedBox(height: 16),
 
-              // 3. Category & Creator Niche (with real-time search & custom categories)
-              Builder(
-                builder: (context) {
-                  final query = _categorySearchQuery.trim().toLowerCase();
-                  final filtered = _creatorCategories.where((cat) {
-                    if (query.isEmpty) return true;
-                    return cat.toLowerCase().contains(query);
-                  }).toList();
-                  final exactMatch = filtered.any((cat) => cat.toLowerCase() == query);
-
-                  return _buildGroupContainer(
-                    context,
-                    title: 'CATEGORY & NICHE',
-                    children: [
-                      Text(
-                        'Select or search the primary industry niche for your profile recommendation algorithm and discovery badge:',
-                        style: GoogleFonts.inter(fontSize: 11.5, color: context.textSecondary),
-                      ),
-                      if (selectedCategory.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          children: [
-                            Text(
-                              'Active Category:',
-                              style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w600, color: context.textMuted),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: AppColors.brandBlue.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(AppRadius.full),
-                                border: Border.all(color: AppColors.brandBlue, width: 1.0),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  const Icon(Icons.check_circle_rounded, size: 12, color: AppColors.brandBlue),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    selectedCategory,
-                                    style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w700, color: AppColors.brandBlue),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  InkWell(
-                                    onTap: () {
-                                      settingsWrite(ref, category: 'profile', current: profile, key: 'category', value: '', label: 'Clear Category');
-                                      final uid = FirebaseAuth.instance.currentUser?.uid;
-                                      if (uid != null) {
-                                        ref.read(userProvider.notifier).updateUserProfile(uid, {'category': ''});
-                                      }
-                                    },
-                                    child: const Icon(Icons.close_rounded, size: 13, color: AppColors.brandBlue),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      TextField(
-                        controller: _categorySearchController,
-                        onChanged: (val) => setState(() => _categorySearchQuery = val),
-                        style: GoogleFonts.inter(fontSize: 12.5, color: context.textPrimary),
-                        decoration: InputDecoration(
-                          isDense: true,
-                          hintText: 'Search categories or type custom niche…',
-                          hintStyle: GoogleFonts.inter(fontSize: 12.0, color: context.textMuted),
-                          prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.brandBlue),
-                          suffixIcon: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              OneovaVoiceTypingButton(
-                                controller: _categorySearchController,
-                                onChanged: (val) => setState(() => _categorySearchQuery = val),
-                              ),
-                              if (_categorySearchQuery.isNotEmpty)
-                                IconButton(
-                                  icon: const Icon(Icons.close_rounded, size: 16),
-                                  onPressed: () {
-                                    _categorySearchController.clear();
-                                    setState(() => _categorySearchQuery = '');
-                                  },
-                                ),
-                            ],
-                          ),
-                          filled: true,
-                          fillColor: context.surfaceMid,
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            borderSide: BorderSide(color: context.border, width: 1.0),
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            borderSide: BorderSide(color: context.border, width: 1.0),
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(AppRadius.sm),
-                            borderSide: const BorderSide(color: AppColors.brandBlue, width: 1.5),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          if (_categorySearchQuery.trim().isNotEmpty && !exactMatch)
-                            ActionChip(
-                              avatar: const Icon(Icons.add_rounded, size: 15, color: Colors.white),
-                              label: Text('Use custom: "${_categorySearchQuery.trim()}"'),
-                              backgroundColor: AppColors.brandPink,
-                              labelStyle: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                              side: BorderSide.none,
-                              onPressed: () {
-                                final custom = _categorySearchQuery.trim();
-                                settingsWrite(ref, category: 'profile', current: profile, key: 'category', value: custom, label: 'Category');
-                                final uid = FirebaseAuth.instance.currentUser?.uid;
-                                if (uid != null) {
-                                  ref.read(userProvider.notifier).updateUserProfile(uid, {'category': custom});
-                                }
-                                HapticFeedback.lightImpact();
-                              },
-                            ),
-                          ...filtered.map((cat) {
-                            final isSelected = selectedCategory == cat;
-                            return ChoiceChip(
-                              label: Text(cat),
-                              selected: isSelected,
-                              onSelected: (selected) {
-                                final next = selected ? cat : '';
-                                settingsWrite(ref, category: 'profile', current: profile, key: 'category', value: next, label: 'Category');
-                                final uid = FirebaseAuth.instance.currentUser?.uid;
-                                if (uid != null) {
-                                  ref.read(userProvider.notifier).updateUserProfile(uid, {'category': next});
-                                }
-                                HapticFeedback.lightImpact();
-                              },
-                              selectedColor: AppColors.brandBlue,
-                              backgroundColor: context.surfaceMid,
-                              labelStyle: GoogleFonts.inter(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w600,
-                                color: isSelected ? Colors.white : context.textPrimary,
-                              ),
-                              side: BorderSide(color: isSelected ? AppColors.brandBlue : context.border, width: 1.0),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
-                            );
-                          }),
-                        ],
-                      ),
-                    ],
-                  );
-                },
+              // 3. Category & niche (lists come from app_config/profile_options)
+              _buildGroupContainer(
+                context,
+                title: 'CATEGORY & NICHE',
+                children: [
+                  CategoryNicheSection(
+                    profile: profile,
+                    savedCategory: (profile['categoryId'] as String?)?.isNotEmpty == true && profile['categoryId'] != 'custom'
+                        ? profile['categoryId'] as String
+                        : selectedCategory,
+                    savedNiches: List<String>.from(profile['niches'] as List? ?? const []),
+                  ),
+                ],
               ),
               const SizedBox(height: 16),
 
@@ -1161,6 +972,32 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
     String? coverUrl,
     String? avatarUrl,
   }) {
+    final hasCover = _pendingCover != null || (coverUrl != null && coverUrl.isNotEmpty);
+    final hasAvatar = _pendingAvatar != null || (avatarUrl != null && avatarUrl.isNotEmpty);
+    final ImageProvider? coverImage = _pendingCover != null
+        ? MemoryImage(_pendingCover!)
+        : (hasCover ? NetworkImage(coverUrl!) : null);
+    final ImageProvider? avatarImage = _pendingAvatar != null
+        ? MemoryImage(_pendingAvatar!)
+        : (hasAvatar ? NetworkImage(avatarUrl!) : null);
+
+    Widget pill(IconData icon, String label, VoidCallback onTap) => Material(
+          color: Colors.black.withValues(alpha: 0.55),
+          borderRadius: BorderRadius.circular(AppRadius.full),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 14, color: Colors.white),
+                const SizedBox(width: 5),
+                Text(label, style: GoogleFonts.inter(fontSize: 11.5, fontWeight: FontWeight.w700, color: Colors.white)),
+              ]),
+            ),
+          ),
+        );
+
     return Container(
       decoration: BoxDecoration(
         color: context.surface,
@@ -1170,107 +1007,94 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
       clipBehavior: Clip.antiAlias,
       child: Column(
         children: [
-          // Cover Banner
-          Stack(
-            children: [
-              Container(
-                height: 120,
-                width: double.infinity,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      AppColors.brandBlue.withValues(alpha: 0.8),
-                      AppColors.brandPink.withValues(alpha: 0.6),
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  image: coverUrl != null && coverUrl.isNotEmpty
-                      ? DecorationImage(
-                          image: NetworkImage(coverUrl),
-                          fit: BoxFit.cover,
-                        )
-                      : null,
-                ),
-                child: _isUploadingCover
-                    ? const Center(child: CircularProgressIndicator(color: Colors.white))
-                    : null,
-              ),
-              Positioned(
-                bottom: 8,
-                right: 8,
-                child: InkWell(
-                  onTap: () => _showPhotoOptionsSheet(isCover: true, currentPhotoUrl: coverUrl),
-                  borderRadius: BorderRadius.circular(AppRadius.full),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                      border: Border.all(color: Colors.white.withValues(alpha: 0.3), width: 1.0),
+          // Cover: the same 3:1 banner people see on your profile.
+          AspectRatio(
+            aspectRatio: coverAspect,
+            child: Stack(fit: StackFit.expand, children: [
+              GestureDetector(
+                onTap: () => _showPhotoOptionsSheet(isCover: true, currentPhotoUrl: coverUrl),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [AppColors.brandBlue, Color.lerp(AppColors.brandBlue, AppColors.brandPink, 0.55)!],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
                     ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.camera_alt_rounded, size: 14, color: Colors.white),
-                        const SizedBox(width: 4),
-                        Text(
-                          'Edit Cover',
-                          style: GoogleFonts.inter(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+                    image: coverImage != null ? DecorationImage(image: coverImage, fit: BoxFit.cover) : null,
+                  ),
+                  child: hasCover
+                      ? null
+                      : Center(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.add_photo_alternate_rounded, color: Colors.white, size: 26),
+                            const SizedBox(height: 4),
+                            Text('Add a cover', style: GoogleFonts.inter(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)),
+                          ]),
                         ),
-                      ],
-                    ),
-                  ),
                 ),
               ),
-            ],
+              if (_isUploadingCover)
+                const ColoredBox(
+                  color: Colors.black38,
+                  child: Center(child: SizedBox(width: 26, height: 26, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white))),
+                ),
+              if (hasCover)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: pill(Icons.edit_rounded, 'Change cover', () => _showPhotoOptionsSheet(isCover: true, currentPhotoUrl: coverUrl)),
+                ),
+            ]),
           ),
 
-          // Avatar block overlapping
+          // Photo overlapping the cover, like on the profile.
           Transform.translate(
-            offset: const Offset(0, -32),
+            offset: const Offset(0, -36),
             child: Column(
               children: [
-                Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: context.surface,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: context.border, width: 2.0),
-                      ),
-                      child: CircleAvatar(
-                        radius: 40,
-                        backgroundColor: AppColors.brandBlue.withValues(alpha: 0.2),
-                        backgroundImage: avatarUrl != null && avatarUrl.isNotEmpty ? NetworkImage(avatarUrl) : null,
-                        child: _isUploadingAvatar
-                            ? const CircularProgressIndicator(color: AppColors.brandBlue)
-                            : (avatarUrl == null || avatarUrl.isEmpty
-                                ? const Icon(Icons.person, size: 40, color: AppColors.brandBlue)
-                                : null),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => _showPhotoOptionsSheet(isCover: false, currentPhotoUrl: avatarUrl),
-                      borderRadius: BorderRadius.circular(AppRadius.full),
-                      child: Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: AppColors.brandBlue,
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Colors.white, width: 1.5),
+                GestureDetector(
+                  onTap: () => _showPhotoOptionsSheet(isCover: false, currentPhotoUrl: avatarUrl),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(color: context.surface, shape: BoxShape.circle),
+                        child: CircleAvatar(
+                          radius: 42,
+                          backgroundColor: AppColors.brandBlue.withValues(alpha: 0.15),
+                          backgroundImage: avatarImage,
+                          child: _isUploadingAvatar
+                              ? Container(
+                                  decoration: const BoxDecoration(color: Colors.black38, shape: BoxShape.circle),
+                                  alignment: Alignment.center,
+                                  child: const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white)),
+                                )
+                              : (hasAvatar ? null : const Icon(Icons.person_rounded, size: 42, color: AppColors.brandBlue)),
                         ),
-                        child: const Icon(Icons.photo_camera_rounded, size: 14, color: Colors.white),
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        right: 0,
+                        bottom: 2,
+                        child: Container(
+                          padding: const EdgeInsets.all(7),
+                          decoration: BoxDecoration(
+                            color: AppColors.brandBlue,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: context.surface, width: 2.5),
+                          ),
+                          child: const Icon(Icons.photo_camera_rounded, size: 14, color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
-                  'Tap to change official photo',
-                  style: GoogleFonts.inter(fontSize: 11, color: context.textMuted),
+                  _isUploadingAvatar || _isUploadingCover
+                      ? 'Uploading… you can keep editing'
+                      : (hasAvatar ? 'Tap your photo or cover to change them' : 'Add a photo so people recognise you'),
+                  style: GoogleFonts.inter(fontSize: 11.5, color: context.textMuted),
                 ),
               ],
             ),
