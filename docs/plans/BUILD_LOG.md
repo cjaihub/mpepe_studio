@@ -342,7 +342,9 @@ Plan and status:
     `/pay/request/<id>` and `oneova.site/pay/<code>` open them. Sending between currencies deployed
     (`paySendPrepare`, `paySendConfirm`), test money only, no fee.
   - Gift fixes from `claude/release-51` (18ab05b2) included.
-- 2026-12-05 (one Ova screen, branch `claude/ova-one-screen` from `claude/me-links-check`, not in a Play build yet):
+- 2026-12-06 (build 55 = build 54 + one Ova screen, branch `claude/ova-one-screen`, PR #9): uploaded 1.0.0 (55) to Play
+  internal. First try failed on a network drop (Crashlytics mapping upload) and an upload timeout; third try went through.
+- 2026-12-05 (one Ova screen, branch `claude/ova-one-screen` from `claude/me-links-check`):
   - **One Ova interface:** `/ova` (`OvaScreen` / `OvaView` in `lib/ova_assistant/one/`) is the only Ova UI. Every
     entry point opens it: Me tab, Chats Ova button, chat composer, calls, "draw O" gesture, Hey Ova, notifications,
     the profile drawer. `/hub/ai`, `/hub/ova_assistant`, `/ai_studio` → `/ova`; `/ova/live` → `/ova?mode=voice`;
