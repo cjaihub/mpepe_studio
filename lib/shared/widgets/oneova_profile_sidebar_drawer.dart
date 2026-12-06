@@ -69,7 +69,7 @@ class OneovaProfileSidebarDrawer extends ConsumerStatefulWidget {
     ]),
     _SideSection('GROW', [
       _SideLink(Icons.space_dashboard_rounded, 'Dashboard', '/dashboard'),
-      _SideLink(Icons.assistant_outlined, 'Ova assistant', '/hub/ova_assistant'),
+      _SideLink(Icons.assistant_outlined, 'Ova assistant', '/ova'),
     ]),
     _SideSection('DEVICES', [
       _SideLink(Icons.desktop_mac_outlined, 'My PC', '/connect', hint: _RowHint.pcOnline),
@@ -255,8 +255,8 @@ class _OneovaProfileSidebarDrawerState extends ConsumerState<OneovaProfileSideba
         Expanded(
           child: _QuickAction(
             icon: Icons.auto_awesome_rounded,
-            label: 'AI Lab',
-            onTap: () => _go('/hub/ai'),
+            label: 'Ova',
+            onTap: () => _go('/ova'),
           ),
         ),
         const SizedBox(width: 6),

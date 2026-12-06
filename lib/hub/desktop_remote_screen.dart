@@ -2732,10 +2732,10 @@ class _DesktopRemoteScreenState extends ConsumerState<DesktopRemoteScreen>
               _buildActionButton(
                 sheetCtx,
                 Icons.auto_awesome_rounded,
-                'Open Ova Workspace',
+                'Ask Ova to do it',
                 () {
                   Navigator.pop(sheetCtx);
-                  context.push('/hub/ai');
+                  context.push('/ova?mode=agent');
                 },
               ),
             ],
