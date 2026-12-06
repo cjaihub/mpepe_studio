@@ -238,6 +238,16 @@ Plan and status:
   gifts and chat, light and dark mode. iOS cut-out (Vision `VNGenerateForegroundInstanceMaskRequest`).
 
 ## Session notes
+- 2026-12-06 (branch `claude/web-coins-premium`, server + website only, no app build). Deployed: Firestore
+  rules, 21 functions (pay intents with `coins`/`premium`, Play plan sync → `play_plans` + `web_plans`,
+  `webCoinShop`, `webPremiumShop`, `webReceipts`, `webPlanDaily`, admin team/audit), hosting (live copy + new
+  build). oneova.site now has pages (/features /premium /coins /account /help /desktop /company); admin has a
+  left menu, Website prices, Team & roles, Audit log. Decisions: web coins +10%, prepaid Premium 1/12 months,
+  staff roles (money/moderation/support), receipt seller "Oneova, by Aboul Tuyizere".
+  - Nothing sells until prices + daily limits are set in Admin → Website prices and selling is switched on.
+  - Still to do: moderation/support roles only reach pages once those rules accept roles; admin second
+    sign-in step (needs Identity Platform); confirm oneova.site is an authorized domain for phone sign-in;
+    a real test payment in a live country.
 - 2026-12-05 (build 54, branch `claude/release-54` = build 53 + `claude/profile-categories`). Edit profile:
   Category & niche are search-first (`lib/settings/profile_options/`), lists come live from
   `app_config/profile_options` (built-in lists if missing), edited on oneova.site/admin → App lists.
